@@ -13,7 +13,10 @@ let root;
 
 beforeEach(() => {
   window.history.replaceState(null, '', '#roles');
-  globalThis.fetch = () => { throw new Error('Petición sin simular'); };
+  globalThis.fetch = async path => {
+    if (path !== '/health') throw new Error('Petición sin simular');
+    return Response.json({ status: 'healthy', server: 'running', database: 'connected' });
+  };
   root = createRoot(fixture);
 });
 
@@ -72,6 +75,57 @@ function found(...profiles) {
 function withProfiles() {
   globalThis.fetch = async () => found(luna, sol);
 }
+
+test('Conserva la bienvenida, ambos roles y el indicador de salud', async () => {
+  window.history.replaceState(null, '', '#inicio');
+  await render(<App />);
+
+  const indicator = fixture.querySelector('.service-status');
+  check(indicator?.textContent === 'API: conectada · MongoDB: conectada', 'No se mostró el estado de los servicios.');
+  await click(button('Quiero empezar'));
+  check(window.location.hash === '#roles', 'La bienvenida no abrió la selección de roles.');
+  await click(button('Soy Guardián'));
+  check(fixture.querySelector('[role="status"]')?.textContent.includes('espacio de Guardián'),
+    'El rol Guardián no conservó su comportamiento.');
+  button('Soy CiberHéroe');
+});
+
+test('Regresa a roles por el historial cuando la familia se abrió desde roles', { timeout: 5000 }, async () => {
+  await render(<App />);
+  await click(button('Soy CiberHéroe'));
+  codeInput();
+
+  await act(async () => {
+    const popstate = new Promise(resolve => {
+      window.addEventListener('popstate', resolve, { once: true });
+    });
+    button('Cambiar de rol').click();
+    await popstate;
+  });
+
+  check(window.location.hash === '#roles', 'El historial no volvió a #roles.');
+  button('Soy CiberHéroe');
+});
+
+test('Reemplaza el enlace directo a familia al cambiar de rol', async () => {
+  window.history.replaceState(null, '', '#familia');
+  const historyLength = window.history.length;
+  await render(<App />);
+  codeInput();
+
+  await click(button('Cambiar de rol'));
+  check(window.location.hash === '#roles', 'El enlace directo no regresó a roles.');
+  check(window.history.length === historyLength, 'Se agregó una entrada inesperada al historial.');
+  button('Soy Guardián');
+});
+
+test('Distingue una API disponible de MongoDB desconectada', async () => {
+  globalThis.fetch = async () => Response.json({ status: 'healthy', server: 'running', database: 'disconnected' });
+  await render(<App />);
+
+  check(fixture.querySelector('.service-status')?.textContent === 'API: conectada · MongoDB: desconectada',
+    'El indicador no distinguió el estado de MongoDB.');
+});
 
 test('Entra al flujo infantil desde la selección de roles', async () => {
   await render(<App />);

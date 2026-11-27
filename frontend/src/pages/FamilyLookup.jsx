@@ -3,13 +3,13 @@ import { FamilyLookupError, lookupFamily } from '../services/familyService';
 import pipo from '../assets/pipo.jpeg';
 import '../styles/ChildAccess.css';
 
-const errorMessages = {
-  empty: 'Escribe el código de tu familia.',
-  'not-found': 'No encontramos una familia con ese código. Revísalo con tu Guardián e inténtalo de nuevo.',
-  connection: 'No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.',
-  server: 'La búsqueda no está disponible en este momento. Inténtalo de nuevo en un momento.',
-  malformed: 'Recibimos una respuesta inesperada al buscar tu equipo. Inténtalo de nuevo.'
-};
+const errorMessages = new Map([
+  ['empty', 'Escribe el código de tu familia.'],
+  ['not-found', 'No encontramos una familia con ese código. Revísalo con tu Guardián e inténtalo de nuevo.'],
+  ['connection', 'No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.'],
+  ['server', 'La búsqueda no está disponible en este momento. Inténtalo de nuevo en un momento.'],
+  ['malformed', 'Recibimos una respuesta inesperada al buscar tu equipo. Inténtalo de nuevo.']
+]);
 
 export default function FamilyLookup({ onSuccess, onChangeRole }) {
   const [familyCode, setFamilyCode] = useState('');
@@ -85,7 +85,7 @@ export default function FamilyLookup({ onSuccess, onChangeRole }) {
 
             {error && (
               <p id="family-error" role="alert" className="child-error">
-                {errorMessages[error]}
+                {errorMessages.get(error)}
               </p>
             )}
 
