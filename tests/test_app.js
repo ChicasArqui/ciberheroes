@@ -14,7 +14,7 @@ function expectSecurityHeaders(response) {
   expect(response.headers['content-security-policy'].split('; ')).toEqual(
     expect.arrayContaining([
       "default-src 'self'",
-      "script-src 'self'",
+      "script-src 'self' https://challenges.cloudflare.com",
       "style-src 'self' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self'",
@@ -22,6 +22,7 @@ function expectSecurityHeaders(response) {
       "object-src 'none'",
       "frame-ancestors 'none'",
       "base-uri 'self'",
+      "frame-src https://challenges.cloudflare.com",
       "form-action 'self'"
     ])
   );
@@ -62,25 +63,26 @@ test('GET /assets/missing.js returns a secured 404', async () => {
 
 test('Malformed API JSON returns a secured 400 without exposing the invalid body', async () => {
   const response = await request(app)
-    .post('/api/lecciones/1/responder')
+    .post('/api/auth/login')
     .set('Content-Type', 'application/json')
     .send('{"example":"invalid-body"')
     .expect(400)
     .expect('Content-Type', /json/);
 
-  expect(response.body).toEqual({ error: 'Solicitud no válida' });
+  expect(response.headers['cache-control']).toBe('no-store');
+  expect(response.body).toEqual({ error: 'INVALID_INPUT' });
   expectSecurityHeaders(response);
 });
 
-test('Malformed JSON outside the API returns a secured plain text 400', async () => {
+test('Malformed JSON outside the API returns a secured JSON 400', async () => {
   const response = await request(app)
     .post('/health')
     .set('Content-Type', 'application/json')
     .send('{')
     .expect(400)
-    .expect('Content-Type', /text\/plain/);
+    .expect('Content-Type', /json/);
 
-  expect(response.text).toBe('Solicitud no válida');
+  expect(response.body).toEqual({ error: 'INVALID_INPUT' });
   expectSecurityHeaders(response);
 });
 
@@ -89,7 +91,19 @@ test('Unexpected errors return a secured 500 without exposing internal details',
     throw new Error('Internal test detail');
   });
 
-  const response = await request(app).get('/health').expect(500).expect('Content-Type', /text\/plain/);
-  expect(response.text).toBe('Error interno del servidor');
+  const response = await request(app).get('/health').expect(500).expect('Content-Type', /json/);
+  expect(response.body).toEqual({ error: 'INTERNAL_SERVER_ERROR' });
+  expectSecurityHeaders(response);
+});
+
+test('Oversized auth requests retain the secured JSON 413 and no-store', async () => {
+  const response = await request(app)
+    .post('/api/auth/login')
+    .send({ example: 'x'.repeat(110 * 1024) })
+    .expect(413)
+    .expect('Content-Type', /json/)
+    .expect('Cache-Control', 'no-store');
+
+  expect(response.body).toEqual({ error: 'PAYLOAD_TOO_LARGE' });
   expectSecurityHeaders(response);
 });
