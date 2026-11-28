@@ -21,6 +21,8 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
   const [avatarId, setAvatarId] = useState(initialProfile?.avatarId || 'zorro');
   const [temporaryPin, setTemporaryPin] = useState('');
   const [showPin, setShowPin] = useState(false);
+  const [confirmTemporaryPin, setConfirmTemporaryPin] = useState('');
+  const [showConfirmPin, setShowConfirmPin] = useState(false);
   const [error, setError] = useState('');
 
   async function submit(event) {
@@ -31,6 +33,10 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
     }
     if (!initialProfile && !/^\d{6}$/.test(temporaryPin)) {
       setError('El PIN temporal debe tener exactamente 6 números.'); return;
+    }
+    if (!initialProfile && temporaryPin !== confirmTemporaryPin) {
+      setError('Los PIN no coinciden. Verifica ambos campos.');
+      return;
     }
     try {
       await onSave({ nickname: nickname.trim(), avatarId, ...(!initialProfile ? { temporaryPin } : {}) });
@@ -73,6 +79,36 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
           <label className="cib20-label" htmlFor="temporary-pin"><LockKeyhole size={17} /> Configura un PIN temporal</label>
           <p className="cib20-hint">Crea un PIN de 6 dígitos. El CiberHéroe lo cambiará en su primer ingreso.</p>
           <div className="cib20-pin-wrap"><input id="temporary-pin" className="cib20-input cib20-pin-input" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{6}" minLength={6} maxLength={6} value={temporaryPin} onChange={(event) => setTemporaryPin(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="••••••" type={showPin ? 'text' : 'password'} required /><button type="button" className="cib20-pin-toggle" onClick={() => setShowPin((value) => !value)} aria-label={showPin ? 'Ocultar PIN' : 'Mostrar PIN'}>{showPin ? 'Ocultar' : 'Mostrar'}</button></div>
+          <label className="cib20-label" htmlFor="confirm-temporary-pin">
+            Confirma el PIN temporal
+          </label>
+
+          <div className="cib20-pin-wrap">
+            <input
+              id="confirm-temporary-pin"
+              className="cib20-input cib20-pin-input"
+              inputMode="numeric"
+              autoComplete="new-password"
+              pattern="[0-9]{6}"
+              minLength={6}
+              maxLength={6}
+              value={confirmTemporaryPin}
+              onChange={(event) =>
+                setConfirmTemporaryPin(event.target.value.replace(/\D/g, '').slice(0, 6))
+              }
+              placeholder="••••••"
+              type={showConfirmPin ? 'text' : 'password'}
+              required
+            />
+            <button
+              type="button"
+              className="cib20-pin-toggle"
+              onClick={() => setShowConfirmPin((value) => !value)}
+              aria-label={showConfirmPin ? 'Ocultar confirmación del PIN' : 'Mostrar confirmación del PIN'}
+            >
+              {showConfirmPin ? 'Ocultar' : 'Mostrar'}
+            </button>
+          </div>
         </div>}
         {initialProfile && <div className="cib20-pin-notice"><LockKeyhole size={22} /><div><strong>PIN del perfil</strong><span>{initialProfile.mustChangePin ? 'El niño debe cambiar su PIN en su próximo acceso.' : 'El perfil ya configuró su PIN personal.'}</span></div><b>{initialProfile.mustChangePin ? 'Cambio pendiente' : 'Configurado'}</b></div>}
         {error && <p className="cib20-error" role="alert">{error}</p>}

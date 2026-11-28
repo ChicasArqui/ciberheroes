@@ -284,4 +284,68 @@ describe('recuperación de la sesión del Guardián', () => {
             vi.unstubAllGlobals();
         }
     });
+
+    it('impide crear un perfil cuando los PIN no coinciden', async () => {
+        api.getGuardianFamily.mockResolvedValue({ familyCode: 'AB23CD45' });
+        api.getChildProfiles.mockResolvedValue({ profiles: [] });
+
+        render(<GuardianSpacePage onLogin={vi.fn()} />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Crear primer perfil' }));
+
+        fireEvent.change(screen.getByLabelText('Apodo'), {
+            target: { value: 'Luna' },
+        });
+        fireEvent.change(screen.getByLabelText('Configura un PIN temporal'), {
+            target: { value: '123456' },
+        });
+        fireEvent.change(screen.getByLabelText('Confirma el PIN temporal'), {
+            target: { value: '654321' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Crear CiberHéroe' }));
+
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).toContain(
+            'Los PIN no coinciden. Verifica ambos campos.',
+        );
+        expect(api.createChildProfile).not.toHaveBeenCalled();
+    });
+
+    it('crea un perfil cuando los PIN coinciden', async () => {
+        api.getGuardianFamily.mockResolvedValue({ familyCode: 'AB23CD45' });
+        api.getChildProfiles.mockResolvedValue({ profiles: [] });
+        api.createChildProfile.mockResolvedValue({
+            profile: {
+                id: 'child-1',
+                nickname: 'Luna',
+                avatarId: 'zorro',
+                mustChangePin: true,
+            },
+        });
+
+        render(<GuardianSpacePage onLogin={vi.fn()} />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Crear primer perfil' }));
+
+        fireEvent.change(screen.getByLabelText('Apodo'), {
+            target: { value: 'Luna' },
+        });
+        fireEvent.change(screen.getByLabelText('Configura un PIN temporal'), {
+            target: { value: '123456' },
+        });
+        fireEvent.change(screen.getByLabelText('Confirma el PIN temporal'), {
+            target: { value: '123456' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Crear CiberHéroe' }));
+
+        await screen.findByText('¡CiberHéroe creado correctamente!');
+
+        expect(api.createChildProfile).toHaveBeenCalledWith({
+            nickname: 'Luna',
+            avatarId: 'zorro',
+            temporaryPin: '123456',
+        });
+    });
 });
