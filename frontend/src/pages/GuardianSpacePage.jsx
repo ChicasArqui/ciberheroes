@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Check, LogOut, Plus, RefreshCw, ShieldCheck, UsersRound, Pencil, LockKeyhole, Sparkles, Trash2 } from 'lucide-react';
 import { createChildProfile, getChildProfiles, getGuardianFamily, logoutGuardian, updateChildProfile, deleteChildProfile } from '../services/api.js';
+import FamilyCodeDisplay from '../components/FamilyCodeDisplay.jsx';
 import './GuardianSpacePage.css';
 
 const AVATARS = [
@@ -121,6 +122,7 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
 
 export default function GuardianSpacePage({ onLogin, onHome }) {
   const [profiles, setProfiles] = useState([]);
+  const [familyCode, setFamilyCode] = useState('');
   const [sessionStatus, setSessionStatus] = useState('checking');
   const [pageError, setPageError] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -133,7 +135,8 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
   const loadSpace = useCallback(async () => {
     setSessionStatus('checking'); setPageError('');
     try {
-      const [, result] = await Promise.all([getGuardianFamily(), getChildProfiles()]);
+      const [family, result] = await Promise.all([getGuardianFamily(), getChildProfiles()]);
+      setFamilyCode(family.familyCode || '');
       setProfiles((result.profiles || []).map((profile) => ({ ...profile, id: profile.id || profile._id })));
       setSessionStatus('authenticated');
     } catch (error) {
@@ -209,6 +212,7 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
         <div className="guardian-dashboard-actions"><span className="guardian-welcome-label">Espacio del Guardián</span><button className="cib20-secondary-button" type="button" onClick={handleLogout} disabled={isLoggingOut}><LogOut size={17} /> {isLoggingOut ? 'Cerrando…' : 'Cerrar sesión'}</button></div>
       </header>
       <section className="guardian-dashboard-intro"><div className="guardian-dashboard-intro-copy"><p className="cib20-eyebrow"><i /> ESPACIO DEL GUARDIÁN</p><h1>¡Estos son tus CiberHéroes!</h1><p>Administra los perfiles de tu familia y acompáñalos en cada aventura.</p></div><div className="guardian-dashboard-pipo"><div className="guardian-pipo-speech"><strong>¡Tu equipo está creciendo!</strong><span>Crea, edita y acompaña los perfiles de tus pequeños CiberHéroes.</span></div><img src="/assets/pipo-saludo.png" alt="Pipo, la tortuga guardiana de CiberHéroes" /></div></section>
+      {familyCode && <FamilyCodeDisplay familyCode={familyCode} />}
       <section className="guardian-profiles-section">
         <div className="guardian-section-heading"><div><p className="cib20-eyebrow">PERFILES INFANTILES</p><h2>Tu equipo de CiberHéroes</h2><p>Gestiona sus perfiles, avatares y accesos.</p></div>
           <button className="cib20-primary-button" type="button" onClick={() => { setSuccessMessage(''); setEditingProfile(null); setShowForm(true); }}><Plus size={19} /> Agregar CiberHéroe</button>
