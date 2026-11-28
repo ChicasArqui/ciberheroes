@@ -4,6 +4,10 @@ on:
   pull_request:
     branches: [main]
   workflow_call:
+    inputs:
+      verify_dev:
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -15,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
+      MONGO_IMAGE: mongo:7
       APP_IMAGE: ciberheroes:zap
       ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable
       SCAN_NETWORK: ciberheroes-zap
@@ -23,19 +28,46 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Build application and pull scanner
         run: |
           docker build --tag "$APP_IMAGE" .
           docker pull "$ZAP_IMAGE"
+          docker pull "$MONGO_IMAGE"
 
-      - name: Start isolated application
+      - name: Start isolated MongoDB and application
+        timeout-minutes: 3
         run: |
           docker network create --internal "$SCAN_NETWORK"
+          docker run --detach --name ciberheroes-zap-mongo \
+            --network "$SCAN_NETWORK" --network-alias mongo \
+            "$MONGO_IMAGE" mongod --replSet rs0 --bind_ip_all
+
+          wait_for_mongo() {
+            for attempt in {1..30}; do
+              if docker exec ciberheroes-zap-mongo mongosh --quiet --eval "$1"; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+
+          wait_for_mongo 'quit(db.runCommand({ping: 1}).ok === 1 ? 0 : 1)'
+          docker exec ciberheroes-zap-mongo mongosh --quiet --eval \
+            'rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongo:27017"}]})'
+          wait_for_mongo 'quit(db.hello().isWritablePrimary ? 0 : 1)'
+
+          SESSION_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$SESSION_SECRET"
+          export SESSION_SECRET
           docker run --detach --name ciberheroes-zap-app \
             --network "$SCAN_NETWORK" --network-alias app \
-            --env PORT=10000 "$APP_IMAGE"
+            --env PORT=10000 --env SESSION_SECRET --env "RENDER_GIT_COMMIT=$GITHUB_SHA" \
+            --env 'MONGODB_URI=mongodb://mongo:27017/ciberheroes_zap?replicaSet=rs0&directConnection=true' \
+            "$APP_IMAGE"
 
       - name: Verify application from the scan network
         timeout-minutes: 2
@@ -43,8 +75,9 @@ jobs:
           for attempt in {1..10}; do
             if docker run --rm --network "$SCAN_NETWORK" \
               --mount "type=bind,source=$GITHUB_WORKSPACE/scripts/verify-deployment.cjs,target=/tmp/verify-deployment.cjs,readonly" \
+              --env "EXPECTED_COMMIT=$GITHUB_SHA" \
               --entrypoint node "$APP_IMAGE" \
-              /tmp/verify-deployment.cjs http://app:10000; then
+              /tmp/verify-deployment.cjs http://app:10000 --require-database; then
               exit 0
             fi
             sleep 2
@@ -69,9 +102,9 @@ jobs:
       - name: Clean up scan containers and network
         if: always()
         run: |
-          for container in ciberheroes-zap-scanner ciberheroes-zap-app; do
+          for container in ciberheroes-zap-scanner ciberheroes-zap-app ciberheroes-zap-mongo; do
             if docker container inspect "$container" >/dev/null 2>&1; then
-              docker rm --force "$container"
+              docker rm --force --volumes "$container"
             fi
           done
           if docker network inspect "$SCAN_NETWORK" >/dev/null 2>&1; then
@@ -94,3 +127,9 @@ jobs:
           REPORT_DIR="$RUNNER_TEMP/ciberheroes-zap-reports"
           test -s "$REPORT_DIR/zap-report.html"
           node -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))' "$REPORT_DIR/zap-report.json"
+
+      - name: Confirm the same SHA is still serving development
+        if: inputs.verify_dev
+        env:
+          EXPECTED_COMMIT: ${{ github.sha }}
+        run: node scripts/verify-deployment.cjs https://miapp-dev-0pav.onrender.com --require-database
