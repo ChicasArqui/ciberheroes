@@ -2,6 +2,7 @@ const {
   authenticateChild,
   changeChildPin
 } = require('./child-auth.service');
+const { getClientIp } = require('../../config/client-ip');
 
 function saveSession(req) {
   return new Promise((resolve, reject) => {
@@ -52,7 +53,7 @@ async function loginChildController(req, res) {
       profileId,
       pin,
       res.locals.childPinRateLimiter,
-      req.ip
+      getClientIp(req)
     );
 
     await regenerateChildSession(req, profile);
@@ -76,6 +77,12 @@ async function loginChildController(req, res) {
     if (error.code === 'INVALID_CREDENTIALS') {
       return res.status(401).json({
         error: 'INVALID_CREDENTIALS'
+      });
+    }
+
+    if (error.code === 'CLIENT_IP_INVALID') {
+      return res.status(503).json({
+        error: 'AUTH_SERVICE_UNAVAILABLE'
       });
     }
 

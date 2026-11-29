@@ -12,12 +12,16 @@ const {
   RateLimiterMongo,
   RateLimiterRes
 } = require('rate-limiter-flexible');
+const mongoose = require('mongoose');
 
 const {
   createChildPinRateLimiter,
   CHILD_PIN_POLICY,
   CHILD_PIN_IP_POLICY
 } = require('../src/modules/profiles/child-auth-rate-limit');
+
+const PROFILE_ID = new mongoose.Types.ObjectId().toHexString();
+const SECOND_PROFILE_ID = new mongoose.Types.ObjectId().toHexString();
 
 describe('limitador de intentos del PIN infantil', () => {
   let profileLimiterMock;
@@ -117,14 +121,107 @@ describe('limitador de intentos del PIN infantil', () => {
     });
 
     await expect(
-      rateLimiter.consume('profile-1', '192.0.2.1')
+      rateLimiter.consume(PROFILE_ID, '192.0.2.1')
     ).resolves.toEqual({ allowed: true });
 
     expect(ipLimiterMock.consume).toHaveBeenCalledTimes(1);
     expect(profileLimiterMock.consume).toHaveBeenCalledTimes(1);
 
     expect(ipLimiterMock.consume.mock.calls[0][0]).not.toBe('192.0.2.1');
-    expect(profileLimiterMock.consume.mock.calls[0][0]).not.toBe('profile-1');
+    expect(profileLimiterMock.consume.mock.calls[0][0]).not.toBe(PROFILE_ID);
+  });
+
+  test.each([
+    ['2001:db8::1', '2001:0DB8:0000:0000:0000:0000:0000:0001'],
+    ['203.0.113.10', '::ffff:203.0.113.10']
+  ])('usa la misma clave IP para direcciones equivalentes: %s y %s', async (firstIp, equivalentIp) => {
+    const rateLimiter = createChildPinRateLimiter({
+      storeClient: {},
+      dbName: 'ciberheroes',
+      secret: 'test-secret-with-at-least-32-characters'
+    });
+
+    await rateLimiter.consume(PROFILE_ID, firstIp);
+    await rateLimiter.consume(SECOND_PROFILE_ID, equivalentIp);
+
+    expect(ipLimiterMock.consume.mock.calls[0][0]).toBe(
+      ipLimiterMock.consume.mock.calls[1][0]
+    );
+  });
+
+  test('usa la misma clave para ObjectId en minúsculas y mayúsculas', async () => {
+    const rateLimiter = createChildPinRateLimiter({
+      storeClient: {},
+      dbName: 'ciberheroes',
+      secret: 'test-secret-with-at-least-32-characters'
+    });
+    const profileId = new mongoose.Types.ObjectId();
+    const lowerCaseId = profileId.toHexString();
+    const upperCaseId = lowerCaseId.toUpperCase();
+
+    await rateLimiter.consume(lowerCaseId, '192.0.2.1');
+    await rateLimiter.consume(upperCaseId, '192.0.2.1');
+
+    expect(profileLimiterMock.consume.mock.calls[0][0]).toBe(
+      profileLimiterMock.consume.mock.calls[1][0]
+    );
+  });
+
+  test('consume y reward usan la misma clave de perfil normalizada', async () => {
+    const rateLimiter = createChildPinRateLimiter({
+      storeClient: {},
+      dbName: 'ciberheroes',
+      secret: 'test-secret-with-at-least-32-characters'
+    });
+    const profileId = new mongoose.Types.ObjectId();
+    const lowerCaseId = profileId.toHexString();
+    const upperCaseId = lowerCaseId.toUpperCase();
+
+    await rateLimiter.consume(lowerCaseId, '192.0.2.1');
+    await rateLimiter.reward(upperCaseId);
+
+    expect(profileLimiterMock.consume.mock.calls[0][0]).toBe(
+      profileLimiterMock.delete.mock.calls[0][0]
+    );
+  });
+
+  test('rechaza ObjectId inválidos en consume y reward', async () => {
+    const rateLimiter = createChildPinRateLimiter({
+      storeClient: {},
+      dbName: 'ciberheroes',
+      secret: 'test-secret-with-at-least-32-characters'
+    });
+
+    await expect(
+      rateLimiter.consume('invalid-profile-id', '192.0.2.1')
+    ).rejects.toMatchObject({
+      code: 'CHILD_PIN_LIMITER_INVALID_PROFILE'
+    });
+
+    expect(profileLimiterMock.consume).not.toHaveBeenCalled();
+
+    await expect(
+      rateLimiter.reward('invalid-profile-id')
+    ).rejects.toMatchObject({
+      code: 'CHILD_PIN_LIMITER_INVALID_PROFILE'
+    });
+
+    expect(profileLimiterMock.delete).not.toHaveBeenCalled();
+  });
+
+  test('rechaza una IP inválida antes de consumir contadores', async () => {
+    const rateLimiter = createChildPinRateLimiter({
+      storeClient: {},
+      dbName: 'ciberheroes',
+      secret: 'test-secret-with-at-least-32-characters'
+    });
+
+    await expect(
+      rateLimiter.consume(PROFILE_ID, 'not-an-ip')
+    ).rejects.toMatchObject({ code: 'CLIENT_IP_INVALID' });
+
+    expect(ipLimiterMock.consume).not.toHaveBeenCalled();
+    expect(profileLimiterMock.consume).not.toHaveBeenCalled();
   });
 
   test('rechaza cuando se supera el límite por IP', async () => {
@@ -137,7 +234,7 @@ describe('limitador de intentos del PIN infantil', () => {
     });
 
     await expect(
-      rateLimiter.consume('profile-1', '192.0.2.1')
+      rateLimiter.consume(PROFILE_ID, '192.0.2.1')
     ).resolves.toEqual({
       allowed: false,
       retryAfter: 120
@@ -159,7 +256,7 @@ describe('limitador de intentos del PIN infantil', () => {
     });
 
     await expect(
-      rateLimiter.consume('profile-1', '192.0.2.1')
+      rateLimiter.consume(PROFILE_ID, '192.0.2.1')
     ).resolves.toEqual({
       allowed: false,
       retryAfter: 90
@@ -178,7 +275,7 @@ describe('limitador de intentos del PIN infantil', () => {
     });
 
     await expect(
-      rateLimiter.consume('profile-1', '192.0.2.1')
+      rateLimiter.consume(PROFILE_ID, '192.0.2.1')
     ).rejects.toThrow('MongoDB unavailable');
   });
 
@@ -189,12 +286,12 @@ describe('limitador de intentos del PIN infantil', () => {
       secret: 'test-secret-with-at-least-32-characters'
     });
 
-    await rateLimiter.reward('profile-1');
+    await rateLimiter.reward(PROFILE_ID);
 
     const deletedKey = profileLimiterMock.delete.mock.calls[0][0];
 
     expect(deletedKey).toMatch(/^[a-f0-9]{64}$/);
-    expect(deletedKey).not.toBe('profile-1');
+    expect(deletedKey).not.toBe(PROFILE_ID);
     expect(ipLimiterMock.delete).not.toHaveBeenCalled();
   });
 
@@ -216,7 +313,7 @@ describe('limitador de intentos del PIN infantil', () => {
     });
 
     await expect(
-      rateLimiter.consume('profile-1', '192.0.2.1')
+      rateLimiter.consume(PROFILE_ID, '192.0.2.1')
     ).rejects.toThrow('CHILD_PIN_LIMITER_NOT_CONFIGURED');
   });
 
@@ -228,7 +325,7 @@ describe('limitador de intentos del PIN infantil', () => {
     });
 
     await expect(
-      rateLimiter.consume('profile-1', '')
+      rateLimiter.consume(PROFILE_ID, '')
     ).rejects.toThrow('CHILD_PIN_LIMITER_INVALID_KEY');
   });
 });

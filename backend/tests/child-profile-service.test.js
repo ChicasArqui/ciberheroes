@@ -2,7 +2,8 @@
 jest.mock('../src/modules/profiles/child-profile.model', () => ({
   find: jest.fn(),
   create: jest.fn(),
-  findOneAndUpdate: jest.fn()
+  findOneAndUpdate: jest.fn(),
+  findOneAndDelete: jest.fn()
 }));
 
 jest.mock('../src/modules/auth/guardian.model', () => ({
@@ -24,7 +25,8 @@ const {
 const {
   listChildProfiles,
   createChildProfile,
-  updateChildProfile
+  updateChildProfile,
+  deleteChildProfile
 } = require('../src/modules/profiles/child-profile.service');
 
 describe('servicio de perfiles infantiles', () => {
@@ -438,5 +440,29 @@ describe('servicio de perfiles infantiles', () => {
       { $set: { nickname: 'Intento de acceso' } },
       { new: true, runValidators: true }
     );
+  });
+
+  test('impide eliminar un perfil perteneciente a otra familia', async () => {
+    mockGuardian('family-1');
+
+    const profileId = '507f1f77bcf86cd799439013';
+    const lean = jest.fn().mockResolvedValue(null);
+    const select = jest.fn().mockReturnValue({ lean });
+
+    ChildProfile.findOneAndDelete.mockReturnValue({ select });
+
+    await expect(
+      deleteChildProfile('guardian-1', profileId)
+    ).rejects.toMatchObject({
+      code: 'PROFILE_NOT_FOUND'
+    });
+
+    expect(ChildProfile.findOneAndDelete).toHaveBeenCalledTimes(1);
+    expect(ChildProfile.findOneAndDelete).toHaveBeenCalledWith({
+      _id: profileId,
+      familyId: 'family-1'
+    });
+    expect(select).toHaveBeenCalledWith('_id');
+    expect(lean).toHaveBeenCalledTimes(1);
   });
 });

@@ -164,12 +164,18 @@ describe('Child authentication service', () => {
 
       verifyPassword.mockResolvedValue(true);
 
+      const upperCaseProfileId = PROFILE_ID.toUpperCase();
+
       const result = await authenticateChild(
-        PROFILE_ID,
+        upperCaseProfileId,
         '123456',
         limiter,
         IP
       );
+
+      expect(limiter.consume).toHaveBeenCalledWith(PROFILE_ID, IP);
+      expect(ChildProfile.findById).toHaveBeenCalledWith(PROFILE_ID);
+      expect(limiter.reward).toHaveBeenCalledWith(PROFILE_ID);
 
       expect(result).toMatchObject({
         nickname: 'Pipo',
@@ -178,7 +184,6 @@ describe('Child authentication service', () => {
       });
 
       expect(result.pinHash).toBeUndefined();
-      expect(limiter.reward).toHaveBeenCalledWith(PROFILE_ID);
     });
 
     test('propaga errores inesperados del limitador', async () => {

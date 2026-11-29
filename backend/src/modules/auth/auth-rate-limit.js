@@ -1,9 +1,8 @@
 const { createHmac, randomBytes } = require('node:crypto');
-const { isIP } = require('node:net');
-const ipaddr = require('ipaddr.js');
 const { RateLimiterMemory, RateLimiterMongo, RateLimiterRes } = require('rate-limiter-flexible');
 const { createTurnstileVerifier } = require('./turnstile.service');
 const { isValidGuardianEmail } = require('./auth.validation');
+const { getClientIp } = require('../../config/client-ip');
 
 // Ventanas desde la primera solicitud. Un bloqueo no prolonga la ventana.
 const AUTH_RATE_LIMITS = {
@@ -42,19 +41,6 @@ function createAuthRateLimiters({
   const key = (...parts) => createHmac('sha256', secret)
     .update(JSON.stringify(parts)).digest('hex');
 
-  function clientIp(req) {
-    // Solo para el ingreso público de Render: Cloudflare establece el encabezado
-    // y rechaza solicitudes públicas que intentan proporcionarlo por su cuenta.
-    // Fuera de Render nunca se confía en un CF-Connecting-IP del cliente.
-    const forwarded = renderIngress ? req.get('CF-Connecting-IP') : req.ip;
-    if (typeof forwarded !== 'string' || !isIP(forwarded.trim())) {
-      throw new Error('IP de ingreso de Render no disponible');
-    }
-    // Canonizar antes del HMAC: las formas equivalentes de IPv6 y las IPv4
-    // mapeadas deben compartir contador y contexto de Turnstile.
-    return ipaddr.process(forwarded.trim()).toString();
-  }
-
   function reject(error, res) {
     if (error instanceof RateLimiterRes) {
       const retryAfter = Math.max(1, Math.ceil(error.msBeforeNext / 1000));
@@ -67,7 +53,7 @@ function createAuthRateLimiters({
   async function register(req, res, next) {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     try {
-      await registerIp.consume(key(clientIp(req)));
+      await registerIp.consume(key(getClientIp(req, renderIngress)));
       await registerEmail.consume(key(email));
       return next();
     } catch (error) {
@@ -93,7 +79,7 @@ function createAuthRateLimiters({
       await Promise.all(reservations.splice(0).map(([limiter, id]) => limiter.reward(id)));
     }
     try {
-      const ip = clientIp(req);
+      const ip = getClientIp(req, renderIngress);
       await loginIp.consume(key(ip));
       // Entradas inválidas gastan cuota de red, pero no oportunidades de contraseña.
       if (!isValidGuardianEmail(req.body?.email) ||

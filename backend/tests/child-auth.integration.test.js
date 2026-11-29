@@ -331,4 +331,39 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(firstFamilyProfiles.body.profiles).toHaveLength(1);
     expect(firstFamilyProfiles.body.profiles[0].nickname).toBe('Pipo');
   });
+
+  test.each([
+    ['2001:db8::1', '2001:0DB8:0000:0000:0000:0000:0000:0001'],
+    ['203.0.113.10', '::ffff:203.0.113.10']
+  ])('normaliza las IP equivalentes del login infantil: %s y %s', async (firstIp, equivalentIp) => {
+    const previousRender = process.env.RENDER;
+    process.env.RENDER = 'true';
+
+    try {
+      const guardianAgent = await registerGuardian(
+        'guardian-ip-integration@example.com'
+      );
+      const profile = await createChildProfile(guardianAgent);
+
+      for (const ip of [firstIp, equivalentIp]) {
+        await request(app)
+          .post('/api/child/login')
+          .set('CF-Connecting-IP', ip)
+          .send({ profileId: profile.id, pin: '000000' })
+          .expect(401);
+      }
+
+      const ipCounterCount = await mongoose.connection.db
+        .collection('child_pin_ip')
+        .countDocuments();
+
+      expect(ipCounterCount).toBe(1);
+    } finally {
+      if (previousRender === undefined) {
+        delete process.env.RENDER;
+      } else {
+        process.env.RENDER = previousRender;
+      }
+    }
+  });
 });

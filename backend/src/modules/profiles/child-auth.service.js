@@ -28,12 +28,15 @@ async function authenticateChild(
     throw createAuthError('INVALID_CREDENTIALS');
   }
 
+  const normalizedProfileId =
+    new mongoose.Types.ObjectId(profileId).toHexString();
+
   if (typeof ip !== 'string' || !ip.trim()) {
     throw createAuthError('INVALID_CREDENTIALS');
   }
 
   // Contabilizar el intento por IP y perfil.
-  const limit = await rateLimiter.consume(profileId, ip);
+  const limit = await rateLimiter.consume(normalizedProfileId, ip);
 
   if (!limit.allowed) {
     const error = createAuthError('TOO_MANY_REQUESTS');
@@ -41,7 +44,7 @@ async function authenticateChild(
     throw error;
   }
 
-  const profile = await ChildProfile.findById(profileId)
+  const profile = await ChildProfile.findById(normalizedProfileId)
     .select('+pinHash');
 
   if (!profile) {
@@ -57,7 +60,7 @@ async function authenticateChild(
     throw createAuthError('INVALID_CREDENTIALS');
   }
 
-  await rateLimiter.reward(profileId);
+  await rateLimiter.reward(normalizedProfileId);
 
   return {
     profileId: profile._id,

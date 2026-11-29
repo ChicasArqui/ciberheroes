@@ -1,5 +1,7 @@
 const { createHmac } = require('node:crypto');
 const { RateLimiterMongo, RateLimiterRes } = require('rate-limiter-flexible');
+const { normalizeIp } = require('../../config/client-ip');
+const mongoose = require('mongoose');
 
 const CHILD_PIN_POLICY = {
   points: 5,
@@ -62,6 +64,16 @@ function createChildPinRateLimiter({
       .digest('hex');
   }
 
+  function normalizeProfileId(profileId) {
+    if (!mongoose.isValidObjectId(profileId)) {
+      const error = new Error('CHILD_PIN_LIMITER_INVALID_PROFILE');
+      error.code = 'CHILD_PIN_LIMITER_INVALID_PROFILE';
+      throw error;
+    }
+
+    return new mongoose.Types.ObjectId(profileId).toHexString();
+  }
+
   async function consume(profileId, ip) {
     if (!profileLimiter || !ipLimiter) {
       throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
@@ -71,9 +83,13 @@ function createChildPinRateLimiter({
       throw new Error('CHILD_PIN_LIMITER_INVALID_KEY');
     }
 
+    const normalizedProfileId = normalizeProfileId(profileId);
+
     try {
-      await ipLimiter.consume(hashKey('ip', ip));
-      await profileLimiter.consume(hashKey('profile', profileId));
+      await ipLimiter.consume(hashKey('ip', normalizeIp(ip)));
+      await profileLimiter.consume(
+        hashKey('profile', normalizedProfileId)
+      );
 
       return { allowed: true };
     } catch (error) {
@@ -100,9 +116,13 @@ function createChildPinRateLimiter({
       throw new Error('CHILD_PIN_LIMITER_INVALID_PROFILE');
     }
 
+    const normalizedProfileId = normalizeProfileId(profileId);
+
     // El éxito reinicia el contador del perfil,
     // pero no elimina el historial de la dirección IP.
-    await profileLimiter.delete(hashKey('profile', profileId));
+    await profileLimiter.delete(
+      hashKey('profile', normalizedProfileId)
+    );
   }
 
   return {

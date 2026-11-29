@@ -1,9 +1,100 @@
 
 
 const request = require('supertest');
-const app = require('../src/app');
+const baseApp = require('../src/app');
+
+let childSession;
+
+function fakeSessionMiddleware(req, res, next) {
+  if (childSession) {
+    req.session = { ...childSession };
+  }
+
+  next();
+}
+
+const app = baseApp.createApp({
+  sessionMiddleware: fakeSessionMiddleware
+});
+
+const protectedEndpoints = [
+  {
+    name: 'GET /api/lecciones',
+    method: 'get',
+    path: '/api/lecciones',
+    body: null,
+    verifyResponse(response) {
+      expect(Array.isArray(response.body)).toBe(true);
+      expect(response.body.length).toBeGreaterThan(0);
+    }
+  },
+  {
+    name: 'GET /api/lecciones/:id',
+    method: 'get',
+    path: '/api/lecciones/1',
+    body: null,
+    verifyResponse(response) {
+      expect(response.body.id).toBe(1);
+      expect(response.body.questions.length).toBeGreaterThan(0);
+    }
+  },
+  {
+    name: 'POST /api/lecciones/:id/responder',
+    method: 'post',
+    path: '/api/lecciones/1/responder',
+    body: { questionId: 1, answer: 2 },
+    verifyResponse(response) {
+      expect(response.body.correct).toBe(true);
+      expect(response.body.xpEarned).toBe(0);
+    }
+  }
+];
+
+function sendEndpointRequest(endpoint) {
+  let pendingRequest = request(app)[endpoint.method](endpoint.path);
+
+  if (endpoint.body) {
+    pendingRequest = pendingRequest.send(endpoint.body);
+  }
+
+  return pendingRequest;
+}
 
 describe('API de lecciones CiberHeroes', () => {
+  beforeEach(() => {
+    childSession = {
+      childProfileId: '507f1f77bcf86cd799439011',
+      mustChangePin: false
+    };
+  });
+
+  describe.each(protectedEndpoints)('$name', (endpoint) => {
+    test('responde 401 si no hay sesión infantil', async () => {
+      childSession = undefined;
+
+      const res = await sendEndpointRequest(endpoint);
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: 'CHILD_AUTHENTICATION_REQUIRED' });
+    });
+
+    test('responde 403 si el PIN temporal sigue pendiente', async () => {
+      childSession.mustChangePin = true;
+
+      const res = await sendEndpointRequest(endpoint);
+
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({ error: 'PIN_CHANGE_REQUIRED' });
+    });
+
+    test('permite el flujo de aprendizaje con el PIN definitivo', async () => {
+      const res = await sendEndpointRequest(endpoint);
+
+      expect(res.status).toBe(200);
+      endpoint.verifyResponse(res);
+    });
+  });
+
   test('GET /api/lecciones devuelve las lecciones', async () => {
     const res = await request(app).get('/api/lecciones');
 
