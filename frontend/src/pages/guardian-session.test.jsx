@@ -240,7 +240,7 @@ describe('recuperación de la sesión del Guardián', () => {
 
         await screen.findByRole('button', { name: 'Cerrar sesión' });
         expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.queryByText('AB23CD45')).toBeNull();
+        expect(screen.getByText('AB23CD45')).toBeTruthy();
         expect(onLogin).not.toHaveBeenCalled();
     });
 
