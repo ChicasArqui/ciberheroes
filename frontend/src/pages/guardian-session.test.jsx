@@ -323,6 +323,10 @@ describe('recuperación de la sesión del Guardián', () => {
             target: { value: 'Luna' },
         });
 
+        fireEvent.change(screen.getByLabelText('Confirmar PIN temporal'), {
+            target: { value: generatedPin },
+        });
+
         fireEvent.click(screen.getByRole('button', { name: 'Crear CiberHéroe' }));
 
         await screen.findByText('¡CiberHéroe creado correctamente!');
@@ -331,6 +335,7 @@ describe('recuperación de la sesión del Guardián', () => {
             nickname: 'Luna',
             avatarId: 'zorro',
             temporaryPin: generatedPin,
+            confirmationPin: generatedPin,
         });
     });
 });
