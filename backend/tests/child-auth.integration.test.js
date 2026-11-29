@@ -173,7 +173,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .send({
         nickname: 'Pipo',
         avatarId: 'zorro',
-        temporaryPin: '123456'
+        temporaryPin: '123456',
+        confirmationPin: '123456'
       });
 
     expect(response.status).toBe(201);
