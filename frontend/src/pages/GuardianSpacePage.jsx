@@ -41,7 +41,22 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
 
   async function copyTemporaryPin() {
     try {
-      await navigator.clipboard.writeText(temporaryPin);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(temporaryPin);
+      } else {
+        const temporaryInput = document.createElement('textarea');
+        temporaryInput.value = temporaryPin;
+        temporaryInput.setAttribute('readonly', '');
+        temporaryInput.style.position = 'fixed';
+        temporaryInput.style.opacity = '0';
+        temporaryInput.style.pointerEvents = 'none';
+        document.body.appendChild(temporaryInput);
+        temporaryInput.select();
+        temporaryInput.setSelectionRange(0, temporaryInput.value.length);
+        const copied = document.execCommand('copy');
+        document.body.removeChild(temporaryInput);
+        if (!copied) throw new Error('No se pudo copiar');
+      }
       setCopyStatus('¡PIN copiado!');
     } catch {
       setCopyStatus('No se pudo copiar el PIN. Selecciónalo y cópialo manualmente.');
@@ -73,83 +88,185 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
 
   const selected = avatarFor(avatarId);
   return (
-    <section className="cib20-editor">
-      <button className="cib20-back-link" type="button" onClick={onCancel}><ArrowLeft size={17} /> Volver a perfiles</button>
-      <div className="cib20-editor-heading">
-        <div><p className="cib20-eyebrow">{initialProfile ? 'PORTAL DEL GUARDIÁN' : 'NUEVO PERFIL INFANTIL'}</p>
-          <h1>{initialProfile ? 'Editar CiberHéroe' : 'Crear CiberHéroe'}</h1>
-          <p>{initialProfile ? 'Actualiza el apodo y el avatar de este perfil.' : 'Completa la información para añadir un nuevo perfil a tu equipo.'}</p>
+    <section className={`cib20-form-page ${initialProfile ? 'is-editing' : 'is-creating'}`}>
+      <div className="cib20-form-topline">
+        <button className="cib20-form-back" type="button" onClick={onCancel}>
+          <ArrowLeft size={18} /> {initialProfile ? 'Volver a perfiles' : 'Volver'}
+        </button>
+        <div className="cib20-form-tags">
+          {!initialProfile && <span className="cib20-form-tag mission"><i /> MISIÓN: CIB-20</span>}
+          <span className="cib20-form-tag guardian"><ShieldCheck size={14} /> {initialProfile ? 'Editando CiberHéroe' : 'Nuevo Guardián Digital'}</span>
         </div>
-        <div className="cib20-editor-mascot"><img src="/assets/pipo-bienvenida.png" alt="Pipo, tu compañero de aventuras" /><span aria-hidden="true">✦</span></div>
       </div>
-      <form className="cib20-editor-card" onSubmit={submit}>
-        <div className="cib20-editor-fields">
-          <label className="cib20-label" htmlFor="child-nickname">Apodo</label>
-          <input id="child-nickname" className="cib20-input" value={nickname} onChange={(event) => setNickname(event.target.value)} minLength={2} maxLength={20} placeholder="Escribe un apodo (ej. Valentina)" autoComplete="off" required />
-          <span className="cib20-hint">Usa un apodo de entre 2 y 20 caracteres. Evita el nombre completo del niño.</span>
-        </div>
-        <div className="cib20-avatar-section">
-          <span className="cib20-label">Elige un avatar</span>
-          <p className="cib20-hint">Selecciona el personaje que más te guste.</p>
-          <div className="cib20-avatar-picker" role="group" aria-label="Avatares disponibles">
-            {AVATARS.map((avatar) => <button className={`cib20-avatar-option ${avatar.tone}${avatarId === avatar.id ? ' selected' : ''}`} key={avatar.id} type="button" onClick={() => setAvatarId(avatar.id)} aria-pressed={avatarId === avatar.id} aria-label={avatar.label}><img src={avatar.image} alt="" /><small>{avatar.label}</small>{avatarId === avatar.id && <Check className="cib20-avatar-check" size={17} />}</button>)}
+
+      <div className="cib20-form-heading">
+        <p className="cib20-eyebrow"><i /> {initialProfile ? 'PORTAL DEL GUARDIÁN' : 'NUEVO PERFIL INFANTIL'}</p>
+        <h1>{initialProfile ? <>Editar <span>CiberHéroe</span></> : <>Crear <span>CiberHéroe</span> <b>🚀</b></>}</h1>
+        <p>{initialProfile ? 'Actualiza el apodo o el avatar del perfil infantil seleccionado.' : 'Completa la información para sumar un nuevo héroe a tu equipo familiar.'}</p>
+      </div>
+
+      {initialProfile && (
+        <div className="cib20-edit-profile-strip">
+          <div className={`cib20-edit-strip-avatar ${selected.tone}`}><img src={selected.image} alt="" /></div>
+          <div className="cib20-edit-strip-copy">
+            <small>PERFIL FAMILIAR ACTIVO</small>
+            <strong>{nickname || initialProfile.nickname}</strong>
           </div>
+          <span className="cib20-sync-badge"><ShieldCheck size={14} /> Perfil sincronizado</span>
         </div>
-        {!initialProfile && <div className="cib20-pin-section">
-          <label className="cib20-label" htmlFor="temporary-pin"><LockKeyhole size={17} /> PIN temporal</label>
-          <p className="cib20-hint">Este PIN será utilizado por el CiberHéroe en su primer ingreso.</p>
-          <div className="cib20-pin-wrap">
-            <input
-              id="temporary-pin"
-              className="cib20-input cib20-pin-input"
-              inputMode="numeric"
-              value={temporaryPin}
-              type={showPin ? 'password' : 'text'}
-              readOnly
-              aria-label="PIN temporal generado"
-            />
-            <button
-              type="button"
-              className="cib20-pin-toggle"
-              onClick={() => setShowPin((value) => !value)}
-              aria-label={showPin ? 'Mostrar PIN' : 'Ocultar PIN'}
-            >
-              {showPin ? 'Mostrar' : 'Ocultar'}
-            </button>
+      )}
+
+      <div className="cib20-form-layout">
+        <form className="cib20-form-card" onSubmit={submit}>
+          <div className="cib20-form-field">
+            <div className="cib20-form-label-row">
+              <label htmlFor="child-nickname">Apodo del <span>CiberHéroe</span></label>
+              {initialProfile && <small>Visible en misiones digitales</small>}
+            </div>
+            <div className="cib20-form-input-wrap">
+              <input
+                id="child-nickname"
+                aria-label="Apodo"
+                className="cib20-form-input"
+                value={nickname}
+                onChange={(event) => setNickname(event.target.value)}
+                minLength={2}
+                maxLength={20}
+                placeholder="Escribe un apodo (ej. Valentina)"
+                autoComplete="off"
+                required
+              />
+              <Sparkles size={18} />
+            </div>
+            {!initialProfile && <span className="cib20-form-hint">Usa un apodo de entre 2 y 20 caracteres. Evita el nombre completo del niño.</span>}
           </div>
-          <div>
+
+          {initialProfile && (
+            <div className="cib20-edit-security-note">
+              <span><ShieldCheck size={18} /></span>
+              <div><strong>Gestión de accesos y seguridad infantil</strong><small>El PIN del perfil es gestionado de manera segura y privada por el niño en su dispositivo.</small></div>
+            </div>
+          )}
+
+          <div className="cib20-form-avatar-section">
+            <div className="cib20-form-section-heading">
+              <h2>Elige un nuevo <span>avatar</span></h2>
+              <small>{initialProfile ? '9 héroes disponibles' : '9 disponibles'}</small>
+            </div>
+            <div className="cib20-form-avatar-grid" role="group" aria-label="Avatares disponibles">
+              {AVATARS.map((avatar) => (
+                <button
+                  className={`cib20-form-avatar ${avatar.tone}${avatarId === avatar.id ? ' selected' : ''}`}
+                  key={avatar.id}
+                  type="button"
+                  onClick={() => setAvatarId(avatar.id)}
+                  aria-pressed={avatarId === avatar.id}
+                  aria-label={avatar.label}
+                >
+                  {avatarId === avatar.id && <span className="cib20-form-avatar-check"><Check size={14} /></span>}
+                  <img src={avatar.image} alt="" />
+                  {!initialProfile && <small>{avatar.label}</small>}
+                </button>
+              ))}
+            </div>
+            {initialProfile && <p className="cib20-form-avatar-help">Toca para elegir tu personaje favorito.</p>}
+          </div>
+
+          {!initialProfile && (
+            <div className="cib20-form-pin-panel">
+              <div className="cib20-form-pin-heading">
+                <div><span className="cib20-form-pin-lock"><LockKeyhole size={16} /></span><h2>PIN temporal <span>autogenerado</span></h2></div>
+                <span className="cib20-form-auto"><ShieldCheck size={13} /> Auto-asignado</span>
+              </div>
+              <input
+                className="cib20-form-pin-digits"
+                type="text"
+                aria-label="PIN temporal generado"
+                value={showPin ? '••••••' : temporaryPin}
+                readOnly
+                autoComplete="off"
+                spellCheck="false"
+              />
+              <div className="cib20-form-pin-actions">
+                <button type="button" onClick={() => setShowPin((value) => !value)} disabled={isSaving}>
+                  <LockKeyhole size={15} /> {showPin ? 'Mostrar PIN' : 'Ocultar PIN'}
+                </button>
+                <button type="button" onClick={() => { setTemporaryPin(generateTemporaryPin()); setCopyStatus(''); setError(''); }} disabled={isSaving}>
+                  <RefreshCw size={15} /> Generar otro PIN
+                </button>
+                <button className="copy" type="button" onClick={copyTemporaryPin} disabled={isSaving}>
+                  <Copy size={15} /> Copiar PIN
+                </button>
+              </div>
+              {copyStatus && <p className="cib20-form-copy-status" role="status">{copyStatus}</p>}
+              <div className="cib20-form-security-warning">
+                <span>ⓘ</span>
+                <p><strong>Aviso de seguridad para el Guardián:</strong> Por seguridad, este PIN solo se muestra durante la creación del perfil. Guárdalo para que el niño pueda acceder. El CiberHéroe creará su PIN definitivo en su primer ingreso.</p>
+              </div>
+            </div>
+          )}
+
+          {initialProfile && (
+            <div className="cib20-edit-pin-notice">
+              <LockKeyhole size={20} />
+              <div><strong>PIN del perfil</strong><span>{initialProfile.mustChangePin ? 'El niño debe cambiar su PIN en su próximo acceso.' : 'El perfil ya configuró su PIN personal.'}</span></div>
+              <b>{initialProfile.mustChangePin ? 'Cambio pendiente' : 'PIN protegido'}</b>
+            </div>
+          )}
+
+          {error && <p className="cib20-error" role="alert">{error}</p>}
+          <div className="cib20-form-actions">
+            <button className="cib20-form-cancel" type="button" onClick={onCancel} disabled={isSaving}>Cancelar</button>
             <button
-              type="button"
-              className="cib20-secondary-button"
-              onClick={copyTemporaryPin}
+              className="cib20-form-submit"
+              type="submit"
+              aria-label={initialProfile ? 'Guardar cambios' : 'Crear CiberHéroe'}
               disabled={isSaving}
             >
-              <Copy size={16} aria-hidden="true" /> Copiar PIN
-            </button>
-            <button
-              type="button"
-              className="cib20-secondary-button"
-              onClick={() => {
-                setTemporaryPin(generateTemporaryPin());
-                setCopyStatus('');
-                setError('');
-              }}
-              disabled={isSaving}
-            >
-              Generar otro PIN
+              {initialProfile ? <Check size={18} /> : <Sparkles size={18} />}
+              {isSaving ? 'Guardando…' : initialProfile ? 'Guardar cambios' : 'Crear perfil'}
             </button>
           </div>
-          {copyStatus && <p className="cib20-hint" role="status">{copyStatus}</p>}
-          <p className="cib20-hint">
-            <strong>Importante:</strong> El PIN temporal solo se mostrará durante la creación del perfil.
-            Guárdalo en un lugar seguro, porque después no podrás volver a consultarlo.
-          </p>
-        </div>}
-        {initialProfile && <div className="cib20-pin-notice"><LockKeyhole size={22} /><div><strong>PIN del perfil</strong><span>{initialProfile.mustChangePin ? 'El niño debe cambiar su PIN en su próximo acceso.' : 'El perfil ya configuró su PIN personal.'}</span></div><b>{initialProfile.mustChangePin ? 'Cambio pendiente' : 'Configurado'}</b></div>}
-        {error && <p className="cib20-error" role="alert">{error}</p>}
-        <div className="cib20-editor-actions"><button className="cib20-secondary-button" type="button" onClick={onCancel} disabled={isSaving}>Cancelar</button><button className="cib20-primary-button" type="submit" disabled={isSaving}>{isSaving ? 'Guardando…' : initialProfile ? 'Guardar cambios' : 'Crear CiberHéroe'} <Check size={18} /></button></div>
-      </form>
-      <p className="cib20-editor-footnote"><Sparkles size={16} /> {selected.label} seleccionado · Pipo te acompaña en cada paso</p>
+        </form>
+
+        <aside className="cib20-form-aside">
+          {initialProfile ? (
+            <>
+              <div className="cib20-edit-preview-card">
+                <div className="cib20-edit-preview-top"><span><span className="eye-dot">◉</span> Previsualización <b>en vivo</b></span><span className="stars">☆ ☆ ☆</span></div>
+                <div className={`cib20-edit-preview-avatar ${selected.tone}`}><img src={selected.image} alt={`Avatar ${selected.label}`} /></div>
+                <h2>{nickname.trim() || 'Tu CiberHéroe'}</h2>
+                <span className="cib20-edit-role">{selected.label} {selected.label === 'Zorro' ? 'Protector' : 'CiberHéroe'}</span>
+                <p>Especialista en Navegación y Exploración Segura</p>
+                <div className="cib20-edit-preview-badges"><span><ShieldCheck size={13} /> PIN Protegido</span><span>♜ Perfil infantil</span></div>
+                <div className="cib20-edit-live"><span>◉</span> Previsualización en vivo</div>
+              </div>
+              <div className="cib20-edit-pipo-guide">
+                <span><Sparkles size={22} /></span><div><strong>¡Así se ve tu CiberHéroe! <small>PIPO GUÍA</small></strong><p>Los cambios de avatar o apodo se sincronizarán en tiempo real en la tableta del niño al guardar.</p></div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="cib20-create-pipo-card">
+                <div className="cib20-create-speech">
+                  <span>⚑</span>
+                  <div><h2>¡Un nuevo <b>CiberHéroe</b> se une al equipo!</h2><p>Elige su avatar, un apodo cariñoso y entrega el PIN temporal para su primera aventura.</p></div>
+                </div>
+                <div className="cib20-create-pipo"><img src="/assets/pipo-bienvenida.png" alt="Pipo, tu compañero de aventuras" /></div>
+                <div className="cib20-create-caption"><ShieldCheck size={16} /> Pipo, tu compañero de aventuras</div>
+              </div>
+              <div className="cib20-create-credential">
+                <div className="cib20-create-credential-head"><span><ShieldCheck size={15} /> CREDENCIAL EN VIVO</span><small>Tu nuevo perfil</small></div>
+                <div className="cib20-create-credential-body">
+                  <div className={`cib20-create-credential-avatar ${selected.tone}`}><img src={selected.image} alt="" /></div>
+                  <div><h2>{nickname.trim() || 'Nuevo Héroe'}</h2><p>{selected.label} {selected.label === 'Zorro' ? 'Valiente' : 'CiberHéroe'}</p><small>Perfil infantil • Nivel inicial</small></div>
+                </div>
+                <div className="cib20-create-credential-foot"><span>☆ ☆ ☆</span><b>Listo para entrenar</b></div>
+              </div>
+            </>
+          )}
+        </aside>
+      </div>
     </section>
   );
 }
@@ -239,25 +356,71 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
   if (showForm) return <main className="guardian-dashboard"><ProfileForm initialProfile={editingProfile} onCancel={() => { setShowForm(false); setEditingProfile(null); }} onSave={saveProfile} isSaving={isSaving} /></main>;
 
   return (
-    <main className="guardian-dashboard">
-      <header className="guardian-dashboard-header">
-        <div className="guardian-dashboard-brand"><ShieldCheck size={34} /><span>Ciber<span>Héroes</span></span></div>
+    <main className="guardian-dashboard cib20-dashboard">
+      <header className="guardian-dashboard-header cib20-site-header">
+        <div className="guardian-dashboard-brand"><span className="cib20-brand-shield"><ShieldCheck size={24} /></span><span>Ciber<span>Héroes</span><i /></span></div>
         <nav className="guardian-dashboard-nav" aria-label="Navegación del Guardián"><span className="active"><UsersRound size={18} /> Mi familia</span></nav>
-        <div className="guardian-dashboard-actions"><span className="guardian-welcome-label">Espacio del Guardián</span><button className="cib20-secondary-button" type="button" onClick={handleLogout} disabled={isLoggingOut}><LogOut size={17} /> {isLoggingOut ? 'Cerrando…' : 'Cerrar sesión'}</button></div>
-      </header>
-      <section className="guardian-dashboard-intro"><div className="guardian-dashboard-intro-copy"><p className="cib20-eyebrow"><i /> ESPACIO DEL GUARDIÁN</p><h1>¡Estos son tus CiberHéroes!</h1><p>Administra los perfiles de tu familia y acompáñalos en cada aventura.</p></div><div className="guardian-dashboard-pipo"><div className="guardian-pipo-speech"><strong>¡Tu equipo está creciendo!</strong><span>Crea, edita y acompaña los perfiles de tus pequeños CiberHéroes.</span></div><img src="/assets/pipo-saludo.png" alt="Pipo, la tortuga guardiana de CiberHéroes" /></div></section>
-      {familyCode && <FamilyCodeDisplay familyCode={familyCode} />}
-      <section className="guardian-profiles-section">
-        <div className="guardian-section-heading"><div><p className="cib20-eyebrow">PERFILES INFANTILES</p><h2>Tu equipo de CiberHéroes</h2><p>Gestiona sus perfiles, avatares y accesos.</p></div>
-          <button className="cib20-primary-button" type="button" onClick={() => { setSuccessMessage(''); setEditingProfile(null); setShowForm(true); }}><Plus size={19} /> Agregar CiberHéroe</button>
+        <div className="guardian-dashboard-actions">
+          <span className="guardian-welcome-label"><i /> Espacio del Guardián</span>
+          <button className="cib20-logout-button" type="button" onClick={handleLogout} disabled={isLoggingOut}><LogOut size={17} /> {isLoggingOut ? 'Cerrando…' : 'Cerrar sesión'}</button>
+          <span className="cib20-user-icon"><UsersRound size={17} /></span>
         </div>
-        {successMessage && <p className="cib20-success" role="status"><Check size={17} /> {successMessage}</p>}
-        {pageError && <p className="cib20-error" role="alert">{pageError}</p>}
-        {profiles.length === 0 ? <div className="cib20-empty-state"><div className="cib20-empty-art">🛡️</div><h3>¡Tu equipo está por comenzar!</h3><p>Aún no has creado perfiles infantiles. Agrega el primero para iniciar esta aventura.</p><button className="cib20-primary-button" type="button" onClick={() => setShowForm(true)}><Plus size={18} /> Crear primer perfil</button></div> : (
-          <div className="cib20-profile-grid">{profiles.map((profile) => { const avatar = avatarFor(profile.avatarId); return <article className="cib20-profile-card" key={profile.id}><div className={`cib20-profile-avatar ${avatar.tone}`}><img src={avatar.image} alt={`Avatar de ${avatar.label}`} /></div><div className="cib20-profile-info"><h3>{profile.nickname}</h3><span>{avatar.label}</span><small className={profile.mustChangePin ? 'pending' : 'ready'}>{profile.mustChangePin ? 'Cambio de PIN pendiente' : 'PIN configurado'}</small></div><div className="cib20-profile-actions"><button className="cib20-icon-button" type="button" onClick={() => { setSuccessMessage(''); setEditingProfile(profile); setShowForm(true); }} aria-label={`Editar perfil de ${profile.nickname}`} title="Editar perfil"><Pencil size={18} /><span>Editar</span></button><button className="cib20-icon-button cib20-delete-button" type="button" onClick={() => handleDeleteProfile(profile)} disabled={deletingProfileId === profile.id} aria-label={`Eliminar perfil de ${profile.nickname}`} title="Eliminar perfil"><Trash2 size={18} /><span>{deletingProfileId === profile.id ? 'Eliminando…' : 'Eliminar'}</span></button></div></article>; })}</div>
-        )}
-      </section>
-      <footer className="guardian-dashboard-footer"><span><ShieldCheck size={16} /> Los PIN se almacenan protegidos.</span><button type="button" onClick={loadSpace}><RefreshCw size={15} /> Actualizar perfiles</button></footer>
+      </header>
+
+      <div className="cib20-dashboard-layout">
+        <section className="cib20-dashboard-main">
+          <div className="guardian-dashboard-intro cib20-dashboard-intro">
+            <div className="guardian-dashboard-intro-copy">
+              <p className="cib20-eyebrow"><i /> ESPACIO DEL GUARDIÁN</p>
+              <h1>¡Estos son tus <span>CiberHéroes!</span></h1>
+              <p>Administra los perfiles de tu familia.</p>
+            </div>
+          </div>
+
+          {familyCode && <FamilyCodeDisplay familyCode={familyCode} />}
+
+          <section className="guardian-profiles-section cib20-dashboard-profiles">
+            <div className="guardian-section-heading">
+              <div><h2><span className="cib20-section-icon"><UsersRound size={21} /></span> Perfiles <span>infantiles</span></h2></div>
+              <button className="cib20-primary-button cib20-create-profile-button" type="button" onClick={() => { setSuccessMessage(''); setEditingProfile(null); setShowForm(true); }}><Plus size={19} /> Crear perfil</button>
+            </div>
+            {successMessage && <p className="cib20-success" role="status"><Check size={17} /> {successMessage}</p>}
+            {pageError && <p className="cib20-error" role="alert">{pageError}</p>}
+            {profiles.length === 0 ? (
+              <div className="cib20-empty-state"><div className="cib20-empty-art">🛡️</div><h3>¡Tu equipo está por comenzar!</h3><p>Aún no has creado perfiles infantiles. Agrega el primero para iniciar esta aventura.</p><button className="cib20-primary-button" type="button" onClick={() => setShowForm(true)}><Plus size={18} /> Crear primer perfil</button></div>
+            ) : (
+              <div className="cib20-profile-grid cib20-dashboard-profile-grid">
+                {profiles.map((profile) => {
+                  const avatar = avatarFor(profile.avatarId);
+                  return (
+                    <article className="cib20-profile-card cib20-dashboard-profile-card" key={profile.id}>
+                      <div className={`cib20-profile-avatar ${avatar.tone}`}><img src={avatar.image} alt={`Avatar de ${avatar.label}`} /></div>
+                      <div className="cib20-profile-info"><h3>{profile.nickname}</h3><small className={profile.mustChangePin ? 'pending' : 'ready'}>{profile.mustChangePin ? '⚠ Cambio de PIN pendiente' : '✓ PIN configurado'}</small></div>
+                      <div className="cib20-profile-actions">
+                        <button className="cib20-icon-button" type="button" onClick={() => { setSuccessMessage(''); setEditingProfile(profile); setShowForm(true); }} aria-label={`Editar perfil de ${profile.nickname}`} title="Editar perfil"><Pencil size={16} /><span>Editar</span></button>
+                        <button className="cib20-icon-button cib20-delete-button" type="button" onClick={() => handleDeleteProfile(profile)} disabled={deletingProfileId === profile.id} aria-label={`Eliminar perfil de ${profile.nickname}`} title="Eliminar perfil"><Trash2 size={16} /><span>{deletingProfileId === profile.id ? 'Eliminando…' : 'Eliminar'}</span></button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </section>
+
+        <aside className="cib20-dashboard-aside">
+          <div className="cib20-dashboard-pipo-card">
+            <div className="cib20-dashboard-speech"><span>✦</span><div><h2>¡Tu equipo <b>está creciendo!</b></h2><p>Aquí puedes crear, editar y administrar los perfiles de los pequeños CiberHéroes.</p></div></div>
+            <div className="cib20-dashboard-pipo-art"><img src="/assets/pipo-saludo.png" alt="Pipo, tu compañero de aventuras" /></div>
+            <div className="cib20-dashboard-pipo-caption">✿ Pipo, tu compañero de aventuras</div>
+          </div>
+        </aside>
+      </div>
+
+      <footer className="guardian-dashboard-footer cib20-dashboard-footer">
+        <span>Portal del Guardián <i>•</i> CiberHéroes</span>
+        <span>© 2025 CiberHéroes. Infancia digital protegida.</span>
+      </footer>
     </main>
   );
 }

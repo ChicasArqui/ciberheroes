@@ -113,7 +113,7 @@ export default function GuardianRegisterPage({ onLogin, onGuardianSpace, onRegis
                 {familyCode ? (
                     <FamilyCodeDisplay
                         familyCode={familyCode}
-                        description="Compártelo con el CiberHéroe para que encuentre su perfil."
+                        description="Compártelo únicamente con tu familia para que los CiberHéroes encuentren su perfil."
                     />
                 ) : (
                     <p className="guardian-message" role="status">
