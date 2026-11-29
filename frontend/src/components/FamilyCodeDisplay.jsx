@@ -44,7 +44,8 @@ export default function FamilyCodeDisplay({
                     <h2 id="family-code-title">{title}</h2>
                     <span className="family-code-active">ACTIVO</span>
                 </div>
-                <p className="family-code-description">{description}</p>\n                <p className="family-code-privacy">Este código es privado.</p>
+                <p className="family-code-description">{description}</p>
+                <p className="family-code-privacy">Este código es privado.</p>
             </div>
             <strong className="family-code-value">{familyCode}</strong>
             <button

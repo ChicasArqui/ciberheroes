@@ -467,6 +467,10 @@
   background-size:24px 24px;color:var(--cib-ink);
 }
 .cib20-site-header{max-width:none!important;margin:0 calc(clamp(22px,3.8vw,54px)*-1)!important;padding:0 clamp(22px,3.8vw,54px);height:82px;min-height:82px;background:rgba(255,255,255,.96);border:0;border-bottom:1px solid #F0EAF4;position:relative;z-index:2}
+.cib20-site-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:20px}
+.cib20-site-header .guardian-dashboard-brand{justify-self:start}
+.cib20-site-header .guardian-dashboard-nav{position:static;left:auto;transform:none;justify-self:center}
+.cib20-site-header .guardian-dashboard-actions{justify-self:end}
 .cib20-brand-shield{width:45px;height:45px;display:grid;place-items:center;border-radius:16px;background:#7E57C2;color:white;box-shadow:0 4px 0 #572E99}
 .guardian-dashboard-brand{gap:12px!important;font-size:28px!important}
 .guardian-dashboard-brand>span:last-child{display:flex;align-items:center}
@@ -668,10 +672,10 @@
  .guardian-dashboard.cib20-dashboard{padding-left:18px;padding-right:18px}
  .cib20-site-header{margin-left:-18px!important;margin-right:-18px!important;padding:0 18px}
  .cib20-dashboard-layout{grid-template-columns:1fr}
- .cib20-dashboard-aside{position:static;padding-top:0;grid-row:1}
+ .cib20-dashboard-aside{position:static;padding-top:0;grid-row:2}
  .cib20-dashboard-pipo-card{min-height:0}
  .cib20-dashboard-pipo-art{min-height:190px;height:210px}
- .cib20-dashboard-main{grid-row:2}
+ .cib20-dashboard-main{grid-row:1}
  .cib20-dashboard-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  .cib20-form-layout{grid-template-columns:1fr}
  .cib20-form-aside{grid-row:1}
@@ -783,4 +787,77 @@
   color: #A99BB9;
   font: 600 12px Nunito, sans-serif;
   letter-spacing: normal;
+}
+
+/* Tabletas estrechas: conservar la composición existente y dar espacio al contenido. */
+@media (min-width: 761px) and (max-width: 900px) {
+  .cib20-site-header {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "brand actions" "nav nav";
+    row-gap: 8px;
+  }
+
+  .cib20-site-header .guardian-dashboard-brand {
+    grid-area: brand;
+  }
+
+  .cib20-site-header .guardian-dashboard-nav {
+    grid-area: nav;
+    justify-self: center;
+    width: auto;
+    order: initial;
+  }
+
+  .cib20-site-header .guardian-dashboard-actions {
+    grid-area: actions;
+  }
+
+  .cib20-dashboard-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cib20-dashboard-aside {
+    position: static;
+    grid-row: 2;
+    padding-top: 0;
+  }
+
+  .cib20-dashboard-pipo-card {
+    min-height: 0;
+  }
+
+  .cib20-dashboard-pipo-art {
+    min-height: 190px;
+    height: 210px;
+  }
+
+  .cib20-dashboard-main {
+    grid-row: 1;
+  }
+
+}
+
+@media (max-width: 760px) {
+  .cib20-site-header {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "brand actions" "nav nav";
+    row-gap: 8px;
+  }
+
+  .cib20-site-header .guardian-dashboard-brand {
+    grid-area: brand;
+  }
+
+  .cib20-site-header .guardian-dashboard-nav {
+    grid-area: nav;
+    justify-self: center;
+    width: auto;
+    order: initial;
+  }
+
+  .cib20-site-header .guardian-dashboard-actions {
+    grid-area: actions;
+  }
 }
