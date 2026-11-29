@@ -70,10 +70,20 @@ export function getChildProfiles() {
   return apiRequest('/api/guardian/profiles');
 }
 
-export function createChildProfile({ nickname, avatarId, temporaryPin }) {
+export function createChildProfile({
+  nickname,
+  avatarId,
+  temporaryPin,
+  confirmationPin
+}) {
   return apiRequest('/api/guardian/profiles', {
     method: 'POST',
-    body: JSON.stringify({ nickname, avatarId, temporaryPin })
+    body: JSON.stringify({
+      nickname,
+      avatarId,
+      temporaryPin,
+      confirmationPin
+    })
   });
 }
 

@@ -74,7 +74,8 @@ describe('controlador de perfiles infantiles', () => {
       req.body = {
         nickname: 'Pipo',
         avatarId: 'pipo',
-        temporaryPin: '123456'
+        temporaryPin: '123456',
+        confirmationPin: '123456'
       };
 
       createChildProfile.mockResolvedValue(profile);
@@ -107,6 +108,28 @@ describe('controlador de perfiles infantiles', () => {
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith({
         error: 'INVALID_TEMPORARY_PIN'
+      });
+    });
+
+    test('devuelve 400 cuando la confirmación del PIN no coincide', async () => {
+      req.body = {
+        nickname: 'Pipo',
+        avatarId: 'pipo',
+        temporaryPin: '123456',
+        confirmationPin: '654321'
+      };
+
+      createChildProfile.mockRejectedValue(
+        Object.assign(new Error('TEMPORARY_PIN_MISMATCH'), {
+          code: 'TEMPORARY_PIN_MISMATCH'
+        })
+      );
+
+      await createChildProfileController(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({
+        error: 'TEMPORARY_PIN_MISMATCH'
       });
     });
   });

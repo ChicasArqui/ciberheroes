@@ -224,7 +224,15 @@ describe('Child authentication service', () => {
     });
 
     test('guarda el hash y marca el PIN como definitivo', async () => {
+      verifyPassword.mockResolvedValue(false);
       hashPassword.mockResolvedValue('hashed-new-pin');
+
+      const currentProfile = createProfile();
+
+      const currentSelect = jest.fn().mockResolvedValue(currentProfile);
+      ChildProfile.findById.mockReturnValue({
+        select: currentSelect
+      });
 
       const updatedProfile = {
         _id: PROFILE_ID,
@@ -234,9 +242,11 @@ describe('Child authentication service', () => {
       };
 
       const lean = jest.fn().mockResolvedValue(updatedProfile);
-      const select = jest.fn().mockReturnValue({ lean });
+      const updateSelect = jest.fn().mockReturnValue({ lean });
 
-      ChildProfile.findOneAndUpdate.mockReturnValue({ select });
+      ChildProfile.findOneAndUpdate.mockReturnValue({
+        select: updateSelect
+      });
 
       const result = await changeChildPin(
         PROFILE_ID,
@@ -244,12 +254,21 @@ describe('Child authentication service', () => {
         '654321'
       );
 
+      expect(ChildProfile.findById).toHaveBeenCalledWith(PROFILE_ID);
+      expect(currentSelect).toHaveBeenCalledWith('+pinHash');
+
+      expect(verifyPassword).toHaveBeenCalledWith(
+        '654321',
+        'hashed-temporary-pin'
+      );
+
       expect(hashPassword).toHaveBeenCalledWith('654321');
 
       expect(ChildProfile.findOneAndUpdate).toHaveBeenCalledWith(
         {
           _id: PROFILE_ID,
-          mustChangePin: true
+          mustChangePin: true,
+          pinHash: 'hashed-temporary-pin'
         },
         {
           $set: {
@@ -268,18 +287,50 @@ describe('Child authentication service', () => {
     });
 
     test('impide cambiar nuevamente un PIN definitivo', async () => {
-      hashPassword.mockResolvedValue('hashed-new-pin');
+      const currentProfile = createProfile({
+        mustChangePin: false
+      });
 
-      const lean = jest.fn().mockResolvedValue(null);
-      const select = jest.fn().mockReturnValue({ lean });
+      const currentSelect = jest.fn().mockResolvedValue(currentProfile);
 
-      ChildProfile.findOneAndUpdate.mockReturnValue({ select });
+      ChildProfile.findById.mockReturnValue({
+        select: currentSelect
+      });
 
       await expect(
         changeChildPin(PROFILE_ID, '654321', '654321')
       ).rejects.toMatchObject({
         code: 'PIN_CHANGE_NOT_ALLOWED'
       });
+
+      expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(hashPassword).not.toHaveBeenCalled();
+    });
+
+    test('rechaza un PIN definitivo igual al PIN temporal', async () => {
+      const currentProfile = createProfile();
+
+      const currentSelect = jest.fn().mockResolvedValue(currentProfile);
+
+      ChildProfile.findById.mockReturnValue({
+        select: currentSelect
+      });
+
+      verifyPassword.mockResolvedValue(true);
+
+      await expect(
+        changeChildPin(PROFILE_ID, '123456', '123456')
+      ).rejects.toMatchObject({
+        code: 'PIN_MUST_DIFFER_FROM_TEMPORARY'
+      });
+
+      expect(verifyPassword).toHaveBeenCalledWith(
+        '123456',
+        'hashed-temporary-pin'
+      );
+
+      expect(hashPassword).not.toHaveBeenCalled();
+      expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
     });
   });
 });

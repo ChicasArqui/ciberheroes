@@ -35,6 +35,7 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
   const [temporaryPin, setTemporaryPin] = useState(() => (
     initialProfile ? '' : generateTemporaryPin()
   ));
+  const [confirmationPin, setConfirmationPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [error, setError] = useState('');
@@ -72,13 +73,22 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
     if (!initialProfile && !/^\d{6}$/.test(temporaryPin)) {
       setError('El PIN temporal debe tener exactamente 6 números.'); return;
     }
+    if (!initialProfile && confirmationPin !== temporaryPin) {
+      setError('La confirmación del PIN no coincide. Verifica los números.');
+      return;
+    }
     try {
-      await onSave({ nickname: nickname.trim(), avatarId, ...(!initialProfile ? { temporaryPin } : {}) });
+      await onSave({
+        nickname: nickname.trim(),
+        avatarId,
+        ...(!initialProfile ? { temporaryPin, confirmationPin } : {})
+      });
     } catch (saveError) {
       const messages = {
         INVALID_NICKNAME: 'El apodo debe tener entre 2 y 20 caracteres.',
         INVALID_AVATAR: 'Selecciona uno de los avatares disponibles.',
         INVALID_TEMPORARY_PIN: 'El PIN temporal debe tener 6 números.',
+        TEMPORARY_PIN_MISMATCH: 'La confirmación del PIN no coincide. Verifica los números.',
         DUPLICATE_TEMPORARY_PIN: 'Este PIN ya está asignado a otro perfil de tu familia. Genera uno nuevo para continuar',
         FAMILY_NOT_FOUND: 'No encontramos tu familia. Vuelve a iniciar sesión.',
       };
@@ -191,12 +201,43 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
                 <button type="button" onClick={() => setShowPin((value) => !value)} disabled={isSaving}>
                   <LockKeyhole size={15} /> {showPin ? 'Mostrar PIN' : 'Ocultar PIN'}
                 </button>
-                <button type="button" onClick={() => { setTemporaryPin(generateTemporaryPin()); setCopyStatus(''); setError(''); }} disabled={isSaving}>
+                <button type="button" onClick={() => {
+                  setTemporaryPin(generateTemporaryPin());
+                  setConfirmationPin('');
+                  setCopyStatus('');
+                  setError('');
+                }} disabled={isSaving}>
                   <RefreshCw size={15} /> Generar otro PIN
                 </button>
                 <button className="copy" type="button" onClick={copyTemporaryPin} disabled={isSaving}>
                   <Copy size={15} /> Copiar PIN
                 </button>
+              </div>
+              <div className="cib20-form-field cib20-form-pin-confirmation">
+                <label htmlFor="confirm-temporary-pin">
+                  Confirmar PIN temporal
+                </label>
+
+                <input
+                  id="confirm-temporary-pin"
+                  className="cib20-form-input"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  pattern="[0-9]{6}"
+                  value={confirmationPin}
+                  onChange={(event) => {
+                    setConfirmationPin(event.target.value.replace(/\D/g, ''));
+                    setError('');
+                  }}
+                  placeholder="Ingresa nuevamente los 6 dígitos"
+                  autoComplete="off"
+                  required
+                />
+
+                <span className="cib20-form-hint">
+                  Confirma el PIN generado para evitar errores al compartirlo.
+                </span>
               </div>
               {copyStatus && <p className="cib20-form-copy-status" role="status">{copyStatus}</p>}
               <div className="cib20-form-security-warning">

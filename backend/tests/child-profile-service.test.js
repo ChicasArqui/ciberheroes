@@ -79,7 +79,8 @@ describe('servicio de perfiles infantiles', () => {
     const result = await createChildProfile('guardian-1', {
       nickname: ' Pipo ',
       avatarId: 'pinguino',
-      temporaryPin: '123456'
+      temporaryPin: '123456',
+      confirmationPin: '123456'
     });
 
     expect(hashPassword).toHaveBeenCalledWith('123456');
@@ -111,7 +112,8 @@ describe('servicio de perfiles infantiles', () => {
     await expect(createChildProfile('guardian-1', {
       nickname: 'Luna',
       avatarId: 'zorro',
-      temporaryPin: '123456'
+      temporaryPin: '123456',
+      confirmationPin: '123456'
     })).rejects.toMatchObject({
       code: 'DUPLICATE_TEMPORARY_PIN'
     });
@@ -141,7 +143,8 @@ describe('servicio de perfiles infantiles', () => {
     await expect(createChildProfile('guardian-1', {
       nickname: 'Luna',
       avatarId: 'zorro',
-      temporaryPin: '123456'
+      temporaryPin: '123456',
+      confirmationPin: '123456'
     })).resolves.toMatchObject({ id: 'profile-2', nickname: 'Luna' });
 
     expect(verifyPassword).toHaveBeenCalledWith('123456', 'hash-existente');
@@ -176,7 +179,8 @@ describe('servicio de perfiles infantiles', () => {
     await expect(createChildProfile('guardian-1', {
       nickname: 'Pipo',
       avatarId: 'zorro',
-      temporaryPin: '123456'
+      temporaryPin: '123456',
+      confirmationPin: '123456'
     })).resolves.toMatchObject({ id: 'profile-1' });
 
     expect(ChildProfile.find).toHaveBeenCalledWith({ familyId: 'family-1' });
@@ -197,7 +201,8 @@ describe('servicio de perfiles infantiles', () => {
     await expect(createChildProfile('guardian-1', {
       nickname: 'Pipo',
       avatarId: 'zorro',
-      temporaryPin: '123456'
+      temporaryPin: '123456',
+      confirmationPin: '123456'
     })).resolves.toMatchObject({ id: 'profile-1' });
 
     expect(verifyPassword).not.toHaveBeenCalled();
@@ -218,7 +223,8 @@ describe('servicio de perfiles infantiles', () => {
     const result = await createChildProfile('guardian-1', {
       nickname: 'Pipo',
       avatarId: 'zorro',
-      temporaryPin: '123456'
+      temporaryPin: '123456',
+      confirmationPin: '123456'
     });
 
     expect(hashPassword).toHaveBeenCalledWith('123456');
@@ -254,7 +260,8 @@ describe('servicio de perfiles infantiles', () => {
     await expect(createChildProfile('guardian-1', {
       nickname: 'Pipo',
       avatarId,
-      temporaryPin: '123456'
+      temporaryPin: '123456',
+      confirmationPin: '123456'
     })).resolves.toMatchObject({ avatarId });
 
     expect(ChildProfile.create).toHaveBeenCalledWith(
@@ -270,7 +277,8 @@ describe('servicio de perfiles infantiles', () => {
       await expect(createChildProfile('guardian-1', {
         nickname: 'Pipo',
         avatarId,
-        temporaryPin: '123456'
+        temporaryPin: '123456',
+        confirmationPin: '123456'
       })).rejects.toMatchObject({
         code: 'INVALID_AVATAR'
       });
@@ -288,7 +296,8 @@ describe('servicio de perfiles infantiles', () => {
       await expect(createChildProfile('guardian-1', {
         nickname: 'Pipo',
         avatarId: 'pinguino',
-        temporaryPin
+        temporaryPin,
+        confirmationPin: '123456'
       })).rejects.toMatchObject({
         code: 'INVALID_TEMPORARY_PIN'
       });
@@ -298,13 +307,61 @@ describe('servicio de perfiles infantiles', () => {
     }
   );
 
+  test('rechaza cuando la confirmación del PIN temporal no coincide', async () => {
+    mockGuardian();
+
+    await expect(createChildProfile('guardian-1', {
+      nickname: 'Pipo',
+      avatarId: 'pinguino',
+      temporaryPin: '123456',
+      confirmationPin: '654321'
+    })).rejects.toMatchObject({
+      code: 'TEMPORARY_PIN_MISMATCH'
+    });
+
+    expect(hashPassword).not.toHaveBeenCalled();
+    expect(ChildProfile.create).not.toHaveBeenCalled();
+  });
+
+  test('rechaza cuando no se envía la confirmación del PIN temporal', async () => {
+    mockGuardian();
+
+    await expect(createChildProfile('guardian-1', {
+      nickname: 'Pipo',
+      avatarId: 'pinguino',
+      temporaryPin: '123456'
+    })).rejects.toMatchObject({
+      code: 'INVALID_TEMPORARY_PIN'
+    });
+
+    expect(hashPassword).not.toHaveBeenCalled();
+    expect(ChildProfile.create).not.toHaveBeenCalled();
+  });
+
+  test('rechaza una confirmación del PIN temporal con formato inválido', async () => {
+    mockGuardian();
+
+    await expect(createChildProfile('guardian-1', {
+      nickname: 'Pipo',
+      avatarId: 'pinguino',
+      temporaryPin: '123456',
+      confirmationPin: '12345'
+    })).rejects.toMatchObject({
+      code: 'INVALID_TEMPORARY_PIN'
+    });
+
+    expect(hashPassword).not.toHaveBeenCalled();
+    expect(ChildProfile.create).not.toHaveBeenCalled();
+  });
+
   test('rechaza la creación si el Guardián no tiene familia', async () => {
     mockGuardian(null);
 
     await expect(createChildProfile('guardian-1', {
       nickname: 'Pipo',
       avatarId: 'pinguino',
-      temporaryPin: '123456'
+      temporaryPin: '123456',
+      confirmationPin: '123456'
     })).rejects.toMatchObject({
       code: 'FAMILY_NOT_FOUND'
     });

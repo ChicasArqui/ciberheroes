@@ -117,6 +117,7 @@ async function changeChildPinController(req, res) {
     const statusByCode = {
       INVALID_PIN: 400,
       PIN_MISMATCH: 400,
+      PIN_MUST_DIFFER_FROM_TEMPORARY: 400,
       PIN_CHANGE_NOT_ALLOWED: 403
     };
 

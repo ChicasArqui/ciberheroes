@@ -85,10 +85,33 @@ async function changeChildPin(profileId, newPin, confirmationPin) {
     throw createAuthError('PIN_MISMATCH');
   }
 
+  // Recuperar el perfil y su PIN temporal actual.
+  const currentProfile = await ChildProfile.findById(profileId)
+    .select('+pinHash');
+
+  if (!currentProfile || !currentProfile.mustChangePin) {
+    throw createAuthError('PIN_CHANGE_NOT_ALLOWED');
+  }
+
+  // El PIN definitivo debe ser diferente del PIN temporal.
+  const isSameAsTemporaryPin = await verifyPassword(
+    newPin,
+    currentProfile.pinHash
+  );
+
+  if (isSameAsTemporaryPin) {
+    throw createAuthError('PIN_MUST_DIFFER_FROM_TEMPORARY');
+  }
+
   const pinHash = await hashPassword(newPin);
 
+  // Evitar actualizar si el PIN temporal cambió durante la operación.
   const profile = await ChildProfile.findOneAndUpdate(
-    { _id: profileId, mustChangePin: true },
+    {
+      _id: profileId,
+      mustChangePin: true,
+      pinHash: currentProfile.pinHash
+    },
     {
       $set: {
         pinHash,

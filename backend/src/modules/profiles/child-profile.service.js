@@ -34,7 +34,7 @@ async function listChildProfiles(guardianId) {
 
 async function createChildProfile(
   guardianId,
-  { nickname, avatarId, temporaryPin } = {}
+  { nickname, avatarId, temporaryPin, confirmationPin } = {}
 ) {
   const familyId = await getGuardianFamilyId(guardianId);
 
@@ -59,6 +59,17 @@ async function createChildProfile(
 
   if (typeof temporaryPin !== 'string' || !PIN_PATTERN.test(temporaryPin)) {
     throw createServiceError('INVALID_TEMPORARY_PIN');
+  }
+
+  if (
+    typeof confirmationPin !== 'string' ||
+    !PIN_PATTERN.test(confirmationPin)
+  ) {
+    throw createServiceError('INVALID_TEMPORARY_PIN');
+  }
+
+  if (temporaryPin !== confirmationPin) {
+    throw createServiceError('TEMPORARY_PIN_MISMATCH');
   }
 
   const existingProfiles = await ChildProfile.find({ familyId })

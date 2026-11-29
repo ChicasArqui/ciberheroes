@@ -32,6 +32,7 @@ async function createChildProfileController(req, res) {
       INVALID_NICKNAME: 400,
       INVALID_AVATAR: 400,
       INVALID_TEMPORARY_PIN: 400,
+      TEMPORARY_PIN_MISMATCH: 400,
       DUPLICATE_TEMPORARY_PIN: 409
     };
 

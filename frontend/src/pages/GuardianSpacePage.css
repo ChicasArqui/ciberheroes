@@ -744,3 +744,43 @@
   letter-spacing:.38em;
 }
 .cib20-form-pin-digits:focus{outline:2px solid #8054C433}
+
+/* CIB-20 · Confirmación del PIN temporal */
+.cib20-form-pin-confirmation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.cib20-form-pin-confirmation label {
+  color: #14072B;
+  font: 800 14px 'Baloo 2', sans-serif;
+}
+
+.cib20-form-pin-confirmation input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 15px;
+  border: 1.5px solid #D4BBFF;
+  border-radius: 15px;
+  background: #FFFCF5;
+  color: #653DA7;
+  font: 800 16px Nunito, sans-serif;
+  letter-spacing: 0.18em;
+  outline: none;
+  transition: border-color .2s, box-shadow .2s;
+}
+
+.cib20-form-pin-confirmation input:focus {
+  border-color: #7E57C2;
+  box-shadow: 0 0 0 3px #7E57C21C;
+}
+
+.cib20-form-pin-confirmation input::placeholder {
+  color: #A99BB9;
+  font: 600 12px Nunito, sans-serif;
+  letter-spacing: normal;
+}
