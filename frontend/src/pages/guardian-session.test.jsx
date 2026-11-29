@@ -240,7 +240,7 @@ describe('recuperación de la sesión del Guardián', () => {
 
         await screen.findByRole('button', { name: 'Cerrar sesión' });
         expect(screen.queryByRole('alert')).toBeNull();
-        expect(screen.queryByText('AB23CD45')).toBeNull();
+        expect(screen.getByText('AB23CD45')).toBeTruthy();
         expect(onLogin).not.toHaveBeenCalled();
     });
 
@@ -285,7 +285,7 @@ describe('recuperación de la sesión del Guardián', () => {
         }
     });
 
-    it('impide crear un perfil cuando los PIN no coinciden', async () => {
+    it('genera automáticamente un PIN temporal de seis dígitos al crear un perfil', async () => {
         api.getGuardianFamily.mockResolvedValue({ familyCode: 'AB23CD45' });
         api.getChildProfiles.mockResolvedValue({ profiles: [] });
 
@@ -293,22 +293,9 @@ describe('recuperación de la sesión del Guardián', () => {
 
         fireEvent.click(await screen.findByRole('button', { name: 'Crear primer perfil' }));
 
-        fireEvent.change(screen.getByLabelText('Apodo'), {
-            target: { value: 'Luna' },
-        });
-        fireEvent.change(screen.getByLabelText('Configura un PIN temporal'), {
-            target: { value: '123456' },
-        });
-        fireEvent.change(screen.getByLabelText('Confirma el PIN temporal'), {
-            target: { value: '654321' },
-        });
-
-        fireEvent.click(screen.getByRole('button', { name: 'Crear CiberHéroe' }));
-
-        const alert = await screen.findByRole('alert');
-        expect(alert.textContent).toContain(
-            'Los PIN no coinciden. Verifica ambos campos.',
-        );
+        const pinInput = await screen.findByLabelText('PIN temporal generado');
+        expect(pinInput.value).toMatch(/^\d{6}$/);
+        expect(screen.queryByLabelText('Confirma el PIN temporal')).toBeNull();
         expect(api.createChildProfile).not.toHaveBeenCalled();
     });
 
@@ -328,14 +315,12 @@ describe('recuperación de la sesión del Guardián', () => {
 
         fireEvent.click(await screen.findByRole('button', { name: 'Crear primer perfil' }));
 
+        const pinInput = await screen.findByLabelText('PIN temporal generado');
+        const generatedPin = pinInput.value;
+        expect(generatedPin).toMatch(/^\d{6}$/);
+
         fireEvent.change(screen.getByLabelText('Apodo'), {
             target: { value: 'Luna' },
-        });
-        fireEvent.change(screen.getByLabelText('Configura un PIN temporal'), {
-            target: { value: '123456' },
-        });
-        fireEvent.change(screen.getByLabelText('Confirma el PIN temporal'), {
-            target: { value: '123456' },
         });
 
         fireEvent.click(screen.getByRole('button', { name: 'Crear CiberHéroe' }));
@@ -345,7 +330,7 @@ describe('recuperación de la sesión del Guardián', () => {
         expect(api.createChildProfile).toHaveBeenCalledWith({
             nickname: 'Luna',
             avatarId: 'zorro',
-            temporaryPin: '123456',
+            temporaryPin: generatedPin,
         });
     });
 });

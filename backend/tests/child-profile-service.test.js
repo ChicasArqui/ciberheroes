@@ -10,12 +10,16 @@ jest.mock('../src/modules/auth/guardian.model', () => ({
 }));
 
 jest.mock('../src/modules/auth/password.service', () => ({
-  hashPassword: jest.fn()
+  hashPassword: jest.fn(),
+  verifyPassword: jest.fn()
 }));
 
 const ChildProfile = require('../src/modules/profiles/child-profile.model');
 const Guardian = require('../src/modules/auth/guardian.model');
-const { hashPassword } = require('../src/modules/auth/password.service');
+const {
+  hashPassword,
+  verifyPassword
+} = require('../src/modules/auth/password.service');
 
 const {
   listChildProfiles,
@@ -26,6 +30,9 @@ const {
 describe('servicio de perfiles infantiles', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    ChildProfile.find.mockReturnValue({
+      select: jest.fn().mockResolvedValue([])
+    });
   });
 
   function mockGuardian(familyId = 'family-1') {
@@ -91,6 +98,136 @@ describe('servicio de perfiles infantiles', () => {
     });
     expect(JSON.stringify(result)).not.toContain('123456');
     expect(JSON.stringify(result)).not.toContain('scrypt');
+  });
+
+  test('rechaza un PIN que ya pertenece a un perfil de la misma familia', async () => {
+    mockGuardian();
+    const query = {
+      select: jest.fn().mockResolvedValue([{ pinHash: 'hash-existente' }])
+    };
+    ChildProfile.find.mockReturnValue(query);
+    verifyPassword.mockResolvedValue(true);
+
+    await expect(createChildProfile('guardian-1', {
+      nickname: 'Luna',
+      avatarId: 'zorro',
+      temporaryPin: '123456'
+    })).rejects.toMatchObject({
+      code: 'DUPLICATE_TEMPORARY_PIN'
+    });
+
+    expect(ChildProfile.find).toHaveBeenCalledWith({ familyId: 'family-1' });
+    expect(query.select).toHaveBeenCalledWith('+pinHash');
+    expect(verifyPassword).toHaveBeenCalledWith('123456', 'hash-existente');
+    expect(hashPassword).not.toHaveBeenCalled();
+    expect(ChildProfile.create).not.toHaveBeenCalled();
+  });
+
+  test('permite crear un perfil si el PIN no coincide con los de su familia', async () => {
+    mockGuardian();
+    const query = {
+      select: jest.fn().mockResolvedValue([{ pinHash: 'hash-existente' }])
+    };
+    ChildProfile.find.mockReturnValue(query);
+    verifyPassword.mockResolvedValue(false);
+    hashPassword.mockResolvedValue('hash-nuevo');
+    ChildProfile.create.mockResolvedValue({
+      _id: 'profile-2',
+      nickname: 'Luna',
+      avatarId: 'zorro',
+      mustChangePin: true
+    });
+
+    await expect(createChildProfile('guardian-1', {
+      nickname: 'Luna',
+      avatarId: 'zorro',
+      temporaryPin: '123456'
+    })).resolves.toMatchObject({ id: 'profile-2', nickname: 'Luna' });
+
+    expect(verifyPassword).toHaveBeenCalledWith('123456', 'hash-existente');
+    expect(hashPassword).toHaveBeenCalledWith('123456');
+    expect(ChildProfile.create).toHaveBeenCalledWith(expect.objectContaining({
+      familyId: 'family-1',
+      pinHash: 'hash-nuevo'
+    }));
+  });
+
+  test('no compara PIN con perfiles de otras familias', async () => {
+    mockGuardian('family-1');
+    const profilesFromOtherFamilies = [
+      { familyId: 'family-2', pinHash: 'hash-de-otra-familia' }
+    ];
+    ChildProfile.find.mockImplementation((filter) => ({
+      select: jest.fn().mockResolvedValue(
+        profilesFromOtherFamilies.filter(
+          (profile) => String(profile.familyId) === String(filter.familyId)
+        )
+      )
+    }));
+    verifyPassword.mockResolvedValue(true);
+    hashPassword.mockResolvedValue('hash-nuevo');
+    ChildProfile.create.mockResolvedValue({
+      _id: 'profile-1',
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      mustChangePin: true
+    });
+
+    await expect(createChildProfile('guardian-1', {
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      temporaryPin: '123456'
+    })).resolves.toMatchObject({ id: 'profile-1' });
+
+    expect(ChildProfile.find).toHaveBeenCalledWith({ familyId: 'family-1' });
+    expect(verifyPassword).not.toHaveBeenCalled();
+    expect(ChildProfile.create).toHaveBeenCalled();
+  });
+
+  test('crea un perfil cuando la familia todavía no tiene perfiles', async () => {
+    mockGuardian();
+    hashPassword.mockResolvedValue('hash-nuevo');
+    ChildProfile.create.mockResolvedValue({
+      _id: 'profile-1',
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      mustChangePin: true
+    });
+
+    await expect(createChildProfile('guardian-1', {
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      temporaryPin: '123456'
+    })).resolves.toMatchObject({ id: 'profile-1' });
+
+    expect(verifyPassword).not.toHaveBeenCalled();
+    expect(hashPassword).toHaveBeenCalledWith('123456');
+    expect(ChildProfile.create).toHaveBeenCalled();
+  });
+
+  test('la respuesta nunca expone el PIN ni su hash', async () => {
+    mockGuardian();
+    hashPassword.mockResolvedValue('scrypt$1$salt$hash');
+    ChildProfile.create.mockResolvedValue({
+      _id: 'profile-1',
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      mustChangePin: true
+    });
+
+    const result = await createChildProfile('guardian-1', {
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      temporaryPin: '123456'
+    });
+
+    expect(hashPassword).toHaveBeenCalledWith('123456');
+    expect(ChildProfile.create).toHaveBeenCalledWith(expect.objectContaining({
+      pinHash: 'scrypt$1$salt$hash'
+    }));
+    expect(JSON.stringify(result)).not.toContain('123456');
+    expect(JSON.stringify(result)).not.toContain('scrypt');
+    expect(result).not.toHaveProperty('pinHash');
   });
 
   test.each([

@@ -31,7 +31,8 @@ async function createChildProfileController(req, res) {
       FAMILY_NOT_FOUND: 404,
       INVALID_NICKNAME: 400,
       INVALID_AVATAR: 400,
-      INVALID_TEMPORARY_PIN: 400
+      INVALID_TEMPORARY_PIN: 400,
+      DUPLICATE_TEMPORARY_PIN: 409
     };
 
     return res.status(statusByCode[error.code] || 500).json({

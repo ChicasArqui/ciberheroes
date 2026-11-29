@@ -1,7 +1,10 @@
 const mongoose = require('mongoose');
 const ChildProfile = require('./child-profile.model');
 const Guardian = require('../auth/guardian.model');
-const { hashPassword } = require('../auth/password.service');
+const {
+  hashPassword,
+  verifyPassword
+} = require('../auth/password.service');
 const { CHILD_AVATAR_IDS } = require('./child-profile.constants');
 
 const PIN_PATTERN = /^\d{6}$/;
@@ -56,6 +59,15 @@ async function createChildProfile(
 
   if (typeof temporaryPin !== 'string' || !PIN_PATTERN.test(temporaryPin)) {
     throw createServiceError('INVALID_TEMPORARY_PIN');
+  }
+
+  const existingProfiles = await ChildProfile.find({ familyId })
+    .select('+pinHash');
+
+  for (const existingProfile of existingProfiles) {
+    if (await verifyPassword(temporaryPin, existingProfile.pinHash)) {
+      throw createServiceError('DUPLICATE_TEMPORARY_PIN');
+    }
   }
 
   const pinHash = await hashPassword(temporaryPin);
