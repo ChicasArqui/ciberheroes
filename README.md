@@ -111,7 +111,7 @@ npm ci --prefix backend
 npm ci --prefix frontend
 ```
 
-Para conectar MongoDB en local, crea `backend/.env` tomando como base `backend/.env.example` (define `PORT=3000` y `MONGODB_URI=mongodb://127.0.0.1:27017/ciberheroes`). El backend carga este archivo tanto al iniciarlo desde la raíz como desde `backend/`. No agregues `.env` al repositorio.
+Para conectar MongoDB en local, crea `backend/.env` tomando como base `backend/.env.example` (define `PORT=3000`, `APP_ORIGIN=http://localhost:5173` al usar Vite y `MONGODB_URI=mongodb://127.0.0.1:27017/ciberheroes`). `APP_ORIGIN` debe ser el origen exacto del navegador, sin ruta ni barra final; el servidor rechaza mutaciones si falta o no es válido. En producción, usa el dominio HTTPS público de la aplicación, que sirve React y API desde el mismo origen. El backend carga este archivo tanto al iniciarlo desde la raíz como desde `backend/`. No agregues `.env` al repositorio.
 
 #### Recuperación de contraseña e inicio social
 
@@ -202,7 +202,7 @@ node scripts/verify-deployment.cjs http://localhost:3000 --require-database
 
 El workflow despliega a Dev automáticamente después de las comprobaciones en `main` y falla si el smoke test no confirma que MongoDB está conectado. Prod solo se puede solicitar manualmente desde Actions en `main`; el job utiliza el Environment `production`.
 
-En Render Dev, configura `MONGODB_URI` como variable privada del servicio y permite la conexión desde Atlas. Render asigna `PORT`; no agregues credenciales ni URI al repositorio ni a los logs.
+En Render Dev, configura `APP_ORIGIN` con el origen HTTPS exacto del servicio publicado (sin ruta ni barra final) y `MONGODB_URI` como variable privada del servicio; permite la conexión desde Atlas. Render asigna `PORT`; no agregues credenciales ni URI al repositorio ni a los logs.
 
 Para exigir aprobación antes de que se ejecute el job, una persona administradora debe configurar en GitHub **Settings → Environments → production → Required reviewers** y guardar `RENDER_PROD_HOOK` como secreto de ese Environment (no como secreto general del repositorio). La protección del Environment es una configuración de GitHub y debe verificarse allí; el archivo del workflow por sí solo no puede imponerla.
 

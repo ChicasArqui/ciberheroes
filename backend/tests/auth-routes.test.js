@@ -35,7 +35,7 @@ jest.mock('../src/modules/auth/password-reset-mail.service', () => ({
   sendPasswordResetEmail: jest.fn()
 }));
 
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const baseApp = require('../src/app');
 const { createSocialAuth } = require('../src/modules/auth/social-auth');
 const { getPasswordResetMailConfig } = require('../src/modules/auth/password-reset-mail.service');

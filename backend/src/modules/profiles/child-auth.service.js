@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const ChildProfile = require('./child-profile.model');
+const Family = require('./family.model');
 const {
   hashPassword,
   verifyPassword
@@ -26,11 +27,13 @@ async function authenticateChild(
   profileId,
   temporaryPin,
   rateLimiter,
-  ip
+  ip,
+  familyId
 ) {
   // Validar las credenciales antes de consultar el limitador.
   if (
     !mongoose.isValidObjectId(profileId) ||
+    !mongoose.isValidObjectId(familyId) ||
     typeof temporaryPin !== 'string' ||
     !PIN_PATTERN.test(temporaryPin)
   ) {
@@ -44,20 +47,24 @@ async function authenticateChild(
     throw createAuthError('INVALID_CREDENTIALS');
   }
 
-  // Contabilizar el intento por IP y perfil.
+  const profile = await ChildProfile.findOne({
+    _id: normalizedProfileId,
+    familyId,
+    active: true
+  })
+    .select('+pinHash');
+
+  if (!profile) {
+    throw createAuthError('INVALID_CREDENTIALS');
+  }
+
+  // Contabilizar solo intentos dirigidos a perfiles de la familia seleccionada.
   const limit = await rateLimiter.consume(normalizedProfileId, ip);
 
   if (!limit.allowed) {
     const error = createAuthError('TOO_MANY_REQUESTS');
     error.retryAfter = limit.retryAfter;
     throw error;
-  }
-
-  const profile = await ChildProfile.findById(normalizedProfileId)
-    .select('+pinHash');
-
-  if (!profile || profile.active === false) {
-    throw createAuthError('INVALID_CREDENTIALS');
   }
 
   if (
@@ -84,6 +91,42 @@ async function authenticateChild(
     avatarId: profile.avatarId,
     mustChangePin: profile.mustChangePin,
     pinVersion: profile.pinVersion ?? ((profile.authVersion ?? 0) + 1)
+  };
+}
+
+async function getChildProfilesForFamily(familyCode) {
+  if (typeof familyCode !== 'string') {
+    throw createAuthError('INVALID_INPUT');
+  }
+
+  const normalizedCode = familyCode.trim().toUpperCase();
+  if (!/^[A-Z0-9]{8}$/.test(normalizedCode)) {
+    throw createAuthError('INVALID_INPUT');
+  }
+
+  const family = await Family.findOne({ familyCode: normalizedCode })
+    .select('_id')
+    .lean();
+
+  if (!family) {
+    throw createAuthError('FAMILY_NOT_FOUND');
+  }
+
+  const profiles = await ChildProfile.find({
+    familyId: family._id,
+    active: true
+  })
+    .select('_id nickname avatarId')
+    .sort({ nicknameNormalized: 1 })
+    .lean();
+
+  return {
+    familyId: String(family._id),
+    profiles: profiles.map((profile) => ({
+      id: String(profile._id),
+      nickname: profile.nickname,
+      avatarId: profile.avatarId
+    }))
   };
 }
 
@@ -214,5 +257,6 @@ async function changeChildPin(
 
 module.exports = {
   authenticateChild,
+  getChildProfilesForFamily,
   changeChildPin
 };

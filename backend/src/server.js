@@ -4,6 +4,7 @@ require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 const app = require('./app');
 const { connectDB } = require('./config/database');
 const { createSessionMiddleware } = require('./config/session');
+const { isValidOrigin } = require('./config/origin');
 const mongoose = require('mongoose');
 
 const { createAuthRateLimiters } = require('./modules/auth/auth-rate-limit');
@@ -21,6 +22,10 @@ const {
 const PORT = process.env.PORT || 3000;
 
 async function startServer() {
+  if (!isValidOrigin(process.env.APP_ORIGIN)) {
+    throw new Error('APP_ORIGIN_NOT_CONFIGURED');
+  }
+
   await connectDB();
   await ensureChildProfileIndexes();
   await ensureAuthIndexes();

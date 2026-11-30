@@ -56,8 +56,13 @@ para un correo inexistente como para una contraseña incorrecta de una cuenta
 existente; ambos casos responden `INVALID_CREDENTIALS`. Esto elimina la salida
 rápida por cuenta inexistente, sin prometer tiempos de red idénticos.
 
-Todas las respuestas de `/api/auth` y `/api/guardian`, incluidos sus errores,
-llevan `Cache-Control: no-store`. Si el registro persiste cuenta y familia pero
+Todas las respuestas de `/api/auth`, `/api/guardian` y `/api/child`, incluidos sus errores
+y errores del parser, llevan `Cache-Control: no-store`. Las solicitudes mutables
+`POST`, `PATCH`, `PUT` y `DELETE` requieren `Origin` válido e idéntico a `APP_ORIGIN`;
+el rechazo ocurre antes del parser o de la mutación. `APP_ORIGIN` debe ser un origen
+completo, sin ruta ni barra final, y el servidor no inicia si falta o es inválido.
+En Vite local usa `http://localhost:5173`; en Render configura el origen HTTPS publicado.
+Si el registro persiste cuenta y familia pero
 falla la sesión automática, devuelve `201` con `sessionCreated: false`, descarta
 la sesión incompleta y borra la cookie. La interfaz confirma que la cuenta existe
 y permite ir al login, sin ofrecer repetir el registro.
@@ -85,6 +90,9 @@ y también invalida las cookies firmadas anteriormente.
 - Confirmar que `/health` identifica el commit que contiene estos cambios y MongoDB conectado.
 - Probar registro, login, recuperación de sesión y logout con cuentas ficticias.
 - Comprobar cookie `HttpOnly`, `Secure` y `SameSite=Lax` mediante HTTPS.
+- Confirmar que `APP_ORIGIN` coincide exactamente con el origen HTTPS publicado y
+  que solicitudes con `Origin` ausente o ajeno reciben `403 ORIGIN_NOT_ALLOWED`.
+- Confirmar que respuestas infantiles exitosas y de error conservan `Cache-Control: no-store`.
 - Render añade automáticamente `RENDER=true`. En ese entorno público, los límites
   y Turnstile usan `CF-Connecting-IP`, que Cloudflare establece para el visitante.
   Si falta o no es una IP válida, la autenticación responde 503. Fuera de Render

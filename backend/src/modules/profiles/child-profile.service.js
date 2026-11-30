@@ -143,7 +143,7 @@ async function runWithRateLimit(
 
 function toProfileDto(profile) {
   return {
-    id: profile._id,
+    id: String(profile._id),
     nickname: profile.nickname,
     avatarId: profile.avatarId,
     mustChangePin: profile.mustChangePin
@@ -155,10 +155,12 @@ async function listChildProfiles(guardianId) {
 
   if (!familyId) return [];
 
-  return ChildProfile.find({ familyId, active: true })
+  const profiles = await ChildProfile.find({ familyId, active: true })
     .select('_id nickname avatarId mustChangePin createdAt updatedAt')
     .sort({ createdAt: 1 })
     .lean();
+
+  return profiles.map(toProfileDto);
 }
 
 async function createChildProfile(

@@ -4,17 +4,36 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App.jsx';
 
-const { getGuardianFamily, getChildProfiles, logoutGuardian } = vi.hoisted(() => ({
+const {
+  getGuardianFamily,
+  getChildProfiles,
+  logoutGuardian,
+  getChildSession,
+  getChildLessons,
+  selectChildFamily,
+  loginChild,
+  changeChildPin
+} = vi.hoisted(() => ({
   getGuardianFamily: vi.fn(),
   getChildProfiles: vi.fn(),
-  logoutGuardian: vi.fn()
+  logoutGuardian: vi.fn(),
+  getChildSession: vi.fn(),
+  getChildLessons: vi.fn(),
+  selectChildFamily: vi.fn(),
+  loginChild: vi.fn(),
+  changeChildPin: vi.fn()
 }));
 
 vi.mock('./services/api.js', async (importOriginal) => ({
   ...await importOriginal(),
   getGuardianFamily,
   getChildProfiles,
-  logoutGuardian
+  logoutGuardian,
+  getChildSession,
+  getChildLessons,
+  selectChildFamily,
+  loginChild,
+  changeChildPin
 }));
 
 beforeEach(() => {
@@ -24,6 +43,16 @@ beforeEach(() => {
   getChildProfiles.mockResolvedValue({ profiles: [] });
   logoutGuardian.mockReset();
   logoutGuardian.mockResolvedValue({});
+  getChildSession.mockReset();
+  getChildSession.mockRejectedValue(Object.assign(new Error('CHILD_AUTHENTICATION_REQUIRED'), {
+    code: 'CHILD_AUTHENTICATION_REQUIRED',
+    status: 401
+  }));
+  getChildLessons.mockReset();
+  getChildLessons.mockResolvedValue([]);
+  selectChildFamily.mockReset();
+  loginChild.mockReset();
+  changeChildPin.mockReset();
 });
 
 afterEach(() => {
@@ -65,6 +94,32 @@ describe('navegación del encabezado', () => {
     expect(await screen.findByLabelText('Tu correo electrónico')).toBeTruthy();
     expect(getGuardianFamily).not.toHaveBeenCalled();
     expect(screen.queryByText('AB23CD45')).toBeNull();
+  });
+
+  it('conecta Soy CiberHéroe con el acceso infantil sin mostrar pantallas protegidas', async () => {
+    window.history.replaceState({}, '', '/#roles');
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Soy CiberHéroe/ }));
+
+    expect(await screen.findByLabelText('Código familiar')).toBeTruthy();
+    expect(getChildSession).toHaveBeenCalledOnce();
+    expect(screen.queryByText('El acceso de CiberHéroe se integrará en una tarea posterior.')).toBeNull();
+    expect(screen.queryByText('Contraseñas seguras')).toBeNull();
+  });
+
+  it('cierra la sesión infantil cuando se vuelve atrás con el navegador', async () => {
+    window.history.replaceState({ screen: 'roles' }, '', '#roles');
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Soy CiberHéroe/ }));
+    await screen.findByLabelText('Código familiar');
+
+    window.history.back();
+
+    expect(await screen.findByRole('heading', {
+      name: '¿Quién se une a la aventura?'
+    })).toBeTruthy();
+    expect(logoutGuardian).toHaveBeenCalledOnce();
   });
 
   it('cierra la sesión al retroceder y oculta los datos mientras espera', async () => {

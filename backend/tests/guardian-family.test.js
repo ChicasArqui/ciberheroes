@@ -1,4 +1,4 @@
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const app = require('../src/app');
 
 describe('GET /api/guardian/family', () => {

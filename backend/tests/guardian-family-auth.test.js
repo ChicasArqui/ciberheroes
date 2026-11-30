@@ -10,7 +10,7 @@ const {
   getGuardianFamilyCode
 } = require('../src/modules/profiles/family.service');
 const Guardian = require('../src/modules/auth/guardian.model');
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const baseApp = require('../src/app');
 
 function fakeGuardianSession(req, res, next) {

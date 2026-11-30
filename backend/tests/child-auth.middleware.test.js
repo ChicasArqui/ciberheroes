@@ -4,6 +4,7 @@ jest.mock('../src/modules/profiles/child-profile.model', () => ({
 
 const ChildProfile = require('../src/modules/profiles/child-profile.model');
 const {
+  requireFamilySelection,
   requireChildSession,
   requireChildPinChange,
   requireCompletedChildSetup
@@ -45,11 +46,68 @@ describe('Child authentication middleware', () => {
   function childRequest(session = {}) {
     return {
       session: {
+        sessionRole: 'child',
+        flowExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
         ...session,
         destroy: jest.fn((callback) => callback(null))
       }
     };
   }
+
+  describe('requireFamilySelection', () => {
+    test('permite una selección familiar vigente sin otros roles', async () => {
+      const req = childRequest({
+        sessionRole: 'child-selection',
+        familySelectionId: 'selection-1',
+        familyId: 'family-1'
+      });
+      delete req.session.childProfileId;
+      const res = createResponse();
+      const next = jest.fn();
+
+      await requireFamilySelection(req, res, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(res.statusCode).toBeNull();
+    });
+
+    test('rechaza una selección vencida y destruye la sesión', async () => {
+      const req = childRequest({
+        sessionRole: 'child-selection',
+        familySelectionId: 'selection-1',
+        familyId: 'family-1',
+        flowExpiresAt: new Date(Date.now() - 1).toISOString()
+      });
+      delete req.session.childProfileId;
+      const res = createResponse();
+      const next = jest.fn();
+
+      await requireFamilySelection(req, res, next);
+
+      expect(res.statusCode).toBe(401);
+      expect(res.body).toEqual({ error: 'FAMILY_SELECTION_EXPIRED' });
+      expect(req.session.destroy).toHaveBeenCalled();
+      expect(res.clearedCookie.name).toBe('ciberheroes.sid');
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    test('rechaza una selección que también contiene otro rol', async () => {
+      const req = childRequest({
+        sessionRole: 'child-selection',
+        familySelectionId: 'selection-1',
+        familyId: 'family-1',
+        guardianId: 'guardian-1'
+      });
+      const res = createResponse();
+      const next = jest.fn();
+
+      await requireFamilySelection(req, res, next);
+
+      expect(res.statusCode).toBe(401);
+      expect(res.body).toEqual({ error: 'FAMILY_SELECTION_REQUIRED' });
+      expect(next).not.toHaveBeenCalled();
+    });
+  });
 
   describe('requireChildSession', () => {
     test('rechaza cuando no existe sesión infantil', () => {
@@ -78,7 +136,9 @@ describe('Child authentication middleware', () => {
       expect(next).toHaveBeenCalledTimes(1);
       expect(res.statusCode).toBeNull();
       expect(ChildProfile.findById).toHaveBeenCalledWith('child-123');
-      expect(query.select).toHaveBeenCalledWith('_id active pinVersion authVersion');
+      expect(query.select).toHaveBeenCalledWith(
+        '_id active pinVersion authVersion nickname avatarId mustChangePin'
+      );
     });
 
     test('destruye la sesión si el perfil infantil fue eliminado', async () => {
@@ -136,6 +196,24 @@ describe('Child authentication middleware', () => {
       expect(next).not.toHaveBeenCalled();
     });
 
+    test('destruye una sesión infantil después de su expiración absoluta', async () => {
+      const req = childRequest({
+        childProfileId: 'child-123',
+        childPinVersion: 1,
+        flowExpiresAt: new Date(Date.now() - 1).toISOString()
+      });
+      const res = createResponse();
+      const next = jest.fn();
+
+      await requireChildSession(req, res, next);
+
+      expect(res.statusCode).toBe(401);
+      expect(res.body).toEqual({ error: 'SESSION_EXPIRED' });
+      expect(req.session.destroy).toHaveBeenCalled();
+      expect(ChildProfile.findById).not.toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
+    });
+
     test('falla cerrado si MongoDB no puede consultar el perfil', async () => {
       const req = childRequest({ childProfileId: 'child-123' });
       const res = createResponse();
@@ -165,6 +243,22 @@ describe('Child authentication middleware', () => {
       expect(req.session.destroy).not.toHaveBeenCalled();
       expect(res.clearedCookie).toBeUndefined();
       expect(ChildProfile.findById).not.toHaveBeenCalled();
+    });
+
+    test('no acepta una selección familiar como sesión infantil plena', async () => {
+      const req = childRequest({
+        childProfileId: 'child-123',
+        familySelectionId: 'selection-1'
+      });
+      const res = createResponse();
+      const next = jest.fn();
+
+      await requireChildSession(req, res, next);
+
+      expect(res.statusCode).toBe(401);
+      expect(res.body).toEqual({ error: 'CHILD_AUTHENTICATION_REQUIRED' });
+      expect(ChildProfile.findById).not.toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
     });
   });
 

@@ -9,6 +9,7 @@ import GuardianRegisterPage from './pages/GuardianRegisterPage.jsx';
 import GuardianLoginPage from './pages/GuardianLoginPage.jsx';
 import GuardianPasswordResetPage from './pages/GuardianPasswordResetPage.jsx';
 import GuardianSpacePage from './pages/GuardianSpacePage.jsx';
+import ChildAccessPage from './pages/ChildAccessPage.jsx';
 
 function getScreenFromHash() {
   const screenHash = window.location.hash.slice(1).split('?')[0];
@@ -17,6 +18,7 @@ function getScreenFromHash() {
   if (screenHash === 'guardian-login') return 'guardian-login';
   if (screenHash === 'guardian-reset-password') return 'guardian-reset-password';
   if (screenHash === 'guardian-space') return 'guardian-space';
+  if (screenHash === 'child-access') return 'child-access';
   return 'welcome';
 }
 
@@ -31,10 +33,15 @@ export default function App() {
   const [startNewGuardianRegistration, setStartNewGuardianRegistration] = useState(false);
   const [isClosingGuardianSession, setIsClosingGuardianSession] = useState(false);
   const [guardianSessionCloseError, setGuardianSessionCloseError] = useState('');
+  const [isClosingChildSession, setIsClosingChildSession] = useState(false);
+  const [childSessionCloseError, setChildSessionCloseError] = useState('');
   const screenRef = useRef(screen);
   const pendingHistoryScreenRef = useRef(screen);
   const logoutPendingRef = useRef(false);
   const logoutErrorRef = useRef('');
+  const childLogoutPendingRef = useRef(false);
+  const childLogoutTargetRef = useRef('roles');
+  const closeChildAccessRef = useRef(null);
 
   const updateScreen = (nextScreen) => {
     screenRef.current = nextScreen;
@@ -71,6 +78,10 @@ export default function App() {
         pendingHistoryScreenRef.current = nextScreen;
         return;
       }
+      if (childLogoutPendingRef.current) {
+        childLogoutTargetRef.current = nextScreen;
+        return;
+      }
 
       if (logoutErrorRef.current && nextScreen === 'guardian-space') {
         setNotice(logoutErrorRef.current);
@@ -81,6 +92,10 @@ export default function App() {
       const previousScreen = screenRef.current;
       setNotice('');
       setPipoSceneOverride('');
+      if (previousScreen === 'child-access' && nextScreen !== 'child-access') {
+        closeChildAccessRef.current?.(nextScreen, false);
+        return;
+      }
       if (previousScreen === 'guardian-space' && nextScreen !== 'guardian-space') {
         pendingHistoryScreenRef.current = nextScreen;
         logoutPendingRef.current = true;
@@ -178,19 +193,103 @@ export default function App() {
     );
   };
 
+  const openChildAccess = () => {
+    setNotice('');
+    setPipoSceneOverride('');
+    setChildSessionCloseError('');
+    updateScreen('child-access');
+    window.history.pushState({ screen: 'child-access' }, '', '#child-access');
+  };
+
+  const closeChildAccess = async (destination, pushHistory) => {
+    childLogoutTargetRef.current = destination;
+    if (childLogoutPendingRef.current) return;
+
+    childLogoutPendingRef.current = true;
+    setIsClosingChildSession(true);
+    setChildSessionCloseError('');
+
+    const completeExit = () => {
+      childLogoutPendingRef.current = false;
+      setIsClosingChildSession(false);
+      setChildSessionCloseError('');
+      updateScreen(childLogoutTargetRef.current);
+      if (pushHistory) {
+        const hash = childLogoutTargetRef.current === 'welcome'
+          ? '#inicio'
+          : `#${childLogoutTargetRef.current}`;
+        window.history.pushState(
+          { screen: childLogoutTargetRef.current },
+          '',
+          hash
+        );
+      }
+    };
+
+    try {
+      await logoutGuardian();
+      completeExit();
+    } catch (error) {
+      if (error.status === 401) {
+        completeExit();
+      } else {
+        childLogoutPendingRef.current = false;
+        setIsClosingChildSession(false);
+        setChildSessionCloseError(
+          'No se pudo cerrar la sesión. Reinténtalo antes de dejar este dispositivo.'
+        );
+        updateScreen('child-access');
+        window.history.replaceState(
+          { screen: 'child-access' },
+          '',
+          '#child-access'
+        );
+      }
+    }
+  };
+  closeChildAccessRef.current = closeChildAccess;
+
+  const leaveChildAccess = () => closeChildAccess('roles', true);
+  const retryChildSessionClose = () => (
+    closeChildAccess(childLogoutTargetRef.current, false)
+  );
+
   const showScopeNotice = (role) => {
     if (role === 'guardian') {
       openGuardianRegister();
       return;
     }
 
-    setNotice('El acceso de CiberHéroe se integrará en una tarea posterior.');
+    openChildAccess();
   };
 
   if (isClosingGuardianSession) {
     return (
       <main className="guardian-space-placeholder guardian-space-status">
         <p role="status">Cerrando tu sesión del Guardián…</p>
+      </main>
+    );
+  }
+
+  if (isClosingChildSession) {
+    return (
+      <main className="guardian-space-placeholder guardian-space-status">
+        <p role="status">Cerrando tu sesión del CiberHéroe…</p>
+      </main>
+    );
+  }
+
+  if (screen === 'child-access' && childSessionCloseError) {
+    return (
+      <main className="guardian-space-placeholder guardian-space-status">
+        <p role="alert">{childSessionCloseError}</p>
+        <button
+          className="cib20-primary-button"
+          type="button"
+          onClick={retryChildSessionClose}
+        >
+          Reintentar cierre de sesión
+        </button>
       </main>
     );
   }
@@ -218,8 +317,10 @@ export default function App() {
     <div className="app-shell">
       <Header
         onLogin={openGuardianLogin}
-        onHome={goWelcome}
-        showLogin={screen !== 'guardian-login'}
+        onHome={screen === 'child-access'
+          ? () => closeChildAccess('welcome', true)
+          : goWelcome}
+        showLogin={!['guardian-login', 'child-access'].includes(screen)}
       />
       <main className="main-content">
         <div className={`stage ${screen === 'welcome' ? 'welcome-stage' : 'roles-stage'}`}>
@@ -228,6 +329,8 @@ export default function App() {
               <WelcomePage onStart={openRoleSelection} onLogin={openGuardianLogin} />
             ) : screen === 'roles' ? (
               <RoleSelectionPage onBack={goWelcome} onRole={showScopeNotice} />
+            ) : screen === 'child-access' ? (
+              <ChildAccessPage onExit={leaveChildAccess} />
             ) : screen === 'guardian-register' ? (
               <GuardianRegisterPage
                 onLogin={openGuardianLogin}

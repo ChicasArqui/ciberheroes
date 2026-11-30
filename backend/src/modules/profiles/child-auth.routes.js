@@ -1,12 +1,15 @@
 const express = require('express');
 
 const {
+  selectChildFamilyController,
   loginChildController,
   changeChildPinController,
-  logoutChildController
+  logoutChildController,
+  getChildSessionController
 } = require('./child-auth.controller');
 
 const {
+  requireFamilySelection,
   requireChildSession,
   requireChildPinChange
 } = require('./child-auth.middleware');
@@ -14,12 +17,15 @@ const {
 function createChildAuthRoutes(childPinRateLimiter) {
   const router = express.Router();
 
+  router.post('/family/select', selectChildFamilyController);
+  router.get('/session', requireChildSession, getChildSessionController);
+
   router.post('/login', (req, res, next) => {
     res.locals.childPinRateLimiter = childPinRateLimiter;
     next();
-  }, loginChildController);
+  }, requireFamilySelection, loginChildController);
 
-  router.post('/logout', requireChildSession, logoutChildController);
+  router.post('/logout', logoutChildController);
 
   router.post(
     '/change-pin',

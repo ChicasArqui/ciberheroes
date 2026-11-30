@@ -25,6 +25,23 @@ test('requiere una sesión de Guardián', () => {
   expect(Guardian.findById).not.toHaveBeenCalled();
 });
 
+test('rechaza una cookie con un rol infantil además del Guardián', () => {
+  const res = createResponse();
+  const next = jest.fn();
+
+  requireGuardianSession({
+    session: {
+      guardianId: 'guardian-1',
+      sessionRole: 'child',
+      childProfileId: 'child-1'
+    }
+  }, res, next);
+
+  expect(res.status).toHaveBeenCalledWith(401);
+  expect(next).not.toHaveBeenCalled();
+  expect(Guardian.findById).not.toHaveBeenCalled();
+});
+
 test('rechaza sesiones cuya versión quedó obsoleta al restablecer la contraseña', async () => {
   const select = jest.fn().mockResolvedValue({ authVersion: 2 });
   Guardian.findById.mockReturnValue({ select });

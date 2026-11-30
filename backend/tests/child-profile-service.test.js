@@ -69,7 +69,12 @@ describe('servicio de perfiles infantiles', () => {
   });
 
   test('lista solo perfiles activos de la familia del Guardián', async () => {
-    const profiles = [{ _id: PROFILE_ID, nickname: 'Pipo' }];
+    const profiles = [{
+      _id: PROFILE_ID,
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      mustChangePin: true
+    }];
     const query = {
       select: jest.fn().mockReturnThis(),
       sort: jest.fn().mockReturnThis(),
@@ -77,7 +82,12 @@ describe('servicio de perfiles infantiles', () => {
     };
     ChildProfile.find.mockReturnValue(query);
 
-    await expect(listChildProfiles('guardian-1')).resolves.toEqual(profiles);
+    await expect(listChildProfiles('guardian-1')).resolves.toEqual([{
+      id: PROFILE_ID,
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      mustChangePin: true
+    }]);
 
     expect(ChildProfile.find).toHaveBeenCalledWith({
       familyId: 'family-1',

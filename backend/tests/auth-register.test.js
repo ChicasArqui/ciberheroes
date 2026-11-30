@@ -5,11 +5,12 @@ jest.mock('../src/modules/auth/auth.service', () => ({
 const {
   registerGuardian
 } = require('../src/modules/auth/auth.service');
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const baseApp = require('../src/app');
 
 let savedGuardianId;
 let savedAuthVersion;
+let savedSessionRole;
 let regenerateError;
 let saveError;
 
@@ -21,6 +22,7 @@ function fakeSessionMiddleware(req, res, next) {
     save(callback) {
       savedGuardianId = this.guardianId;
       savedAuthVersion = this.authVersion;
+      savedSessionRole = this.sessionRole;
       callback(saveError);
     }
   };
@@ -36,6 +38,7 @@ describe('POST /api/auth/register', () => {
     jest.clearAllMocks();
     savedGuardianId = undefined;
     savedAuthVersion = undefined;
+    savedSessionRole = undefined;
     regenerateError = null;
     saveError = null;
   });
@@ -68,6 +71,7 @@ describe('POST /api/auth/register', () => {
     expect(registerGuardian).toHaveBeenCalledWith(input);
     expect(savedGuardianId).toBe('guardian-test-1');
     expect(savedAuthVersion).toBe(2);
+    expect(savedSessionRole).toBe('guardian');
   });
 
   test('responde 409 si el correo ya está registrado', async () => {

@@ -1,7 +1,12 @@
 const Guardian = require('./guardian.model');
 
 function requireGuardianSession(req, res, next) {
-  if (!req.session?.guardianId) {
+  if (
+    !req.session?.guardianId ||
+    req.session.childProfileId ||
+    req.session.familySelectionId ||
+    (req.session.sessionRole && req.session.sessionRole !== 'guardian')
+  ) {
     return res.status(401).json({
       error: 'AUTHENTICATION_REQUIRED'
     });

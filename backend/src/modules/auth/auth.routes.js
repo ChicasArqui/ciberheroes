@@ -75,6 +75,7 @@ function createAuthRoutes(rateLimiters) {
           if (sessionError) return next(sessionError);
           req.session.guardianId = result.guardian.id;
           req.session.authVersion = result.authVersion || 0;
+          req.session.sessionRole = 'guardian';
           return req.session.save((saveError) => {
             if (saveError) return next(saveError);
             const spaceUrl = new URL(frontendUrl || '/', frontendUrl || 'http://localhost');

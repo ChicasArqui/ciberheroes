@@ -3,7 +3,7 @@ jest.mock('../src/modules/auth/password-reset.service', () => ({
   resetGuardianPassword: jest.fn()
 }));
 
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const baseApp = require('../src/app');
 const {
   requestGuardianPasswordReset,

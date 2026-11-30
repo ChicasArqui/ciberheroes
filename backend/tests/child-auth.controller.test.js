@@ -1,18 +1,22 @@
 
 jest.mock('../src/modules/profiles/child-auth.service', () => ({
+  getChildProfilesForFamily: jest.fn(),
   authenticateChild: jest.fn(),
   changeChildPin: jest.fn()
 }));
 
 const {
+  getChildProfilesForFamily,
   authenticateChild,
   changeChildPin
 } = require('../src/modules/profiles/child-auth.service');
 
 const {
+  selectChildFamilyController,
   loginChildController,
   changeChildPinController,
-  logoutChildController
+  logoutChildController,
+  getChildSessionController
 } = require('../src/modules/profiles/child-auth.controller');
 
 function createResponse() {
@@ -42,6 +46,7 @@ function createResponse() {
 
 function createSession() {
   return {
+    cookie: {},
     regenerate: jest.fn((callback) => callback(null)),
     save: jest.fn((callback) => callback(null)),
     destroy: jest.fn((callback) => callback(null))
@@ -51,6 +56,70 @@ function createSession() {
 describe('Child authentication controller', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  describe('selectChildFamilyController', () => {
+    test('crea una sesión temporal y devuelve perfiles sin datos internos', async () => {
+      getChildProfilesForFamily.mockResolvedValue({
+        familyId: 'family-1',
+        profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'pipo' }]
+      });
+      const req = {
+        body: { familyCode: 'AB23CD45' },
+        session: createSession()
+      };
+      const res = createResponse();
+
+      await selectChildFamilyController(req, res);
+
+      expect(req.session.regenerate).toHaveBeenCalledTimes(1);
+      expect(req.session.sessionRole).toBe('child-selection');
+      expect(req.session.familySelectionId).toMatch(/^[a-f0-9]{48}$/);
+      expect(req.session.familyId).toBe('family-1');
+      expect(req.session.cookie.maxAge).toBe(10 * 60 * 1000);
+      expect(new Date(req.session.flowExpiresAt).getTime())
+        .toBeGreaterThan(Date.now());
+      expect(req.session.save).toHaveBeenCalledTimes(1);
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toEqual({
+        profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'pipo' }]
+      });
+      expect(JSON.stringify(res.body)).not.toContain('familyId');
+    });
+
+    test('traduce códigos de familia inválidos a 400', async () => {
+      getChildProfilesForFamily.mockRejectedValue({ code: 'INVALID_INPUT' });
+      const res = createResponse();
+
+      await selectChildFamilyController({ body: {} }, res);
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toEqual({ error: 'INVALID_INPUT' });
+    });
+  });
+
+  test('devuelve una sesión infantil validada sin versiones internas', () => {
+    const res = createResponse();
+
+    getChildSessionController({
+      childProfile: {
+        _id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'pipo',
+        mustChangePin: false,
+        pinVersion: 4
+      }
+    }, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({
+      profile: {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'pipo',
+        mustChangePin: false
+      }
+    });
   });
 
   describe('loginChildController', () => {
@@ -71,7 +140,10 @@ describe('Child authentication controller', () => {
           pin: '123456'
         },
         ip: '127.0.0.1',
-        session: createSession()
+        session: {
+          familyId: '507f1f77bcf86cd799439011',
+          ...createSession()
+        }
       };
 
       const res = createResponse();
@@ -85,13 +157,16 @@ describe('Child authentication controller', () => {
         'profile-1',
         '123456',
         res.locals.childPinRateLimiter,
-        '127.0.0.1'
+        '127.0.0.1',
+        '507f1f77bcf86cd799439011'
       );
 
       expect(req.session.regenerate).toHaveBeenCalled();
       expect(req.session.childProfileId).toBe('profile-1');
       expect(req.session.mustChangePin).toBe(true);
       expect(req.session.childPinVersion).toBe(4);
+      expect(req.session.sessionRole).toBe('child');
+      expect(req.session.cookie.maxAge).toBe(10 * 60 * 1000);
       expect(req.session.save).toHaveBeenCalled();
 
       expect(res.statusCode).toBe(200);
@@ -137,7 +212,10 @@ describe('Child authentication controller', () => {
           pin: '123456'
         },
         ip: '127.0.0.1',
-        session: createSession()
+        session: {
+          familyId: '507f1f77bcf86cd799439011',
+          ...createSession()
+        }
       };
 
       const res = createResponse();
@@ -149,7 +227,8 @@ describe('Child authentication controller', () => {
         '',
         '123456',
         res.locals.childPinRateLimiter,
-        '127.0.0.1'
+        '127.0.0.1',
+        '507f1f77bcf86cd799439011'
       );
 
       expect(res.statusCode).toBe(401);
@@ -175,6 +254,10 @@ describe('Child authentication controller', () => {
 
       expect(res.statusCode).toBe(429);
       expect(res.headers['Retry-After']).toBe('900');
+      expect(res.body).toEqual({
+        error: 'TOO_MANY_REQUESTS',
+        retryAfter: 900
+      });
     });
 
     test('devuelve 500 ante errores inesperados', async () => {
@@ -331,10 +414,17 @@ describe('Child authentication controller', () => {
 
       expect(req.session.mustChangePin).toBe(false);
       expect(req.session.childPinVersion).toBe(2);
+      expect(req.session.sessionRole).toBe('child');
+      expect(req.session.cookie.maxAge).toBe(60 * 60 * 1000);
       expect(req.session.regenerate).toHaveBeenCalledTimes(1);
       expect(req.session.save).toHaveBeenCalled();
       expect(res.statusCode).toBe(200);
-      expect(res.body.profile).toEqual(profile);
+      expect(res.body.profile).toEqual({
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'pipo',
+        mustChangePin: false
+      });
       expect(JSON.stringify(res.body)).not.toContain('654321');
     });
 
@@ -438,7 +528,7 @@ describe('Child authentication controller', () => {
         path: '/', httpOnly: true, sameSite: 'lax'
       });
       expect(res.statusCode).toBe(200);
-      expect(res.body).toEqual({ message: 'CHILD_SESSION_CLOSED' });
+      expect(res.body).toEqual({ message: 'Sesión cerrada' });
     });
 
     test('devuelve 500 si falla la destrucción de la sesión', async () => {

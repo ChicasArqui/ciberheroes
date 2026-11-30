@@ -4,7 +4,7 @@ jest.mock('../src/modules/profiles/child-profile.model', () => ({
   findById: jest.fn()
 }));
 
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const baseApp = require('../src/app');
 const ChildProfile = require('../src/modules/profiles/child-profile.model');
 
@@ -75,6 +75,8 @@ describe('API de lecciones CiberHeroes', () => {
       select: jest.fn().mockReturnValue({ lean })
     });
     childSession = {
+      sessionRole: 'child',
+      flowExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       childProfileId: '507f1f77bcf86cd799439011',
       childAuthVersion: 0,
       mustChangePin: false

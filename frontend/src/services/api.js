@@ -42,6 +42,29 @@ async function apiRequest(path, options = {}) {
   return data;
 }
 
+const API_ERROR_MESSAGES = {
+  INVALID_INPUT: 'Revisa los datos e inténtalo nuevamente.',
+  FAMILY_NOT_FOUND: 'No encontramos esa familia. Revisa el código e inténtalo de nuevo.',
+  FAMILY_SELECTION_EXPIRED: 'La selección venció. Ingresa nuevamente el código familiar.',
+  FAMILY_SELECTION_REQUIRED: 'Ingresa nuevamente el código familiar para continuar.',
+  INVALID_CREDENTIALS: 'El PIN no es correcto. Revísalo e inténtalo de nuevo.',
+  TOO_MANY_REQUESTS: 'Demasiados intentos. Espera un momento antes de volver a intentarlo.',
+  PIN_MISMATCH: 'Los PIN no coinciden. Escríbelos nuevamente.',
+  PIN_MUST_DIFFER_FROM_TEMPORARY: 'El nuevo PIN debe ser diferente al PIN temporal.',
+  INVALID_PIN: 'El PIN debe tener seis dígitos.',
+  TEMPORARY_PIN_EXPIRED: 'El acceso temporal venció. Pide a tu Guardián un PIN nuevo.',
+  SESSION_EXPIRED: 'Tu sesión venció. Ingresa de nuevo con tu código familiar.',
+  SESSION_UPDATE_FAILED: 'Tu PIN se guardó, pero el acceso se cerró. Ingresa de nuevo con tu nuevo PIN.'
+};
+
+export function getApiErrorMessage(error, fallback) {
+  if (error?.code === 'TOO_MANY_REQUESTS') {
+    const minutes = Math.max(1, Math.ceil(Number(error.retryAfter) / 60) || 1);
+    return `Demasiados intentos. Vuelve a intentarlo en ${minutes} min.`;
+  }
+  return API_ERROR_MESSAGES[error?.code] || fallback;
+}
+
 export function registerGuardian({ email, password }) {
   return apiRequest('/api/auth/register', {
     method: 'POST',
@@ -133,6 +156,21 @@ export function loginChild({ profileId, pin }) {
     method: 'POST',
     body: JSON.stringify({ profileId, pin })
   });
+}
+
+export function selectChildFamily({ familyCode }) {
+  return apiRequest('/api/child/family/select', {
+    method: 'POST',
+    body: JSON.stringify({ familyCode })
+  });
+}
+
+export function getChildSession() {
+  return apiRequest('/api/child/session');
+}
+
+export function getChildLessons() {
+  return apiRequest('/api/lecciones');
 }
 
 export function changeChildPin({ newPin, confirmationPin }) {

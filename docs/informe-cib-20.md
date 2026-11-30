@@ -48,9 +48,30 @@ Las rutas infantiles son:
 
 | Método | Ruta | Función |
 |---|---|---|
-| `POST` | `/api/child/login` | Iniciar sesión con perfil y PIN. |
-| `POST` | `/api/child/change-pin` | Sustituir el PIN temporal por uno definitivo. |
-| `POST` | `/api/child/logout` | Cerrar la sesión infantil. |
+| `POST` | `/api/child/family/select` | Validar código familiar, devolver perfiles activos y crear una selección temporal de 10 minutos. |
+| `POST` | `/api/child/login` | Autenticar el perfil seleccionado con PIN; solo acepta perfiles de la familia guardada en la sesión. |
+| `GET` | `/api/child/session` | Validar la sesión y devolver el DTO público del perfil. |
+| `POST` | `/api/child/change-pin` | Sustituir el PIN temporal por uno definitivo y promover la sesión limitada, regenerando el SID. |
+| `POST` | `/api/child/logout` | Alias compatible para cerrar estados infantiles; la interfaz usa el logout común. |
+| `POST` | `/api/auth/logout` | Cerrar cualquier rol, incluida una selección familiar o el cambio obligatorio de PIN. |
+
+## CIB-32 · TS01: controles HTTP y de sesión
+
+Las operaciones mutables `POST`, `PATCH`, `PUT` y `DELETE` exigen un encabezado `Origin` válido que coincida exactamente con `APP_ORIGIN`; el rechazo sucede antes del parser y de cualquier mutación. `APP_ORIGIN` es obligatorio para iniciar el servidor y debe contener solo el origen completo. En desarrollo con Vite suele ser `http://localhost:5173`; en Render se configura el origen HTTPS publicado.
+
+Todas las respuestas bajo `/api/child`, incluidos errores y fallos del parser, llevan `Cache-Control: no-store`. Selección familiar y cambio obligatorio de PIN caducan a los 10 minutos, comprobados en Express; una sesión infantil plena dura una hora. El inicio de sesión y la promoción regeneran el SID. El backend comprueba el rol y la familia en servidor, y valida `active` y `pinVersion` en cada ruta infantil protegida. Los DTO infantiles usan `id` como cadena y no exponen hashes, versiones de credenciales, estado de sesión ni `familyId`.
+
+| Ruta | Entrada | Salida | Permiso |
+|---|---|---|---|
+| `POST /api/child/family/select` | `familyCode` | Perfiles activos con `id`, `nickname`, `avatarId` | Visitante; crea selección temporal en servidor |
+| `POST /api/child/login` | `profileId`, `pin` | Perfil público, `mustChangePin` | Selección familiar vigente; perfil debe pertenecer a esa familia |
+| `GET /api/child/session` | — | Perfil público y estado de cambio de PIN | Sesión infantil vigente, incluida la limitada |
+| `POST /api/child/change-pin` | `newPin`, `confirmationPin` | Perfil público | Sesión infantil limitada; promueve a sesión plena |
+| `GET /api/lecciones` y `GET /api/lecciones/:id` | — | Lecciones disponibles | Sesión infantil plena |
+| `POST /api/lecciones/:id/responder` | `questionId`, `answer` | Resultado de respuesta | Sesión infantil plena |
+| `POST /api/auth/logout` | — | `{ "message": "Sesión cerrada" }` | Cualquier estado o rol de sesión |
+
+La verificación local cubre orígenes permitido, ajeno, ausente y mal formado; estados de sesión, DTOs y respuestas `no-store`. La verificación en Render Dev (SHA, HTTPS, cookies y encabezados, sin publicar valores) debe realizarse después de desplegar esta revisión.
 
 ## Archivos relacionados
 
@@ -68,6 +89,9 @@ Las rutas infantiles son:
 - [child-auth.middleware.js](../backend/src/modules/profiles/child-auth.middleware.js): validación y revocación de sesiones infantiles.
 - [child-auth.routes.js](../backend/src/modules/profiles/child-auth.routes.js): rutas de autenticación infantil.
 - [child-auth-rate-limit.js](../backend/src/modules/profiles/child-auth-rate-limit.js): límites por perfil e IP.
+- [origin.js](../backend/src/config/origin.js): validación exacta de `APP_ORIGIN` en métodos mutables.
+- [ChildAccessPage.jsx](../frontend/src/pages/ChildAccessPage.jsx): selección familiar, perfil, PIN obligatorio y acceso a lecciones.
+- [App.jsx](../frontend/src/App.jsx): salida de la sesión infantil al navegar atrás o salir de la aplicación.
 - [auth-indexes.js](../backend/src/modules/auth/auth-indexes.js): creación de índices de modelos al iniciar.
 - [backend/.env.example](../backend/.env.example): configuración opcional de `CHILD_PROFILE_RATE_LIMIT_SECRET`; si se omite, los límites usan `SESSION_SECRET`.
 
@@ -93,11 +117,11 @@ Las rutas infantiles son:
 - [learning.test.js](../backend/tests/learning.test.js): acceso a lecciones condicionado por sesión y cambio de PIN.
 - [guardian-session.test.jsx](../frontend/src/pages/guardian-session.test.jsx): generación de PINes temporales, creación de perfiles y renovación separada.
 
-Las pruebas de integración requieren la configuración local específica de MongoDB; este informe no ejecuta pruebas.
+Las pruebas de integración MongoDB requieren la configuración local indicada en `child-auth.integration.test.js`. Las pruebas unitarias de CIB-32 cubren Origin, sesión, DTOs y respuestas `no-store`; la verificación real en Render Dev queda pendiente del despliegue.
 
 ## Límites actuales
 
-- El acceso infantil desde la interfaz de selección de rol aún no está conectado al flujo de login y aprendizaje.
+- El espacio infantil integrado lista lecciones; el progreso y los XP aún no se persisten.
 - El aprendizaje disponible consiste en dos lecciones en memoria; no persiste progreso ni otorga XP.
 - El proyecto no contiene un documento independiente con los criterios originales de CIB-20; el alcance anterior se deriva de la implementación y sus pruebas.
 

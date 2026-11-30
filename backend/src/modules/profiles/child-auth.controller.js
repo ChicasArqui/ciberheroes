@@ -1,9 +1,14 @@
+const crypto = require('node:crypto');
 const {
   authenticateChild,
+  getChildProfilesForFamily,
   changeChildPin
 } = require('./child-auth.service');
 const { getClientIp } = require('../../config/client-ip');
 const { destroyChildSession } = require('./child-auth.middleware');
+
+const SELECTION_FLOW_MS = 10 * 60 * 1000;
+const CHILD_SESSION_MS = 60 * 60 * 1000;
 
 function saveSession(req) {
   return new Promise((resolve, reject) => {
@@ -14,18 +19,72 @@ function saveSession(req) {
   });
 }
 
-function regenerateChildSession(req, profile) {
+function setSessionFlow(session, duration) {
+  const expiresAt = new Date(Date.now() + duration);
+  session.flowExpiresAt = expiresAt.toISOString();
+  if (session.cookie) session.cookie.maxAge = duration;
+}
+
+function regenerateSession(req, initializeSession) {
   return new Promise((resolve, reject) => {
     req.session.regenerate((error) => {
       if (error) return reject(error);
 
-      req.session.childProfileId = String(profile.profileId);
-      req.session.mustChangePin = profile.mustChangePin;
-      req.session.childPinVersion = profile.pinVersion;
+      initializeSession(req.session);
 
       saveSession(req).then(resolve).catch(reject);
     });
   });
+}
+
+function regenerateChildSelectionSession(req, familyId) {
+  return regenerateSession(req, (session) => {
+    session.sessionRole = 'child-selection';
+    session.familySelectionId = crypto.randomBytes(24).toString('hex');
+    session.familyId = String(familyId);
+    setSessionFlow(session, SELECTION_FLOW_MS);
+  });
+}
+
+function regenerateChildSession(req, profile) {
+  return regenerateSession(req, (session) => {
+    session.sessionRole = 'child';
+    session.childProfileId = String(profile.profileId);
+    session.mustChangePin = profile.mustChangePin;
+    session.childPinVersion = profile.pinVersion;
+    setSessionFlow(
+      session,
+      profile.mustChangePin ? SELECTION_FLOW_MS : CHILD_SESSION_MS
+    );
+  });
+}
+
+function toChildProfileDto(profile) {
+  return {
+    id: String(profile.profileId ?? profile._id ?? profile.id),
+    nickname: profile.nickname,
+    avatarId: profile.avatarId,
+    mustChangePin: profile.mustChangePin
+  };
+}
+
+async function selectChildFamilyController(req, res) {
+  try {
+    const selection = await getChildProfilesForFamily(req.body?.familyCode);
+    await regenerateChildSelectionSession(req, selection.familyId);
+
+    return res.status(200).json({ profiles: selection.profiles });
+  } catch (error) {
+    if (error.code === 'INVALID_INPUT') {
+      return res.status(400).json({ error: 'INVALID_INPUT' });
+    }
+
+    if (error.code === 'FAMILY_NOT_FOUND') {
+      return res.status(404).json({ error: 'FAMILY_NOT_FOUND' });
+    }
+
+    return res.status(500).json({ error: 'INTERNAL_SERVER_ERROR' });
+  }
 }
 
 async function loginChildController(req, res) {
@@ -36,24 +95,21 @@ async function loginChildController(req, res) {
       profileId,
       pin,
       res.locals.childPinRateLimiter,
-      getClientIp(req)
+      getClientIp(req),
+      req.session.familyId
     );
 
     await regenerateChildSession(req, profile);
 
     return res.status(200).json({
-      profile: {
-        id: String(profile.profileId),
-        nickname: profile.nickname,
-        avatarId: profile.avatarId,
-        mustChangePin: profile.mustChangePin
-      }
+      profile: toChildProfileDto(profile)
     });
   } catch (error) {
     if (error.code === 'TOO_MANY_REQUESTS') {
       res.set('Retry-After', String(error.retryAfter));
       return res.status(429).json({
-        error: 'TOO_MANY_REQUESTS'
+        error: 'TOO_MANY_REQUESTS',
+        retryAfter: error.retryAfter
       });
     }
 
@@ -92,7 +148,7 @@ async function changeChildPinController(req, res) {
     pinWasChanged = true;
     await regenerateChildSession(req, profile);
 
-    return res.status(200).json({ profile });
+    return res.status(200).json({ profile: toChildProfileDto(profile) });
   } catch (error) {
     if (pinWasChanged) {
       // El PIN definitivo ya está guardado en MongoDB.
@@ -142,7 +198,11 @@ async function changeChildPinController(req, res) {
 }
 
 async function logoutChildController(req, res) {
-  if (!req.session?.childProfileId || req.session.guardianId) {
+  if (
+    !req.session ||
+    req.session.guardianId ||
+    (!req.session.childProfileId && !req.session.familySelectionId)
+  ) {
     return res.status(401).json({
       error: 'CHILD_AUTHENTICATION_REQUIRED'
     });
@@ -150,7 +210,7 @@ async function logoutChildController(req, res) {
 
   try {
     await destroyChildSession(req, res);
-    return res.status(200).json({ message: 'CHILD_SESSION_CLOSED' });
+    return res.status(200).json({ message: 'Sesión cerrada' });
   } catch {
     return res.status(500).json({
       error: 'INTERNAL_SERVER_ERROR'
@@ -158,8 +218,21 @@ async function logoutChildController(req, res) {
   }
 }
 
+function getChildSessionController(req, res) {
+  return res.status(200).json({
+    profile: toChildProfileDto({
+      _id: req.childProfile._id,
+      nickname: req.childProfile.nickname,
+      avatarId: req.childProfile.avatarId,
+      mustChangePin: req.childProfile.mustChangePin
+    })
+  });
+}
+
 module.exports = {
+  selectChildFamilyController,
   loginChildController,
   changeChildPinController,
-  logoutChildController
+  logoutChildController,
+  getChildSessionController
 };

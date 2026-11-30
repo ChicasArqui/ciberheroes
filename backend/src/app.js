@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('node:path');
 const { getDatabaseStatus } = require('./config/database');
+const { requireAllowedOrigin } = require('./config/origin');
 const learningRoutes = require('./modules/learning/learning.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const { createAuthRateLimiters } = require('./modules/auth/auth-rate-limit');
@@ -29,6 +30,7 @@ function createApp({
     next();
   });
 
+  app.use(requireAllowedOrigin);
   app.use(express.json());
 
   if (sessionMiddleware) {

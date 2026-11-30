@@ -32,6 +32,7 @@ async function registerGuardianController(req, res) {
 
       req.session.guardianId = result.guardian.id;
       req.session.authVersion = result.authVersion || 0;
+      req.session.sessionRole = 'guardian';
 
       req.session.save((saveError) => {
         if (saveError) {
@@ -70,6 +71,7 @@ async function loginGuardianController(req, res) {
 
       req.session.guardianId = result.guardian.id;
       req.session.authVersion = result.authVersion || 0;
+      req.session.sessionRole = 'guardian';
 
       req.session.save((saveError) => {
         if (saveError) {

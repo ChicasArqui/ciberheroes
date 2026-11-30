@@ -32,15 +32,56 @@ function rejectUnauthenticatedChild(res) {
   });
 }
 
+function flowHasExpired(session) {
+  const expiration = new Date(session?.flowExpiresAt).getTime();
+  return !Number.isFinite(expiration) || expiration <= Date.now();
+}
+
+async function rejectExpiredSession(req, res, next, error) {
+  try {
+    await destroyChildSession(req, res);
+    return res.status(401).json({ error });
+  } catch (destroyError) {
+    return next(destroyError);
+  }
+}
+
+async function requireFamilySelection(req, res, next) {
+  const session = req.session;
+  if (
+    !session?.familySelectionId ||
+    !session.familyId ||
+    session.sessionRole !== 'child-selection' ||
+    session.childProfileId ||
+    session.guardianId
+  ) {
+    return res.status(401).json({ error: 'FAMILY_SELECTION_REQUIRED' });
+  }
+
+  if (flowHasExpired(session)) {
+    return rejectExpiredSession(req, res, next, 'FAMILY_SELECTION_EXPIRED');
+  }
+
+  return next();
+}
+
 async function validateChildSession(req, res, next) {
-  // Las sesiones del Guardián comparten la misma cookie; nunca se destruyen aquí.
-  if (!req.session?.childProfileId || req.session.guardianId) {
+  if (
+    !req.session?.childProfileId ||
+    req.session.guardianId ||
+    req.session.familySelectionId ||
+    (req.session.sessionRole && req.session.sessionRole !== 'child')
+  ) {
     return rejectUnauthenticatedChild(res);
+  }
+
+  if (flowHasExpired(req.session)) {
+    return rejectExpiredSession(req, res, next, 'SESSION_EXPIRED');
   }
 
   try {
     const profile = await ChildProfile.findById(req.session.childProfileId)
-      .select('_id active pinVersion authVersion')
+      .select('_id active pinVersion authVersion nickname avatarId mustChangePin')
       .lean();
 
     const sessionVersion = Number(
@@ -100,6 +141,7 @@ function requireCompletedChildSetup(req, res, next) {
 }
 
 module.exports = {
+  requireFamilySelection,
   requireChildSession,
   requireChildPinChange,
   requireCompletedChildSetup,

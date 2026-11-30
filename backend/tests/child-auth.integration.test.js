@@ -2,7 +2,7 @@
 const os = require('node:os');
 const mongoose = require('mongoose');
 const { MongoStore } = require('connect-mongo');
-const request = require('supertest');
+const request = require('./helpers/supertest');
 
 const baseApp = require('../src/app');
 const { createSessionMiddleware } = require('../src/config/session');
@@ -179,6 +179,9 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       });
 
     expect(response.status).toBe(201);
+    guardianAgent.initialSessionCookie = response.headers['set-cookie']
+      ?.find((cookie) => cookie.startsWith('ciberheroes.sid='))
+      ?.split(';')[0];
 
     return guardianAgent;
   }
@@ -196,6 +199,21 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(response.status).toBe(201);
 
     return response.body.profile;
+  }
+
+  async function selectChildFamily(childAgent, profileId) {
+    const profile = await ChildProfile.findById(profileId).select('familyId');
+    const family = await Family.findById(profile.familyId).select('familyCode');
+    return childAgent.post('/api/child/family/select')
+      .send({ familyCode: family.familyCode })
+      .expect(200);
+  }
+
+  async function loginChild(childAgent, profileId, pin, expectedStatus = 200) {
+    await selectChildFamily(childAgent, profileId);
+    return childAgent.post('/api/child/login')
+      .send({ profileId, pin })
+      .expect(expectedStatus);
   }
 
   test('crea el perfil, guarda el hash y exige cambiar el PIN temporal', async () => {
@@ -227,13 +245,23 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(storedProfile.mustChangePin).toBe(true);
 
     const childAgent = request.agent(app);
+    const family = await guardianAgent.get('/api/guardian/family').expect(200);
+    const selection = await childAgent.post('/api/child/family/select')
+      .send({ familyCode: family.body.familyCode })
+      .expect(200);
 
-    const login = await childAgent
-      .post('/api/child/login')
-      .send({
-        profileId: createdProfile.id,
-        pin: '123456'
-      });
+    expect(selection.body.profiles).toEqual([{
+      id: createdProfile.id,
+      nickname: 'Pipo',
+      avatarId: 'zorro'
+    }]);
+    expect(JSON.stringify(selection.body)).not.toMatch(
+      /familyId|familySelectionId|pinVersion|pinHash/
+    );
+
+    const login = await childAgent.post('/api/child/login')
+      .send({ profileId: createdProfile.id, pin: '123456' })
+      .expect(200);
 
     expect(login.status).toBe(200);
     expect(login.body.profile).toEqual({
@@ -249,6 +277,13 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await childAgent
       .get('/api/guardian/family')
       .expect(401);
+
+    const childSession = await childAgent.get('/api/child/session').expect(200);
+    expect(childSession.headers['cache-control']).toBe('no-store');
+    expect(childSession.body.profile).toEqual(login.body.profile);
+    expect(JSON.stringify(childSession.body)).not.toMatch(
+      /pinVersion|authVersion|pinHash/
+    );
 
     // La sesión original del Guardián sigue funcionando.
     await guardianAgent
@@ -282,23 +317,16 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     // El PIN temporal ya no permite iniciar sesión.
     const oldPinAgent = request.agent(app);
 
-    await oldPinAgent
-      .post('/api/child/login')
-      .send({
-        profileId: createdProfile.id,
-        pin: '123456'
-      })
-      .expect(401);
+    await loginChild(oldPinAgent, createdProfile.id, '123456', 401);
 
     // El PIN definitivo sí permite iniciar sesión.
     const newPinAgent = request.agent(app);
 
-    const definitiveLogin = await newPinAgent
-      .post('/api/child/login')
-      .send({
-        profileId: createdProfile.id,
-        pin: '654321'
-      });
+    const definitiveLogin = await loginChild(
+      newPinAgent,
+      createdProfile.id,
+      '654321'
+    );
 
     expect(definitiveLogin.status).toBe(200);
     expect(definitiveLogin.body.profile.mustChangePin).toBe(false);
@@ -321,6 +349,41 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(secondFamilyProfiles.status).toBe(200);
     expect(secondFamilyProfiles.body).toEqual({
       profiles: []
+    });
+
+    test('la selección familiar reemplaza la sesión adulta y mantiene un único rol', async () => {
+      const guardianAgent = await registerGuardian('guardian-role-switch@example.com');
+      const profile = await createChildProfile(guardianAgent);
+      const family = await guardianAgent.get('/api/guardian/family').expect(200);
+      const oldGuardianCookie = guardianAgent.initialSessionCookie;
+
+      const selection = await guardianAgent.post('/api/child/family/select')
+        .send({ familyCode: family.body.familyCode })
+        .expect(200);
+      const selectedSessionCookie = selection.headers['set-cookie']
+        .find((cookie) => cookie.startsWith('ciberheroes.sid='))
+        .split(';')[0];
+      expect(selectedSessionCookie).not.toBe(oldGuardianCookie);
+
+      await guardianAgent.get('/api/guardian/family')
+        .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
+      if (oldGuardianCookie) {
+        await request(app)
+          .get('/api/guardian/family')
+          .set('Cookie', `ciberheroes.sid=${oldGuardianCookie}`)
+          .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
+      }
+
+      const login = await guardianAgent.post('/api/child/login')
+        .send({ profileId: profile.id, pin: '123456' })
+        .expect(200);
+      const childSessionCookie = login.headers['set-cookie']
+        .find((cookie) => cookie.startsWith('ciberheroes.sid='))
+        .split(';')[0];
+      expect(childSessionCookie).not.toBe(selectedSessionCookie);
+      await guardianAgent.get('/api/child/session').expect(200);
+      await guardianAgent.get('/api/guardian/family')
+        .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
     });
 
     const unauthorizedUpdate = await secondGuardian
@@ -352,8 +415,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const guardianAgent = await registerGuardian('guardian-pin-privacy@example.com');
     const firstProfile = await createChildProfile(guardianAgent);
     const childAgent = request.agent(app);
-    await childAgent.post('/api/child/login')
-      .send({ profileId: firstProfile.id, pin: '123456' }).expect(200);
+    await loginChild(childAgent, firstProfile.id, '123456');
     await childAgent.post('/api/child/change-pin')
       .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
 
@@ -375,8 +437,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const guardianAgent = await registerGuardian('guardian-pin-session-regen@example.com');
     const profile = await createChildProfile(guardianAgent);
     const childAgent = request.agent(app);
-    const login = await childAgent.post('/api/child/login')
-      .send({ profileId: profile.id, pin: '123456' }).expect(200);
+    const login = await loginChild(childAgent, profile.id, '123456');
     const oldSessionCookie = login.headers['set-cookie']
       .find(cookie => cookie.startsWith('ciberheroes.sid='))
       .split(';')[0];
@@ -394,8 +455,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const guardianAgent = await registerGuardian('guardian-pin-expiry@example.com');
     const profile = await createChildProfile(guardianAgent);
     const oldChildAgent = request.agent(app);
-    await oldChildAgent.post('/api/child/login')
-      .send({ profileId: profile.id, pin: '123456' }).expect(200);
+    await loginChild(oldChildAgent, profile.id, '123456');
 
     await ChildProfile.updateOne(
       { _id: profile.id },
@@ -404,7 +464,9 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await oldChildAgent.post('/api/child/change-pin')
       .send({ newPin: '654321', confirmationPin: '654321' })
       .expect(403, { error: 'TEMPORARY_PIN_EXPIRED' });
-    await request(app).post('/api/child/login')
+    const expiredLoginAgent = request.agent(app);
+    await selectChildFamily(expiredLoginAgent, profile.id);
+    await expiredLoginAgent.post('/api/child/login')
       .send({ profileId: profile.id, pin: '123456' })
       .expect(401, { error: 'INVALID_CREDENTIALS' });
 
@@ -419,8 +481,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
 
     const refreshedChildAgent = request.agent(app);
-    await refreshedChildAgent.post('/api/child/login')
-      .send({ profileId: profile.id, pin: '654321' }).expect(200);
+    await loginChild(refreshedChildAgent, profile.id, '654321');
     await refreshedChildAgent.post('/api/child/change-pin')
       .send({ newPin: '777777', confirmationPin: '777777' }).expect(200);
   });
@@ -430,9 +491,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const profile = await createChildProfile(guardianAgent);
     const oldChildAgent = request.agent(app);
 
-    await oldChildAgent.post('/api/child/login')
-      .send({ profileId: profile.id, pin: '123456' })
-      .expect(200);
+    await loginChild(oldChildAgent, profile.id, '123456');
 
     await guardianAgent.post(`/api/guardian/profiles/${profile.id}/pin/reset`)
       .send({ temporaryPin: '654321', confirmationPin: '654321' })
@@ -442,8 +501,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
 
     const newChildAgent = request.agent(app);
-    const newPinLogin = await newChildAgent.post('/api/child/login')
-      .send({ profileId: profile.id, pin: '654321' });
+    const newPinLogin = await loginChild(newChildAgent, profile.id, '654321');
     expect(newPinLogin.status).toBe(200);
     expect(newPinLogin.body.profile).toMatchObject({
       id: profile.id,
@@ -455,11 +513,10 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const guardianAgent = await registerGuardian('guardian-logout@example.com');
     const profile = await createChildProfile(guardianAgent);
     const childAgent = request.agent(app);
-    await childAgent.post('/api/child/login')
-      .send({ profileId: profile.id, pin: '123456' }).expect(200);
+    await loginChild(childAgent, profile.id, '123456');
 
-    const logout = await childAgent.post('/api/child/logout');
-    expect(logout.status).toBe(200);
+    const logout = await childAgent.post('/api/auth/logout')
+      .expect(200, { message: 'Sesión cerrada' });
     expect(logout.headers['set-cookie']?.join(';')).toMatch(
       /ciberheroes\.sid=;.*Expires=Thu, 01 Jan 1970 00:00:00 GMT/i
     );
@@ -471,10 +528,32 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await guardianAgent.get('/api/guardian/family').expect(200);
 
     const activeChildAgent = request.agent(app);
-    await activeChildAgent.post('/api/child/login')
-      .send({ profileId: profile.id, pin: '123456' }).expect(200);
+    await loginChild(activeChildAgent, profile.id, '123456');
     await guardianAgent.delete(`/api/guardian/profiles/${profile.id}`).expect(200);
     await activeChildAgent.get('/api/lecciones')
+      .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
+  });
+
+  test('logout común cierra selección familiar y sesión de cambio de PIN', async () => {
+    const guardianAgent = await registerGuardian('guardian-child-logout-states@example.com');
+    const profile = await createChildProfile(guardianAgent);
+    const family = await guardianAgent.get('/api/guardian/family').expect(200);
+
+    const selectionAgent = request.agent(app);
+    await selectionAgent.post('/api/child/family/select')
+      .send({ familyCode: family.body.familyCode })
+      .expect(200);
+    await selectionAgent.post('/api/auth/logout')
+      .expect(200, { message: 'Sesión cerrada' });
+    await selectionAgent.post('/api/child/login')
+      .send({ profileId: profile.id, pin: '123456' })
+      .expect(401, { error: 'FAMILY_SELECTION_REQUIRED' });
+
+    const temporaryAgent = request.agent(app);
+    await loginChild(temporaryAgent, profile.id, '123456');
+    await temporaryAgent.post('/api/auth/logout')
+      .expect(200, { message: 'Sesión cerrada' });
+    await temporaryAgent.get('/api/child/session')
       .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
   });
 
@@ -549,8 +628,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const guardianAgent = await registerGuardian('guardian-pin-release@example.com');
     const firstProfile = await createChildProfile(guardianAgent);
     const childAgent = request.agent(app);
-    await childAgent.post('/api/child/login')
-      .send({ profileId: firstProfile.id, pin: '123456' }).expect(200);
+    await loginChild(childAgent, firstProfile.id, '123456');
     await childAgent.post('/api/child/change-pin')
       .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
 
@@ -625,9 +703,11 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
         'guardian-ip-integration@example.com'
       );
       const profile = await createChildProfile(guardianAgent);
+      const childAgent = request.agent(app);
+      await selectChildFamily(childAgent, profile.id);
 
       for (const ip of [firstIp, equivalentIp]) {
-        await request(app)
+        await childAgent
           .post('/api/child/login')
           .set('CF-Connecting-IP', ip)
           .send({ profileId: profile.id, pin: '000000' })
