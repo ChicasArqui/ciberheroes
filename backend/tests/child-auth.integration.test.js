@@ -371,6 +371,25 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(JSON.stringify(duplicatePending.body)).not.toContain('654321');
   });
 
+  test('regenera la sesión al completar el PIN temporal e invalida el ID anterior', async () => {
+    const guardianAgent = await registerGuardian('guardian-pin-session-regen@example.com');
+    const profile = await createChildProfile(guardianAgent);
+    const childAgent = request.agent(app);
+    const login = await childAgent.post('/api/child/login')
+      .send({ profileId: profile.id, pin: '123456' }).expect(200);
+    const oldSessionCookie = login.headers['set-cookie']
+      .find(cookie => cookie.startsWith('ciberheroes.sid='))
+      .split(';')[0];
+
+    await childAgent.post('/api/child/change-pin')
+      .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
+
+    await request(app).get('/api/lecciones')
+      .set('Cookie', oldSessionCookie)
+      .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
+    await childAgent.get('/api/lecciones').expect(200);
+  });
+
   test('rechaza PIN vencido, permite restablecerlo y revoca la sesión anterior', async () => {
     const guardianAgent = await registerGuardian('guardian-pin-expiry@example.com');
     const profile = await createChildProfile(guardianAgent);

@@ -90,10 +90,7 @@ async function changeChildPinController(req, res) {
     );
 
     pinWasChanged = true;
-    req.session.mustChangePin = false;
-    req.session.childPinVersion = profile.pinVersion;
-
-    await saveSession(req);
+    await regenerateChildSession(req, profile);
 
     return res.status(200).json({ profile });
   } catch (error) {

@@ -7,7 +7,12 @@ import FamilyCodeDisplay from '../components/FamilyCodeDisplay.jsx';
 import useGuardianSession from '../hooks/useGuardianSession.js';
 import './GuardianRegisterPage.css';
 
-export default function GuardianRegisterPage({ onLogin, onGuardianSpace, onRegistrationComplete }) {
+export default function GuardianRegisterPage({
+    onLogin,
+    onGuardianSpace,
+    onRegistrationComplete,
+    startNewRegistration = false
+}) {
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -20,7 +25,7 @@ export default function GuardianRegisterPage({ onLogin, onGuardianSpace, onRegis
     const {
         familyCode, setFamilyCode, isAuthenticated, setIsAuthenticated,
         isCheckingSession, sessionError
-    } = useGuardianSession();
+    } = useGuardianSession({ checkExistingSession: !startNewRegistration });
     const [registrationComplete, setRegistrationComplete] = useState(false);
     const [loginRequired, setLoginRequired] = useState(false);
     async function handleSubmit(event) {

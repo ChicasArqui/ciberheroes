@@ -21,6 +21,24 @@ function hashResetToken(token) {
   return createHash('sha256').update(token).digest('hex');
 }
 
+async function deliverPasswordResetEmail(email, token, tokenHash) {
+  try {
+    await sendPasswordResetEmail(email, token);
+  } catch (error) {
+    try {
+      await PasswordResetToken.deleteOne({ tokenHash, usedAt: null });
+    } catch (cleanupError) {
+      console.error('PASSWORD_RESET_TOKEN_CLEANUP_FAILED', {
+        code: cleanupError.code || 'UNKNOWN'
+      });
+    }
+
+    console.error('PASSWORD_RESET_EMAIL_DELIVERY_FAILED', {
+      code: error.code || 'UNKNOWN'
+    });
+  }
+}
+
 async function requestGuardianPasswordReset({ email } = {}) {
   if (!getPasswordResetMailConfig()) {
     throw createError('EMAIL_SERVICE_NOT_CONFIGURED');
@@ -46,14 +64,7 @@ async function requestGuardianPasswordReset({ email } = {}) {
     expiresAt
   });
 
-  try {
-    await sendPasswordResetEmail(normalizedEmail, token);
-  } catch (error) {
-    await PasswordResetToken.deleteOne({ tokenHash, usedAt: null });
-    console.error('PASSWORD_RESET_EMAIL_DELIVERY_FAILED', {
-      code: error.code || 'UNKNOWN'
-    });
-  }
+  setImmediate(() => deliverPasswordResetEmail(normalizedEmail, token, tokenHash));
 }
 
 async function resetGuardianPassword({

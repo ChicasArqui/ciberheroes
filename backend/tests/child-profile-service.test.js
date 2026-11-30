@@ -391,7 +391,7 @@ describe('servicio de perfiles infantiles', () => {
     })).rejects.toMatchObject({ code: 'PROFILE_UPDATE_CONFLICT' });
   });
 
-  test('no renueva un perfil inexistente ni consume la reserva como éxito', async () => {
+  test('no consume el límite cuando el perfil no pertenece a la familia', async () => {
     mockExistingProfile(null);
     const rateLimiter = createRateLimiter({
       consume: jest.fn().mockResolvedValue({
@@ -405,11 +405,18 @@ describe('servicio de perfiles infantiles', () => {
       confirmationPin: '654321'
     }, rateLimiter)).rejects.toMatchObject({ code: 'PROFILE_NOT_FOUND' });
 
+    expect(ChildProfile.findOne).toHaveBeenCalledWith({
+      _id: PROFILE_ID,
+      familyId: 'family-1',
+      active: true
+    });
+    expect(rateLimiter.consume).not.toHaveBeenCalled();
     expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
     expect(rateLimiter.refund).not.toHaveBeenCalled();
   });
 
-  test('devuelve 429 antes de buscar un perfil para renovar', async () => {
+  test('devuelve 429 antes de modificar el perfil', async () => {
+    mockExistingProfile();
     const rateLimiter = createRateLimiter({
       consume: jest.fn().mockResolvedValue({
         allowed: false,
@@ -425,7 +432,11 @@ describe('servicio de perfiles infantiles', () => {
       retryAfter: 120
     });
 
-    expect(ChildProfile.findOne).not.toHaveBeenCalled();
+    expect(ChildProfile.findOne).toHaveBeenCalledWith({
+      _id: PROFILE_ID,
+      familyId: 'family-1',
+      active: true
+    });
   });
 
   test('da de baja sin borrar datos y revoca las sesiones por versión', async () => {

@@ -302,21 +302,21 @@ async function resetChildProfilePin(
   if (!familyId) throw createServiceError('FAMILY_NOT_FOUND');
   validateTemporaryPin(temporaryPin, confirmationPin);
 
+  const existingProfile = await ChildProfile.findOne({
+    _id: profileId,
+    familyId,
+    active: true
+  }).select('_id profileVersion').lean();
+
+  if (!existingProfile) {
+    throw createServiceError('PROFILE_NOT_FOUND');
+  }
+
   return runWithRateLimit(
     rateLimiter,
     'reset',
     profileId,
     async () => {
-      const existingProfile = await ChildProfile.findOne({
-        _id: profileId,
-        familyId,
-        active: true
-      }).select('_id profileVersion').lean();
-
-      if (!existingProfile) {
-        throw createServiceError('PROFILE_NOT_FOUND');
-      }
-
       const profileFilter = {
         _id: profileId,
         familyId,

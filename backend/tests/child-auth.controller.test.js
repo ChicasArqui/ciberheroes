@@ -331,6 +331,7 @@ describe('Child authentication controller', () => {
 
       expect(req.session.mustChangePin).toBe(false);
       expect(req.session.childPinVersion).toBe(2);
+      expect(req.session.regenerate).toHaveBeenCalledTimes(1);
       expect(req.session.save).toHaveBeenCalled();
       expect(res.statusCode).toBe(200);
       expect(res.body.profile).toEqual(profile);

@@ -41,6 +41,10 @@ const {
 const validEmail = 'guardian@example.com';
 const validPassword = 'ClaveSegura123!abc';
 
+function flushBackgroundEmail() {
+  return new Promise(resolve => setImmediate(resolve));
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   getPasswordResetMailConfig.mockReturnValue({ configured: true });
@@ -69,6 +73,7 @@ describe('requestGuardianPasswordReset', () => {
     });
 
     await requestGuardianPasswordReset({ email: ' Guardian@Example.com ' });
+    await flushBackgroundEmail();
 
     const [{ tokenHash, guardianId, expiresAt }] = PasswordResetToken.create.mock.calls[0];
     const [sentEmail, sentToken] = sendPasswordResetEmail.mock.calls[0];
@@ -81,6 +86,31 @@ describe('requestGuardianPasswordReset', () => {
       guardianId: 'guardian-1',
       usedAt: null
     });
+  });
+
+  test.each([
+    ['existente', true],
+    ['inexistente', false]
+  ])('responde sin esperar al SMTP cuando el correo es %s', async (_label, accountExists) => {
+    Guardian.findOne.mockReturnValue({
+      select: jest.fn().mockResolvedValue(
+        accountExists ? { _id: 'guardian-1' } : null
+      )
+    });
+    let finishEmail;
+    sendPasswordResetEmail.mockReturnValue(new Promise(resolve => {
+      finishEmail = resolve;
+    }));
+
+    let requestResolved = false;
+    await requestGuardianPasswordReset({ email: validEmail }).then(() => {
+      requestResolved = true;
+    });
+    await flushBackgroundEmail();
+
+    expect(requestResolved).toBe(true);
+    expect(sendPasswordResetEmail).toHaveBeenCalledTimes(accountExists ? 1 : 0);
+    if (finishEmail) finishEmail();
   });
 
   test('no consulta la cuenta si SMTP no está configurado', async () => {
@@ -106,6 +136,7 @@ describe('requestGuardianPasswordReset', () => {
     }));
 
     await expect(requestGuardianPasswordReset({ email: validEmail })).resolves.toBeUndefined();
+    await flushBackgroundEmail();
     expect(PasswordResetToken.deleteOne).toHaveBeenCalledWith(expect.objectContaining({
       tokenHash: expect.any(String),
       usedAt: null
