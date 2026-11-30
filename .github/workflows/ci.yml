@@ -15,7 +15,7 @@ permissions:
 jobs:
   sast:
     name: CodeQL SAST
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     permissions:
       contents: read
       security-events: write
@@ -27,6 +27,7 @@ jobs:
     if: >-
       ${{
         !cancelled() &&
+        github.event_name != 'workflow_dispatch' &&
         (
           needs.sast.result == 'success' ||
           (github.ref != 'refs/heads/main' && needs.sast.result == 'skipped')
@@ -37,10 +38,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24"
           cache: npm
@@ -67,8 +68,14 @@ jobs:
       - name: Build React frontend
         run: npm run build --prefix frontend
 
-      - name: Run root and backend tests with 85% coverage
-        run: npm run test:coverage
+      - name: Test guardian frontend session recovery
+        run: npm test --prefix frontend
+
+      - name: Start temporary MongoDB for CI
+        run: npm run mongo:up
+
+      - name: Run tests including MongoDB persistence with 85% coverage
+        run: npm run test:mongo
 
       - name: Security analysis with ESLint
         run: npm run lint
@@ -80,21 +87,32 @@ jobs:
         run: |
           docker build --tag ciberheroes:ci .
 
+          # Temporary credentials for this runner only. Atlas is not used.
+          export SESSION_SECRET=$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")
+          echo "::add-mask::$SESSION_SECRET"
+
+          # This job runs on Linux; host networking reaches the local MongoDB.
           container=$(docker run --detach \
-            --publish 127.0.0.1:8080:10000 \
-            --env PORT=10000 \
+            --network host \
+            --env PORT=8080 \
+            --env MONGODB_URI='mongodb://127.0.0.1:27017/ciberheroes_docker_ci?replicaSet=rs0&directConnection=true' \
+            --env SESSION_SECRET \
             ciberheroes:ci)
 
           trap 'docker logs "$container"; docker rm -f "$container"' EXIT
 
           for i in $(seq 1 10); do
-            if node scripts/verify-deployment.cjs http://127.0.0.1:8080; then
+            if node scripts/verify-deployment.cjs http://127.0.0.1:8080 --require-database; then
               exit 0
             fi
             sleep 2
           done
 
           exit 1
+
+      - name: Stop temporary MongoDB
+        if: always()
+        run: docker compose -f compose.mongo.yml down --volumes
 
   deploy-dev:
     name: Deploy to development
@@ -120,26 +138,16 @@ jobs:
   smoke-test:
     name: Verify development deployment
     needs: [sast, test-build, deploy-dev]
-    if: >-
-      ${{
-        !cancelled() &&
-        github.ref == 'refs/heads/main' &&
-        needs.sast.result == 'success' &&
-        needs.test-build.result == 'success' &&
-        (
-          (github.event_name == 'push' && needs.deploy-dev.result == 'success') ||
-          (github.event_name == 'workflow_dispatch' && needs.deploy-dev.result == 'skipped')
-        )
-      }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "24"
 
@@ -164,31 +172,34 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/zap-baseline.yml
+    with:
+      scan_dev: true
 
   deploy-prod:
     name: Deploy to production
-    needs: [sast, test-build, smoke-test, dast]
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      needs.sast.result == 'success' &&
-      needs.test-build.result == 'success' &&
-      needs.smoke-test.result == 'success' &&
-      needs.dast.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     environment: production
 
     steps:
-      - name: Trigger Render production deploy
+      - name: Checkout validated commit
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Deploy and verify the validated SHA
         env:
           RENDER_PROD_HOOK: ${{ secrets.RENDER_PROD_HOOK }}
-        run: |
-          if [ -z "$RENDER_PROD_HOOK" ]; then
-            echo "Missing production environment secret RENDER_PROD_HOOK"
-            exit 1
-          fi
-
-          curl --fail --silent --show-error --max-time 60 \
-            --request POST "$RENDER_PROD_HOOK" \
-            --output /dev/null
+          GH_TOKEN: ${{ github.token }}
+          RENDER_PROD_URL: ${{ vars.RENDER_PROD_URL }}
+        run: node scripts/deploy-production.cjs

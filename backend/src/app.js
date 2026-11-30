@@ -2,13 +2,15 @@ const express = require('express');
 const path = require('node:path');
 const { getDatabaseStatus } = require('./config/database');
 const learningRoutes = require('./modules/learning/learning.routes');
+const authRoutes = require('./modules/auth/auth.routes');
+const { createAuthRateLimiters } = require('./modules/auth/auth-rate-limit');
+const guardianRoutes = require('./modules/profiles/guardian.routes');
 
-const app = express();
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
 
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' https://challenges.cloudflare.com",
   "style-src 'self' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self'",
@@ -16,56 +18,81 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "base-uri 'self'",
+  "frame-src https://challenges.cloudflare.com",
   "form-action 'self'"
 ].join('; ');
 
-app.disable('x-powered-by');
-app.use((req, res, next) => {
-  res.set({
-    'Content-Security-Policy': contentSecurityPolicy,
-    'X-Frame-Options': 'DENY',
-    'X-Content-Type-Options': 'nosniff'
+function createApp({ sessionMiddleware, authRateLimiters = createAuthRateLimiters() } = {}) {
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set({
+      'Content-Security-Policy': contentSecurityPolicy,
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    next();
   });
-  next();
-});
 
-app.use(express.json());
-app.use('/api/lecciones', learningRoutes);
-
-app.get('/health', (req, res) => {
-  res.status(200).json({
-    status: 'healthy',
-    server: 'running',
-    commit: process.env.RENDER_GIT_COMMIT || 'local',
-    database: getDatabaseStatus()
-  });
-});
-
-app.use('/api', (req, res) => {
-  res.status(404).json({ error: 'Ruta de API no encontrada' });
-});
-
-app.use(express.static(frontendDist));
-
-app.use((req, res) => {
-  res.status(404).type('text/plain').send('Recurso no encontrado');
-});
-
-app.use((err, req, res, next) => {
-  if (res.headersSent) {
-    return next(err);
+  if (process.env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
   }
 
-  const requestedStatus = err.status || err.statusCode;
-  const status = Number.isInteger(requestedStatus) &&
-    requestedStatus >= 400 && requestedStatus < 600 ? requestedStatus : 500;
-  const message = status < 500 ? 'Solicitud no válida' : 'Error interno del servidor';
+  // Incluye respuestas correctas, errores y fallos del parser de estas rutas.
+  app.use(['/api/auth', '/api/guardian'], (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  app.use(express.json());
 
-  if (/^\/api(?:\/|$)/i.test(req.path)) {
-    return res.status(status).json({ error: message });
+  if (sessionMiddleware) {
+    app.use(sessionMiddleware);
   }
 
-  return res.status(status).type('text/plain').send(message);
-});
+  app.use('/api/lecciones', learningRoutes);
+  app.use('/api/auth', authRoutes(authRateLimiters));
+  app.use('/api/guardian', guardianRoutes);
+
+  app.get('/health', (req, res) => {
+    res.status(200).json({
+      status: 'healthy',
+      server: 'running',
+      commit: process.env.RENDER_GIT_COMMIT || 'local',
+      database: getDatabaseStatus()
+    });
+  });
+
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: 'Ruta de API no encontrada' });
+  });
+
+  app.use(express.static(frontendDist));
+
+  app.use((req, res) => {
+    res.status(404).type('text/plain').send('Recurso no encontrado');
+  });
+
+  // Los errores del parser pueden incluir fragmentos de credenciales.
+  // Responder aquí evita que Express los imprima en sus logs por defecto.
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+
+    if (error.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'INVALID_INPUT' });
+    }
+
+    if (error.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'PAYLOAD_TOO_LARGE' });
+    }
+
+    return res.status(500).json({ error: 'INTERNAL_SERVER_ERROR' });
+  });
+
+  return app;
+}
+
+const app = createApp();
+app.createApp = createApp;
 
 module.exports = app;
