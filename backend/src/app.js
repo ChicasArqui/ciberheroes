@@ -8,8 +8,32 @@ const guardianRoutes = require('./modules/profiles/guardian.routes');
 
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
 
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' https://challenges.cloudflare.com",
+  "style-src 'self' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "frame-src https://challenges.cloudflare.com",
+  "form-action 'self'"
+].join('; ');
+
 function createApp({ sessionMiddleware, authRateLimiters = createAuthRateLimiters() } = {}) {
   const app = express();
+
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set({
+      'Content-Security-Policy': contentSecurityPolicy,
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    next();
+  });
 
   if (process.env.NODE_ENV === 'production') {
     app.set('trust proxy', 1);
@@ -44,6 +68,10 @@ function createApp({ sessionMiddleware, authRateLimiters = createAuthRateLimiter
   });
 
   app.use(express.static(frontendDist));
+
+  app.use((req, res) => {
+    res.status(404).type('text/plain').send('Recurso no encontrado');
+  });
 
   // Los errores del parser pueden incluir fragmentos de credenciales.
   // Responder aquí evita que Express los imprima en sus logs por defecto.
