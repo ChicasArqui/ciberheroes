@@ -43,7 +43,10 @@ async function verify(baseUrl, {
 
 if (require.main === module) {
   verify(process.argv[2], {
-    requireDatabase: process.argv.includes('--require-database')
+    requireDatabase: process.argv.includes('--require-database'),
+    request: process.argv.includes('--no-redirects')
+      ? (url, options) => fetch(url, { ...options, redirect: 'error', cache: 'no-store' })
+      : fetch
   }).catch(error => {
     console.error(error);
     process.exitCode = 1;

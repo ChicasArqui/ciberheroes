@@ -3,6 +3,8 @@ const { setTimeout: sleep } = require('node:timers/promises');
 const { promisify } = require('node:util');
 const { verify } = require('./verify-deployment.cjs');
 
+const { verifyPromotionEvidence } = require('./verify-promotion.cjs');
+
 const exec = promisify(execFile);
 
 async function getOriginMain() {
@@ -27,6 +29,9 @@ function httpsUrl(value, name) {
 
 async function deployProduction({
   sha, hookUrl, productionUrl, readMain = getOriginMain, request = fetch,
+  readEvidence = commit => verifyPromotionEvidence({
+    sha: commit, repository: process.env.GITHUB_REPOSITORY, token: process.env.GH_TOKEN
+  }),
   verificationMs = 8 * 60 * 1000, retryMs = 10000
 }) {
   if (!/^[a-f0-9]{40}$/.test(sha)) {
@@ -39,6 +44,14 @@ async function deployProduction({
   }
   const hook = httpsUrl(hookUrl, 'RENDER_PROD_HOOK');
   hook.searchParams.set('ref', sha);
+
+  let evidence;
+  try {
+    evidence = await readEvidence(sha);
+  } catch {
+    throw new Error('Required GitHub pipeline evidence is missing or unsuccessful. Deployment was not requested.');
+  }
+  console.log('Validated pipeline run ' + evidence.runId + ', attempt ' + evidence.attempt + ', SHA ' + sha + '.');
 
   let mainSha;
   try {
