@@ -162,6 +162,38 @@ describe('controlador de perfiles infantiles', () => {
       expect(res.json).toHaveBeenCalledWith({ profile });
     });
 
+    test.each([
+      ['INVALID_TEMPORARY_PIN', 400],
+      ['TEMPORARY_PIN_MISMATCH', 400],
+      ['DUPLICATE_TEMPORARY_PIN', 409]
+    ])('mapea el error de restablecimiento %s', async (code, status) => {
+      req.params.profileId = '507f1f77bcf86cd799439011';
+      updateChildProfile.mockRejectedValue(Object.assign(new Error(code), { code }));
+
+      await updateChildProfileController(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(status);
+      expect(res.json).toHaveBeenCalledWith({ error: code });
+    });
+
+    test('devuelve solo datos públicos después de restablecer el PIN', async () => {
+      req.params.profileId = '507f1f77bcf86cd799439011';
+      req.body = { temporaryPin: '123456', confirmationPin: '123456' };
+      const profile = {
+        id: req.params.profileId,
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        mustChangePin: true
+      };
+      updateChildProfile.mockResolvedValue(profile);
+
+      await updateChildProfileController(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(JSON.stringify(res.json.mock.calls[0][0])).not.toContain('123456');
+      expect(JSON.stringify(res.json.mock.calls[0][0])).not.toContain('pinHash');
+    });
+
     test('devuelve 400 si el ID del perfil es inválido', async () => {
       req.params.profileId = 'id-invalido';
 

@@ -1,7 +1,12 @@
 
 
+jest.mock('../src/modules/profiles/child-profile.model', () => ({
+  findById: jest.fn()
+}));
+
 const request = require('supertest');
 const baseApp = require('../src/app');
+const ChildProfile = require('../src/modules/profiles/child-profile.model');
 
 let childSession;
 
@@ -62,8 +67,16 @@ function sendEndpointRequest(endpoint) {
 
 describe('API de lecciones CiberHeroes', () => {
   beforeEach(() => {
+    const lean = jest.fn().mockResolvedValue({
+      _id: '507f1f77bcf86cd799439011',
+      authVersion: 0
+    });
+    ChildProfile.findById.mockReturnValue({
+      select: jest.fn().mockReturnValue({ lean })
+    });
     childSession = {
       childProfileId: '507f1f77bcf86cd799439011',
+      childAuthVersion: 0,
       mustChangePin: false
     };
   });

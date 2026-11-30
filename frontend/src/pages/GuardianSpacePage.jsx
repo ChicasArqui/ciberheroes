@@ -36,6 +36,7 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
     initialProfile ? '' : generateTemporaryPin()
   ));
   const [confirmationPin, setConfirmationPin] = useState('');
+  const [resettingTemporaryPin, setResettingTemporaryPin] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [error, setError] = useState('');
@@ -70,10 +71,11 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
     if (nickname.trim().length < 2 || nickname.trim().length > 20) {
       setError('El apodo debe tener entre 2 y 20 caracteres.'); return;
     }
-    if (!initialProfile && !/^\d{6}$/.test(temporaryPin)) {
+    const isSettingTemporaryPin = !initialProfile || resettingTemporaryPin;
+    if (isSettingTemporaryPin && !/^\d{6}$/.test(temporaryPin)) {
       setError('El PIN temporal debe tener exactamente 6 números.'); return;
     }
-    if (!initialProfile && confirmationPin !== temporaryPin) {
+    if (isSettingTemporaryPin && confirmationPin !== temporaryPin) {
       setError('La confirmación del PIN no coincide. Verifica los números.');
       return;
     }
@@ -81,7 +83,7 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
       await onSave({
         nickname: nickname.trim(),
         avatarId,
-        ...(!initialProfile ? { temporaryPin, confirmationPin } : {})
+        ...(isSettingTemporaryPin ? { temporaryPin, confirmationPin } : {})
       });
     } catch (saveError) {
       const messages = {
@@ -90,6 +92,7 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
         INVALID_TEMPORARY_PIN: 'El PIN temporal debe tener 6 números.',
         TEMPORARY_PIN_MISMATCH: 'La confirmación del PIN no coincide. Verifica los números.',
         DUPLICATE_TEMPORARY_PIN: 'Este PIN ya está asignado a otro perfil de tu familia. Genera uno nuevo para continuar',
+        PROFILE_NOT_FOUND: 'Este perfil ya no existe. Actualiza la lista.',
         FAMILY_NOT_FOUND: 'No encontramos tu familia. Vuelve a iniciar sesión.',
       };
       setError(messages[saveError.code] || 'No pudimos guardar el perfil. Inténtalo otra vez.');
@@ -182,16 +185,16 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
             {initialProfile && <p className="cib20-form-avatar-help">Toca para elegir tu personaje favorito.</p>}
           </div>
 
-          {!initialProfile && (
+          {(!initialProfile || resettingTemporaryPin) && (
             <div className="cib20-form-pin-panel">
               <div className="cib20-form-pin-heading">
-                <div><span className="cib20-form-pin-lock"><LockKeyhole size={16} /></span><h2>PIN temporal <span>autogenerado</span></h2></div>
+                <div><span className="cib20-form-pin-lock"><LockKeyhole size={16} /></span><h2>{initialProfile ? <>Restablecer <span>PIN temporal</span></> : <>PIN temporal <span>autogenerado</span></>}</h2></div>
                 <span className="cib20-form-auto"><ShieldCheck size={13} /> Auto-asignado</span>
               </div>
               <input
                 className="cib20-form-pin-digits"
                 type="text"
-                aria-label="PIN temporal generado"
+                aria-label={initialProfile ? 'Nuevo PIN temporal generado' : 'PIN temporal generado'}
                 value={showPin ? '••••••' : temporaryPin}
                 readOnly
                 autoComplete="off"
@@ -242,7 +245,7 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
               {copyStatus && <p className="cib20-form-copy-status" role="status">{copyStatus}</p>}
               <div className="cib20-form-security-warning">
                 <span>ⓘ</span>
-                <p><strong>Aviso de seguridad para el Guardián:</strong> Por seguridad, este PIN solo se muestra durante la creación del perfil. Guárdalo para que el niño pueda acceder. El CiberHéroe creará su PIN definitivo en su primer ingreso.</p>
+                <p><strong>Aviso de seguridad para el Guardián:</strong> {initialProfile ? 'Guarda el nuevo PIN para compartirlo con el niño. Tendrá que establecer un PIN definitivo en su próximo ingreso.' : 'Por seguridad, este PIN solo se muestra durante la creación del perfil. Guárdalo para que el niño pueda acceder. El CiberHéroe creará su PIN definitivo en su primer ingreso.'}</p>
               </div>
             </div>
           )}
@@ -252,6 +255,40 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
               <LockKeyhole size={20} />
               <div><strong>PIN del perfil</strong><span>{initialProfile.mustChangePin ? 'El niño debe cambiar su PIN en su próximo acceso.' : 'El perfil ya configuró su PIN personal.'}</span></div>
               <b>{initialProfile.mustChangePin ? 'Cambio pendiente' : 'PIN protegido'}</b>
+            </div>
+          )}
+
+          {initialProfile && (
+            <div className="cib20-form-pin-actions">
+              {resettingTemporaryPin ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResettingTemporaryPin(false);
+                    setTemporaryPin('');
+                    setConfirmationPin('');
+                    setCopyStatus('');
+                    setError('');
+                  }}
+                  disabled={isSaving}
+                >
+                  Cancelar restablecimiento
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResettingTemporaryPin(true);
+                    setTemporaryPin(generateTemporaryPin());
+                    setConfirmationPin('');
+                    setCopyStatus('');
+                    setError('');
+                  }}
+                  disabled={isSaving}
+                >
+                  Restablecer PIN temporal
+                </button>
+              )}
             </div>
           )}
 
@@ -344,10 +381,10 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
     setSuccessMessage('');
     try {
       if (editingProfile) {
-        const result = await updateChildProfile(editingProfile.id, { nickname: values.nickname, avatarId: values.avatarId });
+        const result = await updateChildProfile(editingProfile.id, values);
         const updatedProfile = { ...result.profile, id: result.profile.id || result.profile._id || editingProfile.id };
         setProfiles((current) => current.map((profile) => profile.id === editingProfile.id ? updatedProfile : profile));
-        setSuccessMessage('¡Perfil de CiberHéroe actualizado correctamente!');
+        setSuccessMessage(values.temporaryPin ? 'PIN temporal restablecido y perfil actualizado correctamente.' : '¡Perfil de CiberHéroe actualizado correctamente!');
       } else {
         const result = await createChildProfile(values);
         const createdProfile = { ...result.profile, id: result.profile.id || result.profile._id };

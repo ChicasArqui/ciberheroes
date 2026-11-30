@@ -1,3 +1,8 @@
+jest.mock('../src/modules/profiles/child-profile.model', () => ({
+  findById: jest.fn()
+}));
+
+const ChildProfile = require('../src/modules/profiles/child-profile.model');
 const {
   requireChildSession,
   requireChildPinChange,
@@ -15,6 +20,10 @@ function createResponse() {
     json(data) {
       this.body = data;
       return this;
+    },
+    clearCookie(name, options) {
+      this.clearedCookie = { name, options };
+      return this;
     }
   };
 
@@ -22,6 +31,26 @@ function createResponse() {
 }
 
 describe('Child authentication middleware', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  function mockProfile(profile) {
+    const lean = jest.fn().mockResolvedValue(profile);
+    const select = jest.fn().mockReturnValue({ lean });
+    ChildProfile.findById.mockReturnValue({ select });
+    return { select, lean };
+  }
+
+  function childRequest(session = {}) {
+    return {
+      session: {
+        ...session,
+        destroy: jest.fn((callback) => callback(null))
+      }
+    };
+  }
+
   describe('requireChildSession', () => {
     test('rechaza cuando no existe sesión infantil', () => {
       const req = { session: {} };
@@ -35,17 +64,88 @@ describe('Child authentication middleware', () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    test('permite una sesión infantil válida', () => {
-      const req = {
-        session: { childProfileId: 'child-123' }
-      };
+    test('permite una sesión infantil cuyo perfil todavía existe', async () => {
+      const req = childRequest({ childProfileId: 'child-123' });
       const res = createResponse();
       const next = jest.fn();
+      const query = mockProfile({ _id: 'child-123', authVersion: 0 });
 
-      requireChildSession(req, res, next);
+      await requireChildSession(req, res, next);
 
       expect(next).toHaveBeenCalledTimes(1);
       expect(res.statusCode).toBeNull();
+      expect(ChildProfile.findById).toHaveBeenCalledWith('child-123');
+      expect(query.select).toHaveBeenCalledWith('_id authVersion');
+    });
+
+    test('destruye la sesión si el perfil infantil fue eliminado', async () => {
+      const req = childRequest({
+        childProfileId: 'child-123',
+        childAuthVersion: 0
+      });
+      const res = createResponse();
+      const next = jest.fn();
+      mockProfile(null);
+
+      await requireChildSession(req, res, next);
+
+      expect(res.statusCode).toBe(401);
+      expect(res.body.error).toBe('CHILD_AUTHENTICATION_REQUIRED');
+      expect(req.session.destroy).toHaveBeenCalled();
+      expect(res.clearedCookie.name).toBe('ciberheroes.sid');
+      expect(res.clearedCookie.options).toMatchObject({
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax'
+      });
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    test('destruye la sesión cuando el PIN se restableció después del login', async () => {
+      const req = childRequest({
+        childProfileId: 'child-123',
+        childAuthVersion: 1
+      });
+      const res = createResponse();
+      const next = jest.fn();
+      mockProfile({ _id: 'child-123', authVersion: 2 });
+
+      await requireChildSession(req, res, next);
+
+      expect(res.statusCode).toBe(401);
+      expect(req.session.destroy).toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    test('falla cerrado si MongoDB no puede consultar el perfil', async () => {
+      const req = childRequest({ childProfileId: 'child-123' });
+      const res = createResponse();
+      const next = jest.fn();
+      const databaseError = new Error('MongoDB unavailable');
+      ChildProfile.findById.mockReturnValue({
+        select: jest.fn().mockReturnValue({
+          lean: jest.fn().mockRejectedValue(databaseError)
+        })
+      });
+
+      await requireChildSession(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(databaseError);
+      expect(res.statusCode).toBeNull();
+      expect(req.session.destroy).not.toHaveBeenCalled();
+    });
+
+    test('no destruye ni limpia una sesión del Guardián', async () => {
+      const req = childRequest({ guardianId: 'guardian-1' });
+      const res = createResponse();
+      const next = jest.fn();
+
+      await requireChildSession(req, res, next);
+
+      expect(res.statusCode).toBe(401);
+      expect(req.session.destroy).not.toHaveBeenCalled();
+      expect(res.clearedCookie).toBeUndefined();
+      expect(ChildProfile.findById).not.toHaveBeenCalled();
     });
   });
 
@@ -95,59 +195,56 @@ describe('Child authentication middleware', () => {
   });
 
   describe('requireCompletedChildSetup', () => {
-    test('rechaza cuando no existe sesión infantil', () => {
+    test('rechaza cuando no existe sesión infantil', async () => {
       const req = { session: {} };
       const res = createResponse();
       const next = jest.fn();
 
-      requireCompletedChildSetup(req, res, next);
+      await requireCompletedChildSetup(req, res, next);
 
       expect(res.statusCode).toBe(401);
       expect(next).not.toHaveBeenCalled();
     });
 
-    test('rechaza cuando el PIN temporal sigue pendiente', () => {
-      const req = {
-        session: {
+    test('rechaza cuando el PIN temporal sigue pendiente', async () => {
+      const req = childRequest({
           childProfileId: 'child-123',
           mustChangePin: true
-        }
-      };
+        });
       const res = createResponse();
       const next = jest.fn();
+      mockProfile({ _id: 'child-123', authVersion: 0 });
 
-      requireCompletedChildSetup(req, res, next);
+      await requireCompletedChildSetup(req, res, next);
 
       expect(res.statusCode).toBe(403);
       expect(res.body.error).toBe('PIN_CHANGE_REQUIRED');
       expect(next).not.toHaveBeenCalled();
     });
 
-    test('rechaza cuando mustChangePin no está definido', () => {
-      const req = {
-        session: { childProfileId: 'child-123' }
-      };
+    test('rechaza cuando mustChangePin no está definido', async () => {
+      const req = childRequest({ childProfileId: 'child-123' });
       const res = createResponse();
       const next = jest.fn();
+      mockProfile({ _id: 'child-123', authVersion: 0 });
 
-      requireCompletedChildSetup(req, res, next);
+      await requireCompletedChildSetup(req, res, next);
 
       expect(res.statusCode).toBe(403);
       expect(res.body.error).toBe('PIN_CHANGE_REQUIRED');
       expect(next).not.toHaveBeenCalled();
     });
 
-    test('permite el acceso cuando el PIN ya fue cambiado', () => {
-      const req = {
-        session: {
+    test('permite el acceso cuando el PIN ya fue cambiado', async () => {
+      const req = childRequest({
           childProfileId: 'child-123',
           mustChangePin: false
-        }
-      };
+        });
       const res = createResponse();
       const next = jest.fn();
+      mockProfile({ _id: 'child-123', authVersion: 0 });
 
-      requireCompletedChildSetup(req, res, next);
+      await requireCompletedChildSetup(req, res, next);
 
       expect(next).toHaveBeenCalledTimes(1);
       expect(res.statusCode).toBeNull();

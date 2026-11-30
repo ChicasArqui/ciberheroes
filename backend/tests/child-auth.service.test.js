@@ -1,5 +1,6 @@
 jest.mock('../src/modules/profiles/child-profile.model', () => ({
   findById: jest.fn(),
+  updateOne: jest.fn().mockResolvedValue({ modifiedCount: 0 }),
   findOneAndUpdate: jest.fn()
 }));
 
@@ -38,6 +39,8 @@ function createProfile(overrides = {}) {
     avatarId: 'pipo',
     pinHash: 'hashed-temporary-pin',
     mustChangePin: true,
+    temporaryPinExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    authVersion: 0,
     ...overrides
   };
 }
@@ -137,6 +140,39 @@ describe('Child authentication service', () => {
       expect(limiter.reward).not.toHaveBeenCalled();
     });
 
+    test('rechaza un PIN temporal vencido sin verificarlo ni recompensar el intento', async () => {
+      const limiter = createRateLimiter();
+      ChildProfile.findById.mockReturnValue({
+        select: jest.fn().mockResolvedValue(createProfile({
+          temporaryPinExpiresAt: new Date(Date.now() - 1)
+        }))
+      });
+
+      await expect(
+        authenticateChild(PROFILE_ID, '123456', limiter, IP)
+      ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+
+      expect(limiter.consume).toHaveBeenCalledWith(PROFILE_ID, IP);
+      expect(verifyPassword).not.toHaveBeenCalled();
+      expect(limiter.reward).not.toHaveBeenCalled();
+    });
+
+    test('un PIN definitivo no caduca por temporaryPinExpiresAt', async () => {
+      const limiter = createRateLimiter();
+      ChildProfile.findById.mockReturnValue({
+        select: jest.fn().mockResolvedValue(createProfile({
+          mustChangePin: false,
+          temporaryPinExpiresAt: new Date(Date.now() - 1)
+        }))
+      });
+      verifyPassword.mockResolvedValue(true);
+
+      await expect(
+        authenticateChild(PROFILE_ID, '123456', limiter, IP)
+      ).resolves.toMatchObject({ mustChangePin: false });
+      expect(limiter.reward).toHaveBeenCalledWith(PROFILE_ID);
+    });
+
     test('bloquea cuando se supera el límite de intentos', async () => {
       const limiter = createRateLimiter({
         consume: jest.fn().mockResolvedValue({
@@ -180,7 +216,8 @@ describe('Child authentication service', () => {
       expect(result).toMatchObject({
         nickname: 'Pipo',
         avatarId: 'pipo',
-        mustChangePin: true
+        mustChangePin: true,
+        authVersion: 0
       });
 
       expect(result.pinHash).toBeUndefined();
@@ -273,13 +310,20 @@ describe('Child authentication service', () => {
         {
           _id: PROFILE_ID,
           mustChangePin: true,
-          pinHash: 'hashed-temporary-pin'
+          pinHash: 'hashed-temporary-pin',
+          $or: [{ authVersion: 0 }],
+          temporaryPinExpiresAt: { $gt: expect.any(Date) }
         },
         {
           $set: {
             pinHash: 'hashed-new-pin',
             mustChangePin: false
-          }
+          },
+          $unset: {
+            temporaryPinExpiresAt: 1,
+            temporaryPinFingerprint: 1
+          },
+          $inc: { profileVersion: 1 }
         },
         {
           new: true,
@@ -334,6 +378,21 @@ describe('Child authentication service', () => {
         'hashed-temporary-pin'
       );
 
+      expect(hashPassword).not.toHaveBeenCalled();
+      expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
+    });
+
+    test('impide completar el cambio después del vencimiento del PIN temporal', async () => {
+      ChildProfile.findById.mockReturnValue({
+        select: jest.fn().mockResolvedValue(createProfile({
+          temporaryPinExpiresAt: new Date(Date.now() - 1)
+        }))
+      });
+
+      await expect(
+        changeChildPin(PROFILE_ID, '654321', '654321')
+      ).rejects.toMatchObject({ code: 'TEMPORARY_PIN_EXPIRED' });
+      expect(verifyPassword).not.toHaveBeenCalled();
       expect(hashPassword).not.toHaveBeenCalled();
       expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
     });

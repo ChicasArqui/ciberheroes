@@ -1,11 +1,65 @@
-function requireChildSession(req, res, next) {
-  if (!req.session?.childProfileId) {
-    return res.status(401).json({
-      error: 'CHILD_AUTHENTICATION_REQUIRED'
-    });
+const ChildProfile = require('./child-profile.model');
+
+const CHILD_SESSION_COOKIE = 'ciberheroes.sid';
+
+function clearChildSessionCookie(res) {
+  res.clearCookie(CHILD_SESSION_COOKIE, {
+    path: '/',
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax'
+  });
+}
+
+function destroyChildSession(req, res) {
+  clearChildSessionCookie(res);
+
+  if (!req.session?.destroy) {
+    return Promise.resolve();
   }
 
-  return next();
+  return new Promise((resolve, reject) => {
+    req.session.destroy((error) => {
+      if (error) return reject(error);
+      resolve();
+    });
+  });
+}
+
+function rejectUnauthenticatedChild(res) {
+  return res.status(401).json({
+    error: 'CHILD_AUTHENTICATION_REQUIRED'
+  });
+}
+
+async function validateChildSession(req, res, next) {
+  // Las sesiones del Guardián comparten la misma cookie; nunca se destruyen aquí.
+  if (!req.session?.childProfileId || req.session.guardianId) {
+    return rejectUnauthenticatedChild(res);
+  }
+
+  try {
+    const profile = await ChildProfile.findById(req.session.childProfileId)
+      .select('_id authVersion')
+      .lean();
+
+    const sessionVersion = Number(req.session.childAuthVersion ?? 0);
+    const profileVersion = Number(profile?.authVersion ?? 0);
+
+    if (!profile || sessionVersion !== profileVersion) {
+      await destroyChildSession(req, res);
+      return rejectUnauthenticatedChild(res);
+    }
+
+    req.childProfile = profile;
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+function requireChildSession(req, res, next) {
+  return validateChildSession(req, res, next);
 }
 
 function requireChildPinChange(req, res, next) {
@@ -25,23 +79,22 @@ function requireChildPinChange(req, res, next) {
 }
 
 function requireCompletedChildSetup(req, res, next) {
-  if (!req.session?.childProfileId) {
-    return res.status(401).json({
-      error: 'CHILD_AUTHENTICATION_REQUIRED'
-    });
-  }
+  return validateChildSession(req, res, (error) => {
+    if (error) return next(error);
 
-  if (req.session.mustChangePin !== false) {
-    return res.status(403).json({
-      error: 'PIN_CHANGE_REQUIRED'
-    });
-  }
+    if (req.session.mustChangePin !== false) {
+      return res.status(403).json({
+        error: 'PIN_CHANGE_REQUIRED'
+      });
+    }
 
-  return next();
+    return next();
+  });
 }
 
 module.exports = {
   requireChildSession,
   requireChildPinChange,
-  requireCompletedChildSetup
+  requireCompletedChildSetup,
+  destroyChildSession
 };

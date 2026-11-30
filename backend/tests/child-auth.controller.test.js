@@ -11,7 +11,8 @@ const {
 
 const {
   loginChildController,
-  changeChildPinController
+  changeChildPinController,
+  logoutChildController
 } = require('../src/modules/profiles/child-auth.controller');
 
 function createResponse() {
@@ -58,7 +59,8 @@ describe('Child authentication controller', () => {
         profileId: 'profile-1',
         nickname: 'Pipo',
         avatarId: 'pipo',
-        mustChangePin: true
+        mustChangePin: true,
+        authVersion: 3
       };
 
       authenticateChild.mockResolvedValue(profile);
@@ -89,6 +91,7 @@ describe('Child authentication controller', () => {
       expect(req.session.regenerate).toHaveBeenCalled();
       expect(req.session.childProfileId).toBe('profile-1');
       expect(req.session.mustChangePin).toBe(true);
+      expect(req.session.childAuthVersion).toBe(3);
       expect(req.session.save).toHaveBeenCalled();
 
       expect(res.statusCode).toBe(200);
@@ -321,7 +324,8 @@ describe('Child authentication controller', () => {
       expect(changeChildPin).toHaveBeenCalledWith(
         'profile-1',
         '654321',
-        '654321'
+        '654321',
+        0
       );
 
       expect(req.session.mustChangePin).toBe(false);
@@ -354,6 +358,33 @@ describe('Child authentication controller', () => {
 
       expect(res.statusCode).toBe(400);
       expect(res.body.error).toBe('PIN_MISMATCH');
+    });
+
+    test.each([
+      ['TEMPORARY_PIN_EXPIRED', 403],
+      ['CHILD_SESSION_INVALIDATED', 401]
+    ])('limpia la sesión y devuelve %s', async (code, status) => {
+      changeChildPin.mockRejectedValue({ code });
+      const session = {
+        childProfileId: 'profile-1',
+        mustChangePin: true,
+        childAuthVersion: 2,
+        ...createSession()
+      };
+      const req = {
+        body: { newPin: '654321', confirmationPin: '654321' },
+        session
+      };
+      const res = createResponse();
+
+      await changeChildPinController(req, res);
+
+      expect(session.destroy).toHaveBeenCalled();
+      expect(res.cookies['ciberheroes.sid']).toMatchObject({
+        path: '/', httpOnly: true, sameSite: 'lax'
+      });
+      expect(res.statusCode).toBe(status);
+      expect(res.body.error).toBe(code);
     });
 
     test('invalida la sesión si falla su guardado después del cambio', async () => {
@@ -389,5 +420,48 @@ describe('Child authentication controller', () => {
       expect(res.cookies['ciberheroes.sid']).toBeDefined();
     });
 
+  });
+
+  describe('logoutChildController', () => {
+    test('destruye la sesión infantil y limpia su cookie', async () => {
+      const session = { childProfileId: 'profile-1', ...createSession() };
+      const req = { session };
+      const res = createResponse();
+
+      await logoutChildController(req, res);
+
+      expect(session.destroy).toHaveBeenCalledTimes(1);
+      expect(res.cookies['ciberheroes.sid']).toMatchObject({
+        path: '/', httpOnly: true, sameSite: 'lax'
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toEqual({ message: 'CHILD_SESSION_CLOSED' });
+    });
+
+    test('devuelve 500 si falla la destrucción de la sesión', async () => {
+      const session = {
+        childProfileId: 'profile-1',
+        ...createSession(),
+        destroy: jest.fn((callback) => callback(new Error('store unavailable')))
+      };
+      const res = createResponse();
+
+      await logoutChildController({ session }, res);
+
+      expect(res.cookies['ciberheroes.sid']).toBeDefined();
+      expect(res.statusCode).toBe(500);
+      expect(res.body.error).toBe('INTERNAL_SERVER_ERROR');
+    });
+
+    test('no destruye ni limpia una sesión del Guardián', async () => {
+      const session = { guardianId: 'guardian-1', ...createSession() };
+      const res = createResponse();
+
+      await logoutChildController({ session }, res);
+
+      expect(session.destroy).not.toHaveBeenCalled();
+      expect(res.cookies['ciberheroes.sid']).toBeUndefined();
+      expect(res.statusCode).toBe(401);
+    });
   });
 });

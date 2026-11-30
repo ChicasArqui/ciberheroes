@@ -13,6 +13,26 @@ function createAuthError(code) {
   return error;
 }
 
+function isTemporaryPinExpired(profile, now = Date.now()) {
+  const expiresAt = profile.temporaryPinExpiresAt;
+  const expiration = expiresAt instanceof Date
+    ? expiresAt.getTime()
+    : new Date(expiresAt).getTime();
+
+  return !Number.isFinite(expiration) || expiration <= now;
+}
+
+async function releaseExpiredTemporaryPinReservation(profileId, now) {
+  await ChildProfile.updateOne(
+    {
+      _id: profileId,
+      mustChangePin: true,
+      temporaryPinExpiresAt: { $lte: now }
+    },
+    { $unset: { temporaryPinFingerprint: 1 } }
+  );
+}
+
 async function authenticateChild(
   profileId,
   temporaryPin,
@@ -51,6 +71,14 @@ async function authenticateChild(
     throw createAuthError('INVALID_CREDENTIALS');
   }
 
+  if (
+    profile.mustChangePin &&
+    isTemporaryPinExpired(profile)
+  ) {
+    await releaseExpiredTemporaryPinReservation(profile._id, new Date());
+    throw createAuthError('INVALID_CREDENTIALS');
+  }
+
   const validPin = await verifyPassword(
     temporaryPin,
     profile.pinHash
@@ -66,11 +94,17 @@ async function authenticateChild(
     profileId: profile._id,
     nickname: profile.nickname,
     avatarId: profile.avatarId,
-    mustChangePin: profile.mustChangePin
+    mustChangePin: profile.mustChangePin,
+    authVersion: profile.authVersion ?? 0
   };
 }
 
-async function changeChildPin(profileId, newPin, confirmationPin) {
+async function changeChildPin(
+  profileId,
+  newPin,
+  confirmationPin,
+  sessionAuthVersion = 0
+) {
   if (!mongoose.isValidObjectId(profileId)) {
     throw createAuthError('INVALID_PROFILE');
   }
@@ -92,8 +126,21 @@ async function changeChildPin(profileId, newPin, confirmationPin) {
   const currentProfile = await ChildProfile.findById(profileId)
     .select('+pinHash');
 
-  if (!currentProfile || !currentProfile.mustChangePin) {
+  if (!currentProfile) {
+    throw createAuthError('PROFILE_NOT_FOUND');
+  }
+
+  if (!currentProfile.mustChangePin) {
     throw createAuthError('PIN_CHANGE_NOT_ALLOWED');
+  }
+
+  if ((currentProfile.authVersion ?? 0) !== sessionAuthVersion) {
+    throw createAuthError('CHILD_SESSION_INVALIDATED');
+  }
+
+  if (isTemporaryPinExpired(currentProfile)) {
+    await releaseExpiredTemporaryPinReservation(currentProfile._id, new Date());
+    throw createAuthError('TEMPORARY_PIN_EXPIRED');
   }
 
   // El PIN definitivo debe ser diferente del PIN temporal.
@@ -107,19 +154,34 @@ async function changeChildPin(profileId, newPin, confirmationPin) {
   }
 
   const pinHash = await hashPassword(newPin);
+  const updateTime = new Date();
+
+  if (isTemporaryPinExpired(currentProfile, updateTime.getTime())) {
+    await releaseExpiredTemporaryPinReservation(currentProfile._id, updateTime);
+    throw createAuthError('TEMPORARY_PIN_EXPIRED');
+  }
 
   // Evitar actualizar si el PIN temporal cambió durante la operación.
   const profile = await ChildProfile.findOneAndUpdate(
     {
       _id: profileId,
       mustChangePin: true,
-      pinHash: currentProfile.pinHash
+      pinHash: currentProfile.pinHash,
+      $or: currentProfile.authVersion === undefined
+        ? [{ authVersion: 0 }, { authVersion: { $exists: false } }]
+        : [{ authVersion: currentProfile.authVersion }],
+      temporaryPinExpiresAt: { $gt: updateTime }
     },
     {
       $set: {
         pinHash,
         mustChangePin: false
-      }
+      },
+      $unset: {
+        temporaryPinExpiresAt: 1,
+        temporaryPinFingerprint: 1
+      },
+      $inc: { profileVersion: 1 }
     },
     { new: true, runValidators: true }
   )
@@ -127,7 +189,17 @@ async function changeChildPin(profileId, newPin, confirmationPin) {
     .lean();
 
   if (!profile) {
-    throw createAuthError('PIN_CHANGE_NOT_ALLOWED');
+    const latestProfile = await ChildProfile.findById(profileId)
+      .select('mustChangePin temporaryPinExpiresAt');
+
+    if (!latestProfile) throw createAuthError('PROFILE_NOT_FOUND');
+    if (
+      latestProfile.mustChangePin &&
+      isTemporaryPinExpired(latestProfile, Date.now())
+    ) {
+      throw createAuthError('TEMPORARY_PIN_EXPIRED');
+    }
+    throw createAuthError('PIN_UPDATE_CONFLICT');
   }
 
   return {

@@ -1,6 +1,9 @@
 
 jest.mock('../src/modules/profiles/child-profile.model', () => ({
   find: jest.fn(),
+  findOne: jest.fn(),
+  exists: jest.fn(),
+  updateMany: jest.fn(),
   create: jest.fn(),
   findOneAndUpdate: jest.fn(),
   findOneAndDelete: jest.fn()
@@ -32,6 +35,17 @@ const {
 describe('servicio de perfiles infantiles', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    process.env.CHILD_TEMPORARY_PIN_HMAC_SECRET ||= 'test-child-temporary-pin-secret-32-bytes-min';
+    ChildProfile.updateMany.mockResolvedValue({ modifiedCount: 0 });
+    ChildProfile.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue({
+          _id: '507f1f77bcf86cd799439011',
+          profileVersion: 0
+        })
+      })
+    });
+    ChildProfile.exists.mockResolvedValue(true);
     ChildProfile.find.mockReturnValue({
       select: jest.fn().mockResolvedValue([])
     });
@@ -86,13 +100,17 @@ describe('servicio de perfiles infantiles', () => {
     });
 
     expect(hashPassword).toHaveBeenCalledWith('123456');
-    expect(ChildProfile.create).toHaveBeenCalledWith({
+    expect(ChildProfile.create).toHaveBeenCalledWith(expect.objectContaining({
       familyId: 'family-1',
       nickname: 'Pipo',
       avatarId: 'pinguino',
       pinHash: 'scrypt$1$salt$hash',
-      mustChangePin: true
-    });
+      mustChangePin: true,
+      temporaryPinExpiresAt: expect.any(Date),
+      temporaryPinFingerprint: expect.any(String),
+      authVersion: 0,
+      profileVersion: 0
+    }));
     expect(result).toEqual({
       id: 'profile-1',
       nickname: 'Pipo',
@@ -120,11 +138,44 @@ describe('servicio de perfiles infantiles', () => {
       code: 'DUPLICATE_TEMPORARY_PIN'
     });
 
-    expect(ChildProfile.find).toHaveBeenCalledWith({ familyId: 'family-1' });
+    expect(ChildProfile.find).toHaveBeenCalledWith({
+      familyId: 'family-1',
+      mustChangePin: true,
+      temporaryPinExpiresAt: { $gt: expect.any(Date) }
+    });
     expect(query.select).toHaveBeenCalledWith('+pinHash');
     expect(verifyPassword).toHaveBeenCalledWith('123456', 'hash-existente');
     expect(hashPassword).not.toHaveBeenCalled();
     expect(ChildProfile.create).not.toHaveBeenCalled();
+  });
+
+  test('no compara PIN temporales con PIN definitivos de la familia', async () => {
+    mockGuardian();
+    const query = {
+      select: jest.fn().mockResolvedValue([])
+    };
+    ChildProfile.find.mockReturnValue(query);
+    hashPassword.mockResolvedValue('hash-temporal-nuevo');
+    ChildProfile.create.mockResolvedValue({
+      _id: 'profile-2',
+      nickname: 'Luna',
+      avatarId: 'zorro',
+      mustChangePin: true
+    });
+
+    await expect(createChildProfile('guardian-1', {
+      nickname: 'Luna',
+      avatarId: 'zorro',
+      temporaryPin: '654321',
+      confirmationPin: '654321'
+    })).resolves.toMatchObject({ id: 'profile-2' });
+
+    expect(ChildProfile.find).toHaveBeenCalledWith({
+      familyId: 'family-1',
+      mustChangePin: true,
+      temporaryPinExpiresAt: { $gt: expect.any(Date) }
+    });
+    expect(verifyPassword).not.toHaveBeenCalled();
   });
 
   test('permite crear un perfil si el PIN no coincide con los de su familia', async () => {
@@ -185,7 +236,11 @@ describe('servicio de perfiles infantiles', () => {
       confirmationPin: '123456'
     })).resolves.toMatchObject({ id: 'profile-1' });
 
-    expect(ChildProfile.find).toHaveBeenCalledWith({ familyId: 'family-1' });
+    expect(ChildProfile.find).toHaveBeenCalledWith({
+      familyId: 'family-1',
+      mustChangePin: true,
+      temporaryPinExpiresAt: { $gt: expect.any(Date) }
+    });
     expect(verifyPassword).not.toHaveBeenCalled();
     expect(ChildProfile.create).toHaveBeenCalled();
   });
@@ -399,10 +454,160 @@ describe('servicio de perfiles infantiles', () => {
     });
 
     expect(ChildProfile.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: '507f1f77bcf86cd799439011', familyId: 'family-1' },
-      { $set: { nickname: 'Pipo nuevo', avatarId: 'gato' } },
+      expect.objectContaining({
+        _id: '507f1f77bcf86cd799439011',
+        familyId: 'family-1',
+        profileVersion: 0
+      }),
+      {
+        $set: { nickname: 'Pipo nuevo', avatarId: 'gato' },
+        $inc: { profileVersion: 1 }
+      },
       { new: true, runValidators: true }
     );
+  });
+
+  test('restablece el PIN con hash, nueva expiración y nueva versión de sesión', async () => {
+    mockGuardian();
+    const profileId = '507f1f77bcf86cd799439011';
+    const profileExists = jest.fn().mockResolvedValue({ _id: profileId });
+    ChildProfile.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({ lean: profileExists })
+    });
+    ChildProfile.find.mockReturnValue({
+      select: jest.fn().mockResolvedValue([])
+    });
+    hashPassword.mockResolvedValue('hashed-reset-pin');
+
+    const updatedProfile = {
+      _id: profileId,
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      mustChangePin: true
+    };
+    const lean = jest.fn().mockResolvedValue(updatedProfile);
+    const select = jest.fn().mockReturnValue({ lean });
+    ChildProfile.findOneAndUpdate.mockReturnValue({ select });
+
+    const now = Date.now();
+    await expect(updateChildProfile('guardian-1', profileId, {
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      temporaryPin: '654321',
+      confirmationPin: '654321'
+    })).resolves.toEqual({
+      id: profileId,
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      mustChangePin: true
+    });
+
+    expect(ChildProfile.findOne).toHaveBeenCalledWith({
+      _id: profileId,
+      familyId: 'family-1'
+    });
+    expect(ChildProfile.findOne.mock.results[0].value.select)
+      .toHaveBeenCalledWith('_id profileVersion');
+    expect(ChildProfile.find).toHaveBeenCalledWith({
+      familyId: 'family-1',
+      mustChangePin: true,
+      temporaryPinExpiresAt: { $gt: expect.any(Date) },
+      _id: { $ne: profileId }
+    });
+    expect(hashPassword).toHaveBeenCalledWith('654321');
+
+    const [filter, update] = ChildProfile.findOneAndUpdate.mock.calls[0];
+    expect(filter).toEqual({
+      _id: profileId,
+      familyId: 'family-1',
+      $or: [{ profileVersion: 0 }, { profileVersion: { $exists: false } }]
+    });
+    expect(update.$set).toEqual(expect.objectContaining({
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      pinHash: 'hashed-reset-pin',
+      mustChangePin: true,
+      temporaryPinExpiresAt: expect.any(Date)
+    }));
+    expect(update.$set.temporaryPinExpiresAt.getTime()).toBeGreaterThanOrEqual(
+      now + 24 * 60 * 60 * 1000
+    );
+    expect(update.$set.temporaryPinExpiresAt.getTime()).toBeLessThanOrEqual(
+      now + 24 * 60 * 60 * 1000 + 100
+    );
+    expect(update.$inc).toEqual({ authVersion: 1, profileVersion: 1 });
+    expect(JSON.stringify(await Promise.resolve(updatedProfile))).not.toContain('hashed-reset-pin');
+  });
+
+  test('devuelve conflicto cuando el perfil cambió entre lectura y actualización', async () => {
+    mockGuardian();
+    ChildProfile.findOneAndUpdate.mockReturnValue({
+      select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue(null) })
+    });
+    ChildProfile.exists.mockResolvedValue(true);
+
+    await expect(updateChildProfile(
+      'guardian-1',
+      '507f1f77bcf86cd799439011',
+      { nickname: 'Nombre concurrente' }
+    )).rejects.toMatchObject({ code: 'PROFILE_UPDATE_CONFLICT' });
+
+    expect(ChildProfile.findOneAndUpdate.mock.calls[0][0]).toMatchObject({
+      familyId: 'family-1',
+      profileVersion: 0
+    });
+  });
+
+  test('no restablece un PIN en un perfil de otra familia', async () => {
+    mockGuardian('family-1');
+    const profileId = '507f1f77bcf86cd799439012';
+    ChildProfile.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue(null) })
+    });
+
+    await expect(updateChildProfile('guardian-1', profileId, {
+      temporaryPin: '654321',
+      confirmationPin: '654321'
+    })).rejects.toMatchObject({ code: 'PROFILE_NOT_FOUND' });
+
+    expect(ChildProfile.find).not.toHaveBeenCalled();
+    expect(hashPassword).not.toHaveBeenCalled();
+    expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  test('rechaza un PIN temporal duplicado al restablecerlo', async () => {
+    mockGuardian();
+    const profileId = '507f1f77bcf86cd799439011';
+    ChildProfile.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue({ _id: profileId })
+      })
+    });
+    ChildProfile.find.mockReturnValue({
+      select: jest.fn().mockResolvedValue([{ pinHash: 'other-temporary-hash' }])
+    });
+    verifyPassword.mockResolvedValue(true);
+
+    await expect(updateChildProfile('guardian-1', profileId, {
+      temporaryPin: '654321',
+      confirmationPin: '654321'
+    })).rejects.toMatchObject({ code: 'DUPLICATE_TEMPORARY_PIN' });
+
+    expect(hashPassword).not.toHaveBeenCalled();
+    expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  test('rechaza un PIN temporal inválido al restablecerlo', async () => {
+    mockGuardian();
+
+    await expect(updateChildProfile(
+      'guardian-1',
+      '507f1f77bcf86cd799439011',
+      { temporaryPin: '12345', confirmationPin: '12345' }
+    )).rejects.toMatchObject({ code: 'INVALID_TEMPORARY_PIN' });
+
+    expect(hashPassword).not.toHaveBeenCalled();
+    expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   test('rechaza un avatar inválido al editar un perfil', async () => {
@@ -421,13 +626,9 @@ describe('servicio de perfiles infantiles', () => {
 
   test('rechaza la edición de un perfil que no pertenece a la familia', async () => {
     mockGuardian();
-
-    const query = {
-      select: jest.fn().mockReturnThis(),
-      lean: jest.fn().mockResolvedValue(null)
-    };
-
-    ChildProfile.findOneAndUpdate.mockReturnValue(query);
+    ChildProfile.findOne.mockReturnValue({
+      select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue(null) })
+    });
 
     await expect(updateChildProfile('guardian-1', '507f1f77bcf86cd799439012', {
       nickname: 'Intento de acceso'
@@ -435,11 +636,7 @@ describe('servicio de perfiles infantiles', () => {
       code: 'PROFILE_NOT_FOUND'
     });
 
-    expect(ChildProfile.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: '507f1f77bcf86cd799439012', familyId: 'family-1' },
-      { $set: { nickname: 'Intento de acceso' } },
-      { new: true, runValidators: true }
-    );
+    expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   test('impide eliminar un perfil perteneciente a otra familia', async () => {

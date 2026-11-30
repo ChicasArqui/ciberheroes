@@ -3,6 +3,7 @@ const {
   changeChildPin
 } = require('./child-auth.service');
 const { getClientIp } = require('../../config/client-ip');
+const { destroyChildSession } = require('./child-auth.middleware');
 
 function saveSession(req) {
   return new Promise((resolve, reject) => {
@@ -20,28 +21,10 @@ function regenerateChildSession(req, profile) {
 
       req.session.childProfileId = String(profile.profileId);
       req.session.mustChangePin = profile.mustChangePin;
+      req.session.childAuthVersion = profile.authVersion ?? 0;
 
       saveSession(req).then(resolve).catch(reject);
     });
-  });
-}
-
-function clearChildSession(req, res) {
-  return new Promise((resolve) => {
-    const cookieOptions = {
-      path: '/',
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax'
-    };
-
-    res.clearCookie('ciberheroes.sid', cookieOptions);
-
-    if (!req.session) {
-      return resolve();
-    }
-
-    req.session.destroy(() => resolve());
   });
 }
 
@@ -99,7 +82,8 @@ async function changeChildPinController(req, res) {
     const profile = await changeChildPin(
       req.session.childProfileId,
       req.body?.newPin,
-      req.body?.confirmationPin
+      req.body?.confirmationPin,
+      req.session.childAuthVersion ?? 0
     );
 
     pinWasChanged = true;
@@ -113,7 +97,11 @@ async function changeChildPinController(req, res) {
       // El PIN definitivo ya está guardado en MongoDB.
       // Se invalida la sesión para permitir un nuevo inicio
       // de sesión con el PIN definitivo si falla su persistencia.
-      await clearChildSession(req, res);
+      try {
+        await destroyChildSession(req, res);
+      } catch {
+        // La cookie ya se limpió; no se devuelve éxito si el store falló.
+      }
 
       return res.status(503).json({
         error: 'SESSION_UPDATE_FAILED',
@@ -121,10 +109,26 @@ async function changeChildPinController(req, res) {
       });
     }
 
+    if (
+      error.code === 'TEMPORARY_PIN_EXPIRED' ||
+      error.code === 'CHILD_SESSION_INVALIDATED' ||
+      error.code === 'PROFILE_NOT_FOUND'
+    ) {
+      try {
+        await destroyChildSession(req, res);
+      } catch {
+        // No permitir continuar usando una sesión con PIN vencido o revocado.
+      }
+
+      const status = error.code === 'TEMPORARY_PIN_EXPIRED' ? 403 : 401;
+      return res.status(status).json({ error: error.code });
+    }
+
     const statusByCode = {
       INVALID_PIN: 400,
       PIN_MISMATCH: 400,
       PIN_MUST_DIFFER_FROM_TEMPORARY: 400,
+      PIN_UPDATE_CONFLICT: 409,
       PIN_CHANGE_NOT_ALLOWED: 403
     };
 
@@ -136,7 +140,25 @@ async function changeChildPinController(req, res) {
   }
 }
 
+async function logoutChildController(req, res) {
+  if (!req.session?.childProfileId || req.session.guardianId) {
+    return res.status(401).json({
+      error: 'CHILD_AUTHENTICATION_REQUIRED'
+    });
+  }
+
+  try {
+    await destroyChildSession(req, res);
+    return res.status(200).json({ message: 'CHILD_SESSION_CLOSED' });
+  } catch {
+    return res.status(500).json({
+      error: 'INTERNAL_SERVER_ERROR'
+    });
+  }
+}
+
 module.exports = {
   loginChildController,
-  changeChildPinController
+  changeChildPinController,
+  logoutChildController
 };

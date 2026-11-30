@@ -33,7 +33,8 @@ async function createChildProfileController(req, res) {
       INVALID_AVATAR: 400,
       INVALID_TEMPORARY_PIN: 400,
       TEMPORARY_PIN_MISMATCH: 400,
-      DUPLICATE_TEMPORARY_PIN: 409
+      DUPLICATE_TEMPORARY_PIN: 409,
+      TEMPORARY_PIN_UNIQUENESS_UNAVAILABLE: 503
     };
 
     return res.status(statusByCode[error.code] || 500).json({
@@ -60,7 +61,12 @@ async function updateChildProfileController(req, res) {
       INVALID_PROFILE_ID: 400,
       INVALID_NICKNAME: 400,
       INVALID_AVATAR: 400,
-      NO_PROFILE_CHANGES: 400
+      NO_PROFILE_CHANGES: 400,
+      INVALID_TEMPORARY_PIN: 400,
+      TEMPORARY_PIN_MISMATCH: 400,
+      DUPLICATE_TEMPORARY_PIN: 409,
+      PROFILE_UPDATE_CONFLICT: 409,
+      TEMPORARY_PIN_UNIQUENESS_UNAVAILABLE: 503
     };
 
     return res.status(statusByCode[error.code] || 500).json({

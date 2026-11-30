@@ -338,4 +338,30 @@ describe('recuperación de la sesión del Guardián', () => {
             confirmationPin: generatedPin,
         });
     });
+
+    it('restablece el PIN temporal desde el formulario existente de edición', async () => {
+        api.getGuardianFamily.mockResolvedValue({ familyCode: 'AB23CD45' });
+        api.getChildProfiles.mockResolvedValue({ profiles: [{
+            id: 'child-1', nickname: 'Luna', avatarId: 'zorro', mustChangePin: false,
+        }] });
+        api.updateChildProfile.mockResolvedValue({ profile: {
+            id: 'child-1', nickname: 'Luna', avatarId: 'zorro', mustChangePin: true,
+        } });
+
+        render(<GuardianSpacePage onLogin={vi.fn()} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Editar perfil de Luna' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Restablecer PIN temporal' }));
+
+        const pin = screen.getByLabelText('Nuevo PIN temporal generado').value;
+        expect(pin).toMatch(/^\d{6}$/);
+        fireEvent.change(screen.getByLabelText('Confirmar PIN temporal'), {
+            target: { value: pin },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+        await screen.findByText('PIN temporal restablecido y perfil actualizado correctamente.');
+        expect(api.updateChildProfile).toHaveBeenCalledWith('child-1', {
+            nickname: 'Luna', avatarId: 'zorro', temporaryPin: pin, confirmationPin: pin,
+        });
+    });
 });

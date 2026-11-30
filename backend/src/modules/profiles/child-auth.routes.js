@@ -2,7 +2,8 @@ const express = require('express');
 
 const {
   loginChildController,
-  changeChildPinController
+  changeChildPinController,
+  logoutChildController
 } = require('./child-auth.controller');
 
 const {
@@ -17,6 +18,8 @@ function createChildAuthRoutes(childPinRateLimiter) {
     res.locals.childPinRateLimiter = childPinRateLimiter;
     next();
   }, loginChildController);
+
+  router.post('/logout', requireChildSession, logoutChildController);
 
   router.post(
     '/change-pin',
