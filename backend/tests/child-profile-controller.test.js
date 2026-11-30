@@ -1,19 +1,25 @@
 jest.mock('../src/modules/profiles/child-profile.service', () => ({
   listChildProfiles: jest.fn(),
   createChildProfile: jest.fn(),
-  updateChildProfile: jest.fn()
+  updateChildProfile: jest.fn(),
+  resetChildProfilePin: jest.fn(),
+  deleteChildProfile: jest.fn()
 }));
 
 const {
   listChildProfiles,
   createChildProfile,
-  updateChildProfile
+  updateChildProfile,
+  resetChildProfilePin,
+  deleteChildProfile
 } = require('../src/modules/profiles/child-profile.service');
 
 const {
   listChildProfilesController,
   createChildProfileController,
-  updateChildProfileController
+  updateChildProfileController,
+  resetChildProfilePinController,
+  deleteChildProfileController
 } = require('../src/modules/profiles/child-profile.controller');
 
 describe('controlador de perfiles infantiles', () => {
@@ -26,7 +32,8 @@ describe('controlador de perfiles infantiles', () => {
     req = {
       session: { guardianId: 'guardian-1' },
       body: {},
-      params: {}
+      params: {},
+      rateLimiter: { consume: jest.fn() }
     };
 
     res = {
@@ -84,10 +91,37 @@ describe('controlador de perfiles infantiles', () => {
 
       expect(createChildProfile).toHaveBeenCalledWith(
         'guardian-1',
-        req.body
+        req.body,
+        req.rateLimiter
       );
       expect(res.status).toHaveBeenCalledWith(201);
       expect(res.json).toHaveBeenCalledWith({ profile });
+    });
+
+    test('devuelve 429 y Retry-After cuando se alcanza el límite de altas', async () => {
+      res.set = jest.fn();
+      createChildProfile.mockRejectedValue(Object.assign(
+        new Error('TOO_MANY_REQUESTS'),
+        { code: 'TOO_MANY_REQUESTS', retryAfter: 900 }
+      ));
+
+      await createChildProfileController(req, res);
+
+      expect(res.set).toHaveBeenCalledWith('Retry-After', '900');
+      expect(res.status).toHaveBeenCalledWith(429);
+      expect(res.json).toHaveBeenCalledWith({ error: 'TOO_MANY_REQUESTS' });
+    });
+
+    test('devuelve 503 si no se configuró el limitador', async () => {
+      req.rateLimiter = undefined;
+
+      await createChildProfileController(req, res);
+
+      expect(createChildProfile).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(503);
+      expect(res.json).toHaveBeenCalledWith({
+        error: 'PROFILE_RATE_LIMIT_UNAVAILABLE'
+      });
     });
 
     test('devuelve 400 si el PIN temporal es inválido', async () => {
@@ -162,38 +196,6 @@ describe('controlador de perfiles infantiles', () => {
       expect(res.json).toHaveBeenCalledWith({ profile });
     });
 
-    test.each([
-      ['INVALID_TEMPORARY_PIN', 400],
-      ['TEMPORARY_PIN_MISMATCH', 400],
-      ['DUPLICATE_TEMPORARY_PIN', 409]
-    ])('mapea el error de restablecimiento %s', async (code, status) => {
-      req.params.profileId = '507f1f77bcf86cd799439011';
-      updateChildProfile.mockRejectedValue(Object.assign(new Error(code), { code }));
-
-      await updateChildProfileController(req, res);
-
-      expect(res.status).toHaveBeenCalledWith(status);
-      expect(res.json).toHaveBeenCalledWith({ error: code });
-    });
-
-    test('devuelve solo datos públicos después de restablecer el PIN', async () => {
-      req.params.profileId = '507f1f77bcf86cd799439011';
-      req.body = { temporaryPin: '123456', confirmationPin: '123456' };
-      const profile = {
-        id: req.params.profileId,
-        nickname: 'Pipo',
-        avatarId: 'zorro',
-        mustChangePin: true
-      };
-      updateChildProfile.mockResolvedValue(profile);
-
-      await updateChildProfileController(req, res);
-
-      expect(res.status).toHaveBeenCalledWith(200);
-      expect(JSON.stringify(res.json.mock.calls[0][0])).not.toContain('123456');
-      expect(JSON.stringify(res.json.mock.calls[0][0])).not.toContain('pinHash');
-    });
-
     test('devuelve 400 si el ID del perfil es inválido', async () => {
       req.params.profileId = 'id-invalido';
 
@@ -240,6 +242,75 @@ describe('controlador de perfiles infantiles', () => {
       expect(res.status).toHaveBeenCalledWith(500);
       expect(res.json).toHaveBeenCalledWith({
         error: 'INTERNAL_SERVER_ERROR'
+      });
+    });
+
+  });
+
+  describe('resetChildProfilePinController', () => {
+    test('renueva el PIN por la ruta dedicada y solo devuelve datos públicos', async () => {
+      req.params.profileId = '507f1f77bcf86cd799439011';
+      req.body = { temporaryPin: '123456', confirmationPin: '123456' };
+      const profile = {
+        id: req.params.profileId,
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        mustChangePin: true
+      };
+      resetChildProfilePin.mockResolvedValue(profile);
+
+      await resetChildProfilePinController(req, res);
+
+      expect(resetChildProfilePin).toHaveBeenCalledWith(
+        'guardian-1',
+        req.params.profileId,
+        req.body,
+        req.rateLimiter
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(JSON.stringify(res.json.mock.calls[0][0])).not.toContain('123456');
+      expect(JSON.stringify(res.json.mock.calls[0][0])).not.toContain('pinHash');
+    });
+
+    test('devuelve 429 y Retry-After cuando se alcanza el límite', async () => {
+      res.set = jest.fn();
+      resetChildProfilePin.mockRejectedValue(Object.assign(
+        new Error('TOO_MANY_REQUESTS'),
+        { code: 'TOO_MANY_REQUESTS', retryAfter: 900 }
+      ));
+
+      await resetChildProfilePinController(req, res);
+
+      expect(res.set).toHaveBeenCalledWith('Retry-After', '900');
+      expect(res.status).toHaveBeenCalledWith(429);
+      expect(res.json).toHaveBeenCalledWith({ error: 'TOO_MANY_REQUESTS' });
+    });
+
+    describe('deleteChildProfileController', () => {
+      test('confirma la baja lógica del perfil', async () => {
+        req.params.profileId = '507f1f77bcf86cd799439011';
+        deleteChildProfile.mockResolvedValue({ id: req.params.profileId });
+
+        await deleteChildProfileController(req, res);
+
+        expect(deleteChildProfile).toHaveBeenCalledWith(
+          'guardian-1',
+          req.params.profileId
+        );
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({ message: 'PROFILE_DEACTIVATED' });
+      });
+
+      test('devuelve 404 si el perfil ya no está activo', async () => {
+        deleteChildProfile.mockRejectedValue(Object.assign(
+          new Error('PROFILE_NOT_FOUND'),
+          { code: 'PROFILE_NOT_FOUND' }
+        ));
+
+        await deleteChildProfileController(req, res);
+
+        expect(res.status).toHaveBeenCalledWith(404);
+        expect(res.json).toHaveBeenCalledWith({ error: 'PROFILE_NOT_FOUND' });
       });
     });
   });

@@ -9,7 +9,9 @@ const request = require('supertest');
 const baseApp = require('../src/app');
 
 let savedGuardianId;
+let savedAuthVersion;
 let regenerateCalls;
+let destroyError;
 
 function fakeSessionMiddleware(req, res, next) {
   req.session = {
@@ -19,7 +21,11 @@ function fakeSessionMiddleware(req, res, next) {
     },
     save(callback) {
       savedGuardianId = this.guardianId;
+      savedAuthVersion = this.authVersion;
       callback(null);
+    },
+    destroy(callback) {
+      callback(destroyError);
     }
   };
 
@@ -34,7 +40,9 @@ describe('POST /api/auth/login', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     savedGuardianId = undefined;
+    savedAuthVersion = undefined;
     regenerateCalls = 0;
+    destroyError = null;
   });
 
   test('inicia sesión con credenciales válidas', async () => {
@@ -44,6 +52,7 @@ describe('POST /api/auth/login', () => {
     };
 
     loginGuardian.mockResolvedValue({
+      authVersion: 4,
       guardian: {
         id: 'guardian-test-1',
         email: input.email
@@ -58,6 +67,7 @@ describe('POST /api/auth/login', () => {
     expect(response.body.guardian.id).toBe('guardian-test-1');
     expect(loginGuardian).toHaveBeenCalledWith(input);
     expect(savedGuardianId).toBe('guardian-test-1');
+    expect(savedAuthVersion).toBe(4);
     expect(regenerateCalls).toBe(1);
   });
 
@@ -101,5 +111,23 @@ describe('POST /api/auth/login', () => {
       error: 'INVALID_INPUT'
     });
     expect(regenerateCalls).toBe(0);
+  });
+
+  test('cierra una sesión existente e informa si falla el almacén', async () => {
+    await request(app).post('/api/auth/logout').expect(200, {
+      message: 'Sesión cerrada'
+    });
+
+    destroyError = new Error('store unavailable');
+    await request(app).post('/api/auth/logout').expect(500, {
+      error: 'INTERNAL_SERVER_ERROR'
+    });
+  });
+
+  test('responde de forma idempotente cuando no hay sesión', async () => {
+    const appWithoutSession = baseApp.createApp();
+    await request(appWithoutSession).post('/api/auth/logout').expect(200, {
+      message: 'Sesión cerrada'
+    });
   });
 });

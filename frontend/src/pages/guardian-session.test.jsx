@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import GuardianLoginPage from './GuardianLoginPage.jsx';
 import GuardianRegisterPage from './GuardianRegisterPage.jsx';
+import GuardianPasswordResetPage from './GuardianPasswordResetPage.jsx';
 import GuardianSpacePage from './GuardianSpacePage.jsx';
 import * as api from '../services/api.js';
 
@@ -10,7 +11,12 @@ vi.mock('../services/api.js', () => ({
     getChildProfiles: vi.fn(),
     createChildProfile: vi.fn(),
     updateChildProfile: vi.fn(),
+    resetChildProfilePin: vi.fn(),
+    deleteChildProfile: vi.fn(),
     loginGuardian: vi.fn(),
+    getGuardianAuthProviders: vi.fn(),
+    requestGuardianPasswordReset: vi.fn(),
+    resetGuardianPassword: vi.fn(),
     logoutGuardian: vi.fn(),
     registerGuardian: vi.fn(),
 }));
@@ -20,6 +26,7 @@ const noSession = () => Object.assign(new Error('AUTHENTICATION_REQUIRED'), { st
 beforeEach(() => {
     vi.resetAllMocks();
     api.getChildProfiles.mockResolvedValue({ profiles: [] });
+    api.getGuardianAuthProviders.mockResolvedValue({ google: false, facebook: false });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -168,6 +175,41 @@ describe('recuperación de la sesión del Guardián', () => {
         await screen.findByLabelText('Tu correo electrónico');
         expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).toBeNull();
         expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('solicita un enlace de recuperación sin revelar si el correo existe', async () => {
+        api.requestGuardianPasswordReset.mockResolvedValue({ message: 'accepted' });
+        render(<GuardianLoginPage />);
+
+        fireEvent.click(await screen.findByRole('button', { name: '¿Olvidaste tu contraseña?' }));
+        fireEvent.change(screen.getByLabelText('Tu correo electrónico'), {
+            target: { value: 'guardian@example.com' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Enviar enlace de recuperación' }));
+
+        await screen.findByText(/Si el correo está registrado, recibirás instrucciones/);
+        expect(api.requestGuardianPasswordReset).toHaveBeenCalledWith('guardian@example.com');
+        expect(screen.queryByText('Correo registrado')).toBeNull();
+    });
+
+    it('envía la nueva contraseña junto al token de un solo uso', async () => {
+        api.resetGuardianPassword.mockResolvedValue({});
+        render(<GuardianPasswordResetPage token="token-ficticio" onLogin={vi.fn()} />);
+
+        fireEvent.change(screen.getByLabelText('Nueva contraseña'), {
+            target: { value: 'ClaveFicticiaParaPruebas!123' },
+        });
+        fireEvent.change(screen.getByLabelText('Confirma tu nueva contraseña'), {
+            target: { value: 'ClaveFicticiaParaPruebas!123' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Actualizar contraseña' }));
+
+        await screen.findByText('La contraseña se actualizó. Ya puedes iniciar sesión.');
+        expect(api.resetGuardianPassword).toHaveBeenCalledWith({
+            token: 'token-ficticio',
+            password: 'ClaveFicticiaParaPruebas!123',
+            confirmationPassword: 'ClaveFicticiaParaPruebas!123',
+        });
     });
 
     it('registra una cuenta, muestra el código y permite abrir el espacio vacío', async () => {
@@ -339,29 +381,52 @@ describe('recuperación de la sesión del Guardián', () => {
         });
     });
 
-    it('restablece el PIN temporal desde el formulario existente de edición', async () => {
+    it('renueva el PIN temporal desde una acción separada de edición', async () => {
         api.getGuardianFamily.mockResolvedValue({ familyCode: 'AB23CD45' });
         api.getChildProfiles.mockResolvedValue({ profiles: [{
             id: 'child-1', nickname: 'Luna', avatarId: 'zorro', mustChangePin: false,
         }] });
-        api.updateChildProfile.mockResolvedValue({ profile: {
+        api.resetChildProfilePin.mockResolvedValue({ profile: {
             id: 'child-1', nickname: 'Luna', avatarId: 'zorro', mustChangePin: true,
         } });
 
         render(<GuardianSpacePage onLogin={vi.fn()} />);
-        fireEvent.click(await screen.findByRole('button', { name: 'Editar perfil de Luna' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Restablecer PIN temporal' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Renovar PIN de Luna' }));
 
         const pin = screen.getByLabelText('Nuevo PIN temporal generado').value;
         expect(pin).toMatch(/^\d{6}$/);
         fireEvent.change(screen.getByLabelText('Confirmar PIN temporal'), {
             target: { value: pin },
         });
-        fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Renovar PIN' }));
 
-        await screen.findByText('PIN temporal restablecido y perfil actualizado correctamente.');
-        expect(api.updateChildProfile).toHaveBeenCalledWith('child-1', {
-            nickname: 'Luna', avatarId: 'zorro', temporaryPin: pin, confirmationPin: pin,
+        await screen.findByText('PIN temporal renovado para Luna.');
+        expect(api.resetChildProfilePin).toHaveBeenCalledWith('child-1', {
+            temporaryPin: pin, confirmationPin: pin,
         });
+        expect(api.updateChildProfile).not.toHaveBeenCalled();
+    });
+
+    it('explica el límite de renovaciones sin ocultar el perfil', async () => {
+        api.getGuardianFamily.mockResolvedValue({ familyCode: 'AB23CD45' });
+        api.getChildProfiles.mockResolvedValue({ profiles: [{
+            id: 'child-1', nickname: 'Luna', avatarId: 'zorro', mustChangePin: false,
+        }] });
+        api.resetChildProfilePin.mockRejectedValue(Object.assign(new Error('TOO_MANY_REQUESTS'), {
+            code: 'TOO_MANY_REQUESTS', retryAfter: 900,
+        }));
+
+        render(<GuardianSpacePage onLogin={vi.fn()} />);
+        fireEvent.click(await screen.findByRole('button', { name: 'Renovar PIN de Luna' }));
+        const pin = screen.getByLabelText('Nuevo PIN temporal generado').value;
+        fireEvent.change(screen.getByLabelText('Confirmar PIN temporal'), {
+            target: { value: pin },
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Renovar PIN' }));
+
+        expect((await screen.findByRole('alert')).textContent).toBe(
+            'Alcanzaste el límite de renovaciones. Vuelve a intentarlo en 15 min.'
+        );
+        expect(api.getChildProfiles).toHaveBeenCalledOnce();
     });
 });

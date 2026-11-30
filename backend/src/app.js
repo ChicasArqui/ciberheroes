@@ -4,15 +4,19 @@ const { getDatabaseStatus } = require('./config/database');
 const learningRoutes = require('./modules/learning/learning.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const { createAuthRateLimiters } = require('./modules/auth/auth-rate-limit');
-const guardianRoutes = require('./modules/profiles/guardian.routes');
+const createGuardianRoutes = require('./modules/profiles/guardian.routes');
 const createChildAuthRoutes = require('./modules/profiles/child-auth.routes');
+const {
+  createGuardianProfileRateLimiters
+} = require('./modules/profiles/guardian-profile-rate-limit');
 
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
 
 function createApp({
   sessionMiddleware,
   authRateLimiters = createAuthRateLimiters(),
-  childPinRateLimiter
+  childPinRateLimiter,
+  guardianProfileRateLimiters = createGuardianProfileRateLimiters()
 } = {}) {
   const app = express();
 
@@ -33,7 +37,7 @@ function createApp({
 
   app.use('/api/lecciones', learningRoutes);
   app.use('/api/auth', authRoutes(authRateLimiters));
-  app.use('/api/guardian', guardianRoutes);
+  app.use('/api/guardian', createGuardianRoutes(guardianProfileRateLimiters));
   app.use('/api/child', createChildAuthRoutes(childPinRateLimiter));
 
   app.get('/health', (req, res) => {

@@ -34,7 +34,7 @@ async function apiRequest(path, options = {}) {
     const error = new Error(data.error || 'API_REQUEST_FAILED');
     error.code = data.error || 'API_REQUEST_FAILED';
     error.status = response.status;
-    error.retryAfter = data.retryAfter;
+    error.retryAfter = data.retryAfter || Number(response.headers.get('Retry-After')) || undefined;
     error.challenge = data.challenge;
     throw error;
   }
@@ -53,6 +53,24 @@ export function loginGuardian({ email, password, challengeToken }) {
   return apiRequest('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password, ...(challengeToken ? { challengeToken } : {}) })
+  });
+}
+
+export function getGuardianAuthProviders() {
+  return apiRequest('/api/auth/providers');
+}
+
+export function requestGuardianPasswordReset(email) {
+  return apiRequest('/api/auth/password-reset/request', {
+    method: 'POST',
+    body: JSON.stringify({ email })
+  });
+}
+
+export function resetGuardianPassword({ token, password, confirmationPassword }) {
+  return apiRequest('/api/auth/password-reset/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ token, password, confirmationPassword })
   });
 }
 
@@ -92,6 +110,16 @@ export function updateChildProfile(profileId, updates) {
     method: 'PATCH',
     body: JSON.stringify(updates)
   });
+}
+
+export function resetChildProfilePin(profileId, { temporaryPin, confirmationPin }) {
+  return apiRequest(
+    `/api/guardian/profiles/${encodeURIComponent(profileId)}/pin/reset`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ temporaryPin, confirmationPin })
+    }
+  );
 }
 
 export function deleteChildProfile(profileId) {

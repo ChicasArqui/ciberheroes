@@ -65,23 +65,26 @@ describe('Child authentication middleware', () => {
     });
 
     test('permite una sesión infantil cuyo perfil todavía existe', async () => {
-      const req = childRequest({ childProfileId: 'child-123' });
+      const req = childRequest({
+        childProfileId: 'child-123',
+        childPinVersion: 1
+      });
       const res = createResponse();
       const next = jest.fn();
-      const query = mockProfile({ _id: 'child-123', authVersion: 0 });
+      const query = mockProfile({ _id: 'child-123', active: true, pinVersion: 1 });
 
       await requireChildSession(req, res, next);
 
       expect(next).toHaveBeenCalledTimes(1);
       expect(res.statusCode).toBeNull();
       expect(ChildProfile.findById).toHaveBeenCalledWith('child-123');
-      expect(query.select).toHaveBeenCalledWith('_id authVersion');
+      expect(query.select).toHaveBeenCalledWith('_id active pinVersion authVersion');
     });
 
     test('destruye la sesión si el perfil infantil fue eliminado', async () => {
       const req = childRequest({
         childProfileId: 'child-123',
-        childAuthVersion: 0
+        childPinVersion: 1
       });
       const res = createResponse();
       const next = jest.fn();
@@ -104,11 +107,27 @@ describe('Child authentication middleware', () => {
     test('destruye la sesión cuando el PIN se restableció después del login', async () => {
       const req = childRequest({
         childProfileId: 'child-123',
-        childAuthVersion: 1
+        childPinVersion: 1
       });
       const res = createResponse();
       const next = jest.fn();
-      mockProfile({ _id: 'child-123', authVersion: 2 });
+      mockProfile({ _id: 'child-123', active: true, pinVersion: 2 });
+
+      await requireChildSession(req, res, next);
+
+      expect(res.statusCode).toBe(401);
+      expect(req.session.destroy).toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    test('destruye la sesión de un perfil dado de baja', async () => {
+      const req = childRequest({
+        childProfileId: 'child-123',
+        childPinVersion: 1
+      });
+      const res = createResponse();
+      const next = jest.fn();
+      mockProfile({ _id: 'child-123', active: false, pinVersion: 2 });
 
       await requireChildSession(req, res, next);
 
@@ -209,11 +228,12 @@ describe('Child authentication middleware', () => {
     test('rechaza cuando el PIN temporal sigue pendiente', async () => {
       const req = childRequest({
           childProfileId: 'child-123',
-          mustChangePin: true
+          mustChangePin: true,
+          childPinVersion: 1
         });
       const res = createResponse();
       const next = jest.fn();
-      mockProfile({ _id: 'child-123', authVersion: 0 });
+      mockProfile({ _id: 'child-123', active: true, pinVersion: 1 });
 
       await requireCompletedChildSetup(req, res, next);
 
@@ -223,10 +243,13 @@ describe('Child authentication middleware', () => {
     });
 
     test('rechaza cuando mustChangePin no está definido', async () => {
-      const req = childRequest({ childProfileId: 'child-123' });
+      const req = childRequest({
+        childProfileId: 'child-123',
+        childPinVersion: 1
+      });
       const res = createResponse();
       const next = jest.fn();
-      mockProfile({ _id: 'child-123', authVersion: 0 });
+      mockProfile({ _id: 'child-123', active: true, pinVersion: 1 });
 
       await requireCompletedChildSetup(req, res, next);
 
@@ -238,11 +261,12 @@ describe('Child authentication middleware', () => {
     test('permite el acceso cuando el PIN ya fue cambiado', async () => {
       const req = childRequest({
           childProfileId: 'child-123',
-          mustChangePin: false
+          mustChangePin: false,
+          childPinVersion: 1
         });
       const res = createResponse();
       const next = jest.fn();
-      mockProfile({ _id: 'child-123', authVersion: 0 });
+      mockProfile({ _id: 'child-123', active: true, pinVersion: 1 });
 
       await requireCompletedChildSetup(req, res, next);
 

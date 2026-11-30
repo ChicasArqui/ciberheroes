@@ -12,39 +12,51 @@ const {
   listChildProfilesController,
   createChildProfileController,
   updateChildProfileController,
+  resetChildProfilePinController,
   deleteChildProfileController
 } = require('./child-profile.controller');
 
-const router = express.Router();
+function attachRateLimiter(rateLimiter) {
+  return (req, res, next) => {
+    req.rateLimiter = rateLimiter;
+    next();
+  };
+}
 
-router.get(
-  '/family',
-  requireGuardianSession,
-  getGuardianFamilyController
-);
+function createGuardianRoutes(guardianProfileRateLimiters) {
+  const router = express.Router();
+  const useRateLimiter = attachRateLimiter(guardianProfileRateLimiters);
 
-router.get(
-  '/profiles',
-  requireGuardianSession,
-  listChildProfilesController
-);
+  router.get('/family', requireGuardianSession, getGuardianFamilyController);
+  router.get('/profiles', requireGuardianSession, listChildProfilesController);
 
-router.post(
-  '/profiles',
-  requireGuardianSession,
-  createChildProfileController
-);
+  router.post(
+    '/profiles',
+    requireGuardianSession,
+    useRateLimiter,
+    createChildProfileController
+  );
 
-router.patch(
-  '/profiles/:profileId',
-  requireGuardianSession,
-  updateChildProfileController
-);
+  router.patch(
+    '/profiles/:profileId',
+    requireGuardianSession,
+    updateChildProfileController
+  );
 
-router.delete(
-  '/profiles/:profileId',
-  requireGuardianSession,
-  deleteChildProfileController
-);
+  router.post(
+    '/profiles/:profileId/pin/reset',
+    requireGuardianSession,
+    useRateLimiter,
+    resetChildProfilePinController
+  );
 
-module.exports = router;
+  router.delete(
+    '/profiles/:profileId',
+    requireGuardianSession,
+    deleteChildProfileController
+  );
+
+  return router;
+}
+
+module.exports = createGuardianRoutes;

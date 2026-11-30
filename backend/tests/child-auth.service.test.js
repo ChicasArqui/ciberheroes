@@ -40,6 +40,7 @@ function createProfile(overrides = {}) {
     pinHash: 'hashed-temporary-pin',
     mustChangePin: true,
     temporaryPinExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    pinVersion: 1,
     authVersion: 0,
     ...overrides
   };
@@ -116,6 +117,33 @@ describe('Child authentication service', () => {
       });
 
       expect(ChildProfile.findById).toHaveBeenCalledWith(PROFILE_ID);
+    });
+
+    test('rechaza perfiles dados de baja aunque el PIN sea correcto', async () => {
+      const limiter = createRateLimiter();
+      ChildProfile.findById.mockReturnValue({
+        select: jest.fn().mockResolvedValue(createProfile({ active: false }))
+      });
+
+      await expect(
+        authenticateChild(PROFILE_ID, '123456', limiter, IP)
+      ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
+      expect(verifyPassword).not.toHaveBeenCalled();
+      expect(limiter.reward).not.toHaveBeenCalled();
+    });
+
+    test('adapta la versión de una sesión heredada al versionado nuevo', async () => {
+      const limiter = createRateLimiter();
+      const legacyProfile = createProfile({ authVersion: 3 });
+      delete legacyProfile.pinVersion;
+      ChildProfile.findById.mockReturnValue({
+        select: jest.fn().mockResolvedValue(legacyProfile)
+      });
+      verifyPassword.mockResolvedValue(true);
+
+      await expect(
+        authenticateChild(PROFILE_ID, '123456', limiter, IP)
+      ).resolves.toMatchObject({ pinVersion: 4 });
     });
 
     test('rechaza un PIN incorrecto', async () => {
@@ -217,7 +245,7 @@ describe('Child authentication service', () => {
         nickname: 'Pipo',
         avatarId: 'pipo',
         mustChangePin: true,
-        authVersion: 0
+        pinVersion: 1
       });
 
       expect(result.pinHash).toBeUndefined();
@@ -243,6 +271,19 @@ describe('Child authentication service', () => {
       });
 
       expect(hashPassword).not.toHaveBeenCalled();
+    });
+
+    test('rechaza un perfil inactivo antes de verificar el PIN', async () => {
+      ChildProfile.findById.mockReturnValue({
+        select: jest.fn().mockResolvedValue(createProfile({ active: false }))
+      });
+
+      await expect(
+        changeChildPin(PROFILE_ID, '654321', '654321')
+      ).rejects.toMatchObject({ code: 'PROFILE_NOT_FOUND' });
+
+      expect(verifyPassword).not.toHaveBeenCalled();
+      expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
     });
 
     test('rechaza un PIN con formato inválido', async () => {
@@ -280,7 +321,8 @@ describe('Child authentication service', () => {
         _id: PROFILE_ID,
         nickname: 'Pipo',
         avatarId: 'pipo',
-        mustChangePin: false
+        mustChangePin: false,
+        pinVersion: 2
       };
 
       const lean = jest.fn().mockResolvedValue(updatedProfile);
@@ -309,19 +351,20 @@ describe('Child authentication service', () => {
       expect(ChildProfile.findOneAndUpdate).toHaveBeenCalledWith(
         {
           _id: PROFILE_ID,
+          active: true,
           mustChangePin: true,
           pinHash: 'hashed-temporary-pin',
-          $or: [{ authVersion: 0 }],
+          pinVersion: 1,
           temporaryPinExpiresAt: { $gt: expect.any(Date) }
         },
         {
           $set: {
             pinHash: 'hashed-new-pin',
-            mustChangePin: false
+            mustChangePin: false,
+            pinVersion: 2
           },
           $unset: {
-            temporaryPinExpiresAt: 1,
-            temporaryPinFingerprint: 1
+            temporaryPinExpiresAt: 1
           },
           $inc: { profileVersion: 1 }
         },
@@ -354,6 +397,20 @@ describe('Child authentication service', () => {
 
       expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
       expect(hashPassword).not.toHaveBeenCalled();
+    });
+
+    test('rechaza una sesión anterior a la renovación del PIN', async () => {
+      ChildProfile.findById.mockReturnValue({
+        select: jest.fn().mockResolvedValue(createProfile({ pinVersion: 2 }))
+      });
+
+      await expect(
+        changeChildPin(PROFILE_ID, '654321', '654321', 1)
+      ).rejects.toMatchObject({ code: 'CHILD_SESSION_INVALIDATED' });
+
+      expect(verifyPassword).not.toHaveBeenCalled();
+      expect(hashPassword).not.toHaveBeenCalled();
+      expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
     });
 
     test('rechaza un PIN definitivo igual al PIN temporal', async () => {

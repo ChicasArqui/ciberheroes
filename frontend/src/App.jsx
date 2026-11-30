@@ -1,44 +1,32 @@
 import { useEffect, useState } from 'react';
 import { Info, X } from 'lucide-react';
-import { getHealth } from './services/api.js';
 import Header from './components/Header.jsx';
 import PipoScene from './components/PipoScene.jsx';
 import WelcomePage from './pages/WelcomePage.jsx';
 import RoleSelectionPage from './pages/RoleSelectionPage.jsx';
 import GuardianRegisterPage from './pages/GuardianRegisterPage.jsx';
 import GuardianLoginPage from './pages/GuardianLoginPage.jsx';
+import GuardianPasswordResetPage from './pages/GuardianPasswordResetPage.jsx';
 import GuardianSpacePage from './pages/GuardianSpacePage.jsx';
 
 function getScreenFromHash() {
-  if (window.location.hash === '#roles') return 'roles';
-  if (window.location.hash === '#guardian-register') return 'guardian-register';
-  if (window.location.hash === '#guardian-login') return 'guardian-login';
-  if (window.location.hash === '#guardian-space') return 'guardian-space';
+  const screenHash = window.location.hash.slice(1).split('?')[0];
+  if (screenHash === 'roles') return 'roles';
+  if (screenHash === 'guardian-register') return 'guardian-register';
+  if (screenHash === 'guardian-login') return 'guardian-login';
+  if (screenHash === 'guardian-reset-password') return 'guardian-reset-password';
+  if (screenHash === 'guardian-space') return 'guardian-space';
   return 'welcome';
+}
+
+function getPasswordResetTokenFromHash() {
+  const query = window.location.hash.split('?')[1] || '';
+  return new URLSearchParams(query).get('token') || '';
 }
 export default function App() {
   const [screen, setScreen] = useState(getScreenFromHash);
   const [pipoSceneOverride, setPipoSceneOverride] = useState('');
   const [notice, setNotice] = useState('');
-  const [serviceStatus, setServiceStatus] = useState({
-    server: 'checking',
-    database: 'checking',
-  });
-
-  useEffect(() => {
-    let active = true;
-    getHealth()
-      .then((health) => {
-        if (active) setServiceStatus(health);
-      })
-      .catch(() => {
-        if (active) setServiceStatus({ server: 'unavailable', database: 'unknown' });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -106,17 +94,13 @@ export default function App() {
     setNotice('El acceso de CiberHéroe se integrará en una tarea posterior.');
   };
 
-  const showAbout = () => setNotice(
-    'CiberHéroes es una experiencia educativa para niñas y niños de 8 a 13 años, acompañada por un adulto de confianza.'
-  );
-
   if (screen === 'guardian-space') {
     return <GuardianSpacePage onLogin={openGuardianLogin} onHome={goWelcome} />;
   }
 
   return (
     <div className="app-shell">
-      <Header onAbout={showAbout} onLogin={openGuardianLogin} />
+      <Header onLogin={openGuardianLogin} />
       <main className="main-content">
         <div className={`stage ${screen === 'welcome' ? 'welcome-stage' : 'roles-stage'}`}>
           <section className="content" aria-live="polite">
@@ -129,6 +113,11 @@ export default function App() {
                 onLogin={openGuardianLogin}
                 onGuardianSpace={openGuardianSpace}
                 onRegistrationComplete={() => setPipoSceneOverride('guardian-success')}
+              />
+            ) : screen === 'guardian-reset-password' ? (
+              <GuardianPasswordResetPage
+                token={getPasswordResetTokenFromHash()}
+                onLogin={openGuardianLogin}
               />
             ) : (
               <GuardianLoginPage
@@ -147,16 +136,6 @@ export default function App() {
           <PipoScene scene={pipoSceneOverride || screen} />
         </div>
       </main>
-      <footer className="site-footer">
-        <span>Pequeños pasos. Grandes superpoderes.</span>
-        <span className="service-status" aria-live="polite">
-          API: {serviceStatus.server === 'running' ? 'conectada' : serviceStatus.server === 'checking' ? 'comprobando' : 'no disponible'}
-          {' · '}
-          MongoDB: {serviceStatus.database === 'connected' ? 'conectada' : serviceStatus.database === 'disconnected' ? 'desconectada' : 'sin verificar'}
-        </span>
-        <span className="prototype-label"><i /> Experiencia inicial</span>
-        <span className="footer-note">Aprender también es cuidarnos.</span>
-      </footer>
     </div>
   );
 }

@@ -10,7 +10,10 @@ const AUTH_RATE_LIMITS = {
   loginIdentity: { points: 5, duration: 15 * 60 },
   loginAccount: { points: 10, duration: 15 * 60 },
   registerIp: { points: 20, duration: 60 * 60 },
-  registerEmail: { points: 3, duration: 60 * 60 }
+  registerEmail: { points: 3, duration: 60 * 60 },
+  passwordResetIp: { points: 20, duration: 60 * 60 },
+  passwordResetEmail: { points: 5, duration: 60 * 60 },
+  passwordResetConfirmIp: { points: 10, duration: 15 * 60 }
 };
 
 function createAuthRateLimiters({
@@ -36,6 +39,12 @@ function createAuthRateLimiters({
   const challengeTokens = createLimiter('challenge_tokens', { points: 1, duration: 5 * 60 });
   const registerIp = createLimiter('register_ip', policies.registerIp);
   const registerEmail = createLimiter('register_email', policies.registerEmail);
+  const passwordResetIp = createLimiter('password_reset_ip', policies.passwordResetIp);
+  const passwordResetEmail = createLimiter('password_reset_email', policies.passwordResetEmail);
+  const passwordResetConfirmIp = createLimiter(
+    'password_reset_confirm_ip',
+    policies.passwordResetConfirmIp
+  );
 
   // No almacenar correos ni direcciones IP en claro en los contadores.
   const key = (...parts) => createHmac('sha256', secret)
@@ -55,6 +64,27 @@ function createAuthRateLimiters({
     try {
       await registerIp.consume(key(getClientIp(req, renderIngress)));
       await registerEmail.consume(key(email));
+      return next();
+    } catch (error) {
+      return reject(error, res);
+    }
+  }
+
+  async function passwordReset(req, res, next) {
+    const email = typeof req.body?.email === 'string'
+      ? req.body.email.trim().toLowerCase() : '';
+    try {
+      await passwordResetIp.consume(key(getClientIp(req, renderIngress)));
+      await passwordResetEmail.consume(key(email));
+      return next();
+    } catch (error) {
+      return reject(error, res);
+    }
+  }
+
+  async function passwordResetConfirm(req, res, next) {
+    try {
+      await passwordResetConfirmIp.consume(key(getClientIp(req, renderIngress)));
       return next();
     } catch (error) {
       return reject(error, res);
@@ -140,7 +170,9 @@ function createAuthRateLimiters({
   return {
     ready: Promise.all(indexes),
     login,
-    register
+    register,
+    passwordReset,
+    passwordResetConfirm
   };
 }
 

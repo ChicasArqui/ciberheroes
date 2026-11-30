@@ -40,13 +40,20 @@ async function validateChildSession(req, res, next) {
 
   try {
     const profile = await ChildProfile.findById(req.session.childProfileId)
-      .select('_id authVersion')
+      .select('_id active pinVersion authVersion')
       .lean();
 
-    const sessionVersion = Number(req.session.childAuthVersion ?? 0);
-    const profileVersion = Number(profile?.authVersion ?? 0);
+    const sessionVersion = Number(
+      req.session.childPinVersion ??
+        (req.session.childAuthVersion === undefined
+          ? 0
+          : Number(req.session.childAuthVersion) + 1)
+    );
+    const profileVersion = Number(
+      profile?.pinVersion ?? ((profile?.authVersion ?? 0) + 1)
+    );
 
-    if (!profile || sessionVersion !== profileVersion) {
+    if (!profile || profile.active === false || sessionVersion !== profileVersion) {
       await destroyChildSession(req, res);
       return rejectUnauthenticatedChild(res);
     }

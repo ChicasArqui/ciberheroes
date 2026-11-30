@@ -543,9 +543,9 @@
 .cib20-form-heading .cib20-eyebrow i{width:9px;height:9px;border-radius:50%;background:#00E5FF;box-shadow:0 0 0 5px #E5FBFF}
 .cib20-form-heading h1{margin:0;font:800 clamp(32px,3.5vw,42px)/1.12 'Baloo 2',sans-serif;letter-spacing:-.4px}
 .cib20-form-heading h1 span{color:#7E57C2;position:relative}
-.cib20-form-heading h1 span:after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:4px;background:#FFD54F;border-radius:50%}
+.cib20-form-heading h1 span:after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:3px;background:#FFD54F;border-radius:50%}
 .cib20-form-heading h1 b{font-size:25px;margin-left:5px}
-.cib20-form-heading>p:last-child{margin:7px 0 0;color:#685F78;font:600 14px/1.5 Nunito,sans-serif}
+.cib20-form-heading>p:last-child{margin:11px 0 0;color:#685F78;font:600 14px/1.5 Nunito,sans-serif}
 .cib20-edit-profile-strip{display:flex;align-items:center;gap:14px;padding:14px 18px;margin-bottom:20px;border-radius:25px;background:#fff;box-shadow:0 6px 0 #E6DFF0}
 .cib20-edit-strip-avatar{width:58px;height:58px;border-radius:16px;background:#F0EAF9;display:grid;place-items:center;overflow:hidden}
 .cib20-edit-strip-avatar img{width:100%;height:100%;object-fit:contain}
@@ -571,6 +571,12 @@
 .cib20-edit-security-note div{display:grid;gap:3px}
 .cib20-edit-security-note strong{font:800 13px Nunito,sans-serif}
 .cib20-edit-security-note small{font:600 11px/1.4 Nunito,sans-serif;color:#685F78}
+.cib20-reset-pipo{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:380px;overflow:hidden}
+.cib20-reset-pipo:before{content:"";position:absolute;left:8%;bottom:67px;width:84%;height:235px;border-radius:48% 48% 42% 42%;background:#EAF4DC}
+.cib20-reset-pipo img{position:relative;z-index:1;width:min(100%,390px);height:305px;object-fit:contain;filter:drop-shadow(0 10px 14px #273D241A)}
+.cib20-reset-pipo-message{position:relative;z-index:2;display:grid;gap:3px;max-width:100%;margin:0 8px 8px;padding:10px 16px;border:1px solid #F0E9F2;border-radius:18px;background:#fff;box-shadow:0 8px 22px #24133A0D;text-align:center}
+.cib20-reset-pipo-message strong{color:#281542;font:800 16px 'Baloo 2',sans-serif}
+.cib20-reset-pipo-message span{color:#746984;font:600 12px/1.4 Nunito,sans-serif}
 .cib20-form-avatar-section{display:flex;flex-direction:column;gap:10px}
 .cib20-form-section-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .cib20-form-section-heading h2{margin:0;font:800 17px 'Baloo 2',sans-serif}
@@ -596,7 +602,7 @@
 .cib20-form-pin-lock{width:29px;height:29px;display:grid;place-items:center;border-radius:50%;background:#7E57C2;color:#fff}
 .cib20-form-pin-heading h2{margin:0;font:800 17px 'Baloo 2',sans-serif}
 .cib20-form-pin-heading h2 span{color:#7E57C2;position:relative}
-.cib20-form-pin-heading h2 span:after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:3px;background:#FFD54F;border-radius:50%}
+.cib20-form-pin-heading h2 span:after{content:"";position:absolute;left:0;right:0;bottom:-5px;height:2px;background:#FFD54F;border-radius:50%}
 .cib20-form-auto{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:999px;background:#E5FBFF;color:#006875;font:900 10px Nunito,sans-serif;white-space:nowrap}
 .cib20-form-pin-digits{display:flex;justify-content:center;gap:9px;padding:2px 0}
 .cib20-form-pin-digits span{width:49px;height:59px;display:grid;place-items:center;background:#fff;border-bottom:3px solid #D4BBFF;color:#653DA7;font:800 25px 'Baloo 2',sans-serif}
@@ -679,10 +685,16 @@
  .cib20-dashboard-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  .cib20-form-layout{grid-template-columns:1fr}
  .cib20-form-aside{grid-row:1}
+ .is-resetting-pin .cib20-reset-pipo{min-height:270px}
+ .is-resetting-pin .cib20-reset-pipo:before{left:18%;bottom:60px;width:64%;height:165px}
+ .is-resetting-pin .cib20-reset-pipo img{height:205px;max-width:280px}
+ .is-resetting-pin .cib20-reset-pipo-message{margin-bottom:6px;padding:8px 13px}
  .cib20-form-card{grid-row:2}
  .is-editing .cib20-form-avatar-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
  .cib20-create-pipo{height:200px}
  .cib20-edit-preview-avatar{height:210px}
+ .cib20-dashboard-profile-card .cib20-profile-actions .cib20-icon-button{gap:5px!important;padding:0 7px!important;font-size:11px!important}
+ .cib20-dashboard-profile-card .cib20-profile-actions .cib20-icon-button span{font-size:11px!important}
 }
 @media(max-width:520px){
  .cib20-site-header{height:auto;min-height:70px;gap:8px}
@@ -696,7 +708,6 @@
  .cib20-logout-button svg{width:20px;height:20px}
  .cib20-dashboard-intro h1{font-size:34px!important}
  .cib20-dashboard-intro h1 span{white-space:normal}
- .cib20-dashboard-profile-grid{grid-template-columns:1fr!important}
  .cib20-dashboard-profile-card .cib20-profile-avatar{height:190px!important}
  .cib20-dashboard-profiles .guardian-section-heading{align-items:flex-start!important;flex-direction:column}
  .cib20-form-topline{align-items:flex-start}
@@ -727,6 +738,9 @@
  .cib20-sync-badge{font-size:0}
  .cib20-sync-badge svg{width:16px;height:16px}
  .cib20-dashboard-footer{flex-direction:column;align-items:flex-start!important}
+}
+@media(max-width:640px){
+ .cib20-dashboard-profile-grid{grid-template-columns:1fr!important}
 }
 
 
@@ -860,4 +874,83 @@
   .cib20-site-header .guardian-dashboard-actions {
     grid-area: actions;
   }
+}
+
+.cib20-dashboard-profile-card .cib20-profile-actions {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 9px !important;
+  width: 100%;
+  margin-top: 5px;
+  padding-top: 13px;
+  border-top: 1px solid #EEE7F2;
+}
+
+.cib20-dashboard-profile-card .cib20-profile-actions .cib20-icon-button {
+  box-sizing: border-box;
+  display: flex !important;
+  position: relative;
+  align-items: center;
+  justify-content: center !important;
+  gap: 0 !important;
+  width: 100% !important;
+  min-height: 45px;
+  height: 45px !important;
+  flex: none !important;
+  padding: 0 15px !important;
+  border: 1px solid #E8DFF0 !important;
+  border-radius: 14px !important;
+  background: #F7F2FC !important;
+  color: #653DA7 !important;
+  box-shadow: 0 2px 0 #E8DFF0 !important;
+  font: 900 13px Nunito, sans-serif !important;
+  text-align: left;
+  transition: background .15s, transform .15s, box-shadow .15s;
+}
+
+.cib20-dashboard-profile-card .cib20-profile-actions .cib20-icon-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #F0E7FA !important;
+  box-shadow: 0 3px 0 #DCCBEF !important;
+}
+
+.cib20-dashboard-profile-card .cib20-profile-actions .cib20-icon-button:focus-visible {
+  outline: 3px solid #8054C455;
+  outline-offset: 2px;
+}
+
+.cib20-dashboard-profile-card .cib20-profile-actions .cib20-icon-button span {
+  width: 100%;
+  font-size: 13px !important;
+  text-align: center;
+}
+
+.cib20-dashboard-profile-card .cib20-profile-actions .cib20-icon-button svg {
+  position: absolute;
+  left: 15px;
+}
+
+.cib20-dashboard-profile-card .cib20-profile-actions .cib20-renew-button {
+  border-color: #CDE9EF !important;
+  background: #EFFAFF !important;
+  color: #116879 !important;
+  box-shadow: 0 2px 0 #D0EAF0 !important;
+}
+
+.cib20-dashboard-profile-card .cib20-profile-actions .cib20-renew-button:hover:not(:disabled) {
+  background: #E2F6FB !important;
+  box-shadow: 0 3px 0 #B9E0E9 !important;
+}
+
+.cib20-dashboard-profile-card .cib20-profile-actions .cib20-delete-button {
+  border-color: #F2D5D8 !important;
+  background: #FFF4F4 !important;
+  color: #B52F3B !important;
+  box-shadow: 0 2px 0 #F2D5D8 !important;
+}
+
+.cib20-dashboard-profile-card .cib20-profile-actions .cib20-delete-button:hover:not(:disabled) {
+  background: #FFEAEA !important;
+  box-shadow: 0 3px 0 #EFC2C7 !important;
 }

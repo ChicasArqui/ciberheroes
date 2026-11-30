@@ -3,8 +3,19 @@ const {
   listChildProfiles,
   createChildProfile,
   updateChildProfile,
+  resetChildProfilePin,
   deleteChildProfile
 } = require('./child-profile.service');
+
+function getRateLimiter(req) {
+  const rateLimiter = req.rateLimiter;
+  if (!rateLimiter) {
+    const error = new Error('PROFILE_RATE_LIMIT_UNAVAILABLE');
+    error.code = 'PROFILE_RATE_LIMIT_UNAVAILABLE';
+    throw error;
+  }
+  return rateLimiter;
+}
 
 async function listChildProfilesController(req, res) {
   try {
@@ -22,7 +33,8 @@ async function createChildProfileController(req, res) {
   try {
     const profile = await createChildProfile(
       req.session.guardianId,
-      req.body
+      req.body,
+      getRateLimiter(req)
     );
 
     return res.status(201).json({ profile });
@@ -33,9 +45,16 @@ async function createChildProfileController(req, res) {
       INVALID_AVATAR: 400,
       INVALID_TEMPORARY_PIN: 400,
       TEMPORARY_PIN_MISMATCH: 400,
-      DUPLICATE_TEMPORARY_PIN: 409,
-      TEMPORARY_PIN_UNIQUENESS_UNAVAILABLE: 503
+      NICKNAME_ALREADY_EXISTS: 409,
+      PROFILE_NOT_FOUND: 404,
+      TOO_MANY_REQUESTS: 429,
+      PROFILE_RATE_LIMIT_UNAVAILABLE: 503,
+      PROFILE_STORAGE_UNAVAILABLE: 503
     };
+
+    if (error.code === 'TOO_MANY_REQUESTS') {
+      res.set('Retry-After', String(error.retryAfter));
+    }
 
     return res.status(statusByCode[error.code] || 500).json({
       error: statusByCode[error.code]
@@ -62,11 +81,8 @@ async function updateChildProfileController(req, res) {
       INVALID_NICKNAME: 400,
       INVALID_AVATAR: 400,
       NO_PROFILE_CHANGES: 400,
-      INVALID_TEMPORARY_PIN: 400,
-      TEMPORARY_PIN_MISMATCH: 400,
-      DUPLICATE_TEMPORARY_PIN: 409,
+      NICKNAME_ALREADY_EXISTS: 409,
       PROFILE_UPDATE_CONFLICT: 409,
-      TEMPORARY_PIN_UNIQUENESS_UNAVAILABLE: 503
     };
 
     return res.status(statusByCode[error.code] || 500).json({
@@ -77,10 +93,43 @@ async function updateChildProfileController(req, res) {
   }
 }
 
+async function resetChildProfilePinController(req, res) {
+  try {
+    const profile = await resetChildProfilePin(
+      req.session.guardianId,
+      req.params.profileId,
+      req.body,
+      getRateLimiter(req)
+    );
+
+    return res.status(200).json({ profile });
+  } catch (error) {
+    const statusByCode = {
+      FAMILY_NOT_FOUND: 404,
+      PROFILE_NOT_FOUND: 404,
+      INVALID_PROFILE_ID: 400,
+      INVALID_TEMPORARY_PIN: 400,
+      TEMPORARY_PIN_MISMATCH: 400,
+      PROFILE_UPDATE_CONFLICT: 409,
+      TOO_MANY_REQUESTS: 429,
+      PROFILE_RATE_LIMIT_UNAVAILABLE: 503,
+      PROFILE_STORAGE_UNAVAILABLE: 503
+    };
+
+    if (error.code === 'TOO_MANY_REQUESTS') {
+      res.set('Retry-After', String(error.retryAfter));
+    }
+
+    return res.status(statusByCode[error.code] || 500).json({
+      error: statusByCode[error.code] ? error.code : 'INTERNAL_SERVER_ERROR'
+    });
+  }
+}
+
 async function deleteChildProfileController(req, res) {
   try {
     await deleteChildProfile(req.session.guardianId, req.params.profileId);
-    return res.status(200).json({ message: 'PROFILE_DELETED' });
+    return res.status(200).json({ message: 'PROFILE_DEACTIVATED' });
   } catch (error) {
     const statusByCode = { FAMILY_NOT_FOUND: 404, PROFILE_NOT_FOUND: 404, INVALID_PROFILE_ID: 400 };
     return res.status(statusByCode[error.code] || 500).json({
@@ -93,5 +142,6 @@ module.exports = {
   listChildProfilesController,
   createChildProfileController,
   updateChildProfileController,
+  resetChildProfilePinController,
   deleteChildProfileController
 };

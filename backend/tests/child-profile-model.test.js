@@ -8,34 +8,35 @@ describe('ChildProfile model - avatar validation', () => {
   const createProfile = (avatarId) => new ChildProfile({
     familyId: new mongoose.Types.ObjectId(),
     nickname: 'Pipo',
+    nicknameNormalized: 'pipo',
     avatarId,
     pinHash: 'test-hash'
   });
 
-  test('inicializa metadatos de caducidad y versión de autenticación', () => {
+  test('inicializa estado activo y versiones de perfil y PIN', () => {
     const profile = createProfile('zorro');
 
     expect(profile.temporaryPinExpiresAt).toBeNull();
+    expect(profile.active).toBe(true);
+    expect(profile.pinVersion).toBe(1);
     expect(profile.authVersion).toBe(0);
     expect(profile.profileVersion).toBe(0);
   });
 
-  test('define índice único parcial por familia para huellas de PIN temporales', () => {
+  test('define índice único parcial para apodos normalizados de perfiles activos', () => {
     const index = ChildProfile.schema.indexes().find(([, options]) => (
-      options.name === 'uniq_family_active_temporary_pin'
+      options.name === 'uniq_active_family_nickname_normalized'
     ));
 
     expect(index).toEqual([
-      { familyId: 1, temporaryPinFingerprint: 1 },
+      { familyId: 1, nicknameNormalized: 1 },
       expect.objectContaining({
         unique: true,
-        partialFilterExpression: {
-          mustChangePin: true,
-          temporaryPinFingerprint: { $type: 'string' }
-        }
+        partialFilterExpression: { active: true }
       })
     ]);
-    expect(ChildProfile.schema.path('temporaryPinFingerprint').options.select).toBe(false);
+    expect(ChildProfile.schema.path('nicknameNormalized').options.select).toBe(false);
+    expect(ChildProfile.schema.path('temporaryPinFingerprint')).toBeUndefined();
   });
 
   test.each(CHILD_AVATAR_IDS)(

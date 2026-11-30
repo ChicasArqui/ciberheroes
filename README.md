@@ -113,6 +113,17 @@ npm ci --prefix frontend
 
 Para conectar MongoDB en local, crea `backend/.env` tomando como base `backend/.env.example` (define `PORT=3000` y `MONGODB_URI=mongodb://127.0.0.1:27017/ciberheroes`). El backend carga este archivo tanto al iniciarlo desde la raíz como desde `backend/`. No agregues `.env` al repositorio.
 
+#### Recuperación de contraseña e inicio social
+
+La recuperación de contraseña envía un enlace de un solo uso por SMTP. Configura `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_FROM` y, si el servidor lo requiere, `SMTP_USER` y `SMTP_PASSWORD`. `FRONTEND_URL` debe apuntar a la aplicación. Sin SMTP válido, la opción de recuperación informa que aún no está habilitada.
+
+Google y Facebook permanecen desactivados hasta configurar sus credenciales en `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` y `FACEBOOK_CLIENT_ID` / `FACEBOOK_CLIENT_SECRET`. Registra en cada proveedor las URL de callback:
+
+- Local: `http://localhost:3000/api/auth/google/callback` y `http://localhost:3000/api/auth/facebook/callback`.
+- Producción: las mismas rutas sobre el dominio público HTTPS del backend; configura además `PUBLIC_API_URL` y `FRONTEND_URL` con sus dominios HTTPS.
+
+Guarda todas las credenciales solo en `backend/.env` local o en el gestor de secretos del despliegue. Las cuentas sociales no se vinculan automáticamente a cuentas de correo existentes; el usuario debe iniciar sesión con su método actual. El endpoint `GET /api/auth/providers` indica qué métodos están habilitados.
+
 ### 4. Build y ejecución en local
 
 #### Opción A: Modo integrado (backend sirviendo el build de React)

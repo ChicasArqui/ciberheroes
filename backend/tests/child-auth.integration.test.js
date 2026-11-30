@@ -17,6 +17,12 @@ const {
   createChildPinRateLimiter
 } = require('../src/modules/profiles/child-auth-rate-limit');
 const {
+  createGuardianProfileRateLimiters
+} = require('../src/modules/profiles/guardian-profile-rate-limit');
+const {
+  ensureChildProfileIndexes
+} = require('../src/modules/profiles/child-profile-indexes');
+const {
   verifyPassword
 } = require('../src/modules/auth/password.service');
 
@@ -33,7 +39,9 @@ const OWNED_COLLECTIONS = [
   'auth_register_ip',
   'auth_register_email',
   'child_pin_profile',
-  'child_pin_ip'
+  'child_pin_ip',
+  'guardian_profile_create',
+  'guardian_profile_reset'
 ];
 
 describeWithMongo('integración real: perfiles y autenticación infantil', () => {
@@ -75,6 +83,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       runtimeAdapters: { os }
     });
 
+    await ensureChildProfileIndexes();
     await ensureAuthIndexes();
     await ChildProfile.createIndexes();
 
@@ -103,16 +112,23 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       dbName,
       secret
     });
+    const guardianProfileRateLimiters = createGuardianProfileRateLimiters({
+      storeClient,
+      dbName,
+      secret
+    });
 
     await Promise.all([
       authRateLimiters.ready,
-      childPinRateLimiter.ready
+      childPinRateLimiter.ready,
+      guardianProfileRateLimiters.ready
     ]);
 
     app = baseApp.createApp({
       sessionMiddleware,
       authRateLimiters,
-      childPinRateLimiter
+      childPinRateLimiter,
+      guardianProfileRateLimiters
     });
   }, 30000);
 
@@ -286,7 +302,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     expect(definitiveLogin.status).toBe(200);
     expect(definitiveLogin.body.profile.mustChangePin).toBe(false);
-  });
+  }, 30000);
 
   test('impide que un Guardián consulte o modifique perfiles de otra familia', async () => {
     const firstGuardian = await registerGuardian(
@@ -332,7 +348,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(firstFamilyProfiles.body.profiles[0].nickname).toBe('Pipo');
   });
 
-  test('ignora PIN definitivos al detectar duplicados temporales', async () => {
+  test('permite PIN temporales iguales sin compararlos ni revelarlos', async () => {
     const guardianAgent = await registerGuardian('guardian-pin-privacy@example.com');
     const firstProfile = await createChildProfile(guardianAgent);
     const childAgent = request.agent(app);
@@ -351,8 +367,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       nickname: 'Sol', avatarId: 'zorro',
       temporaryPin: '654321', confirmationPin: '654321'
     });
-    expect(duplicatePending.status).toBe(409);
-    expect(duplicatePending.body.error).toBe('DUPLICATE_TEMPORARY_PIN');
+    expect(duplicatePending.status).toBe(201);
+    expect(JSON.stringify(duplicatePending.body)).not.toContain('654321');
   });
 
   test('rechaza PIN vencido, permite restablecerlo y revoca la sesión anterior', async () => {
@@ -373,13 +389,13 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .send({ profileId: profile.id, pin: '123456' })
       .expect(401, { error: 'INVALID_CREDENTIALS' });
 
-    const reset = await guardianAgent.patch(`/api/guardian/profiles/${profile.id}`)
+    const reset = await guardianAgent.post(`/api/guardian/profiles/${profile.id}/pin/reset`)
       .send({ temporaryPin: '654321', confirmationPin: '654321' });
     expect(reset.status).toBe(200);
     expect(reset.body.profile.mustChangePin).toBe(true);
     expect(JSON.stringify(reset.body)).not.toContain('654321');
 
-    // La versión de autenticación revoca cualquier sesión previa al reset.
+    // La versión del PIN revoca cualquier sesión previa al reset.
     await oldChildAgent.get('/api/lecciones')
       .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
 
@@ -399,7 +415,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .send({ profileId: profile.id, pin: '123456' })
       .expect(200);
 
-    await guardianAgent.patch(`/api/guardian/profiles/${profile.id}`)
+    await guardianAgent.post(`/api/guardian/profiles/${profile.id}/pin/reset`)
       .send({ temporaryPin: '654321', confirmationPin: '654321' })
       .expect(200);
 
@@ -443,20 +459,19 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
   });
 
-  test('solo una de dos asignaciones simultáneas del mismo PIN familiar se guarda', async () => {
+  test('solo una de dos asignaciones simultáneas del mismo apodo familiar se guarda', async () => {
     const guardianAgent = await registerGuardian('guardian-race-create@example.com');
     const submit = (nickname) => guardianAgent.post('/api/guardian/profiles').send({
       nickname, avatarId: 'zorro',
       temporaryPin: '314159', confirmationPin: '314159'
     });
 
-    const responses = await Promise.all([submit('Luna'), submit('Sol')]);
+    const responses = await Promise.all([submit('Luna'), submit(' luna ')]);
     expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
     const repeated = await submit('Tercero');
-    expect(repeated.status).toBe(409);
-    expect(repeated.body.error).toBe('DUPLICATE_TEMPORARY_PIN');
+    expect(repeated.status).toBe(201);
     const profiles = await guardianAgent.get('/api/guardian/profiles').expect(200);
-    expect(profiles.body.profiles).toHaveLength(1);
+    expect(profiles.body.profiles).toHaveLength(2);
   });
 
   test('familias diferentes pueden usar el mismo PIN temporal', async () => {
@@ -481,7 +496,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const guardianAgent = await registerGuardian('guardian-race-reset@example.com');
     const profile = await createChildProfile(guardianAgent);
     const reset = (pin) => guardianAgent
-      .patch(`/api/guardian/profiles/${profile.id}`)
+      .post(`/api/guardian/profiles/${profile.id}/pin/reset`)
       .send({ temporaryPin: pin, confirmationPin: pin });
 
     const responses = await Promise.all([reset('111111'), reset('222222')]);
@@ -489,11 +504,11 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const stored = await ChildProfile.findById(profile.id).select('+pinHash');
     const winningPin = responses[0].status === 200 ? '111111' : '222222';
     expect(await verifyPassword(winningPin, stored.pinHash)).toBe(true);
-    expect(stored.authVersion).toBe(1);
+    expect(stored.pinVersion).toBe(2);
     expect(stored.profileVersion).toBe(1);
   });
 
-  test('un PIN se puede reutilizar al vencer su reserva', async () => {
+  test('un PIN temporal vencido no bloquea la creación de otro perfil', async () => {
     const guardianAgent = await registerGuardian('guardian-pin-expired-reservation@example.com');
     const expiredProfile = await createChildProfile(guardianAgent);
     await ChildProfile.updateOne(
@@ -507,11 +522,11 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     });
     expect(replacement.status).toBe(201);
     const expiredStored = await ChildProfile.findById(expiredProfile.id)
-      .select('+temporaryPinFingerprint');
-    expect(expiredStored.temporaryPinFingerprint).toBeUndefined();
+      .select('+pinHash');
+    expect(expiredStored.temporaryPinExpiresAt.getTime()).toBeLessThan(Date.now());
   });
 
-  test('se libera la reserva al convertir el PIN en definitivo o eliminar el perfil', async () => {
+  test('la baja conserva el progreso y permite volver a usar el apodo', async () => {
     const guardianAgent = await registerGuardian('guardian-pin-release@example.com');
     const firstProfile = await createChildProfile(guardianAgent);
     const childAgent = request.agent(app);
@@ -520,9 +535,6 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await childAgent.post('/api/child/change-pin')
       .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
 
-    const definitive = await ChildProfile.findById(firstProfile.id)
-      .select('+temporaryPinFingerprint');
-    expect(definitive.temporaryPinFingerprint).toBeUndefined();
     const afterDefinitive = await guardianAgent.post('/api/guardian/profiles').send({
       nickname: 'Luna', avatarId: 'gato',
       temporaryPin: '123456', confirmationPin: '123456'
@@ -531,12 +543,56 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     const profileToDelete = afterDefinitive.body.profile;
     await guardianAgent.delete(`/api/guardian/profiles/${profileToDelete.id}`).expect(200);
+    const inactiveProfile = await ChildProfile.findById(profileToDelete.id)
+      .select('+pinHash');
+    expect(inactiveProfile).toMatchObject({
+      active: false,
+      nickname: 'Luna'
+    });
+    expect(inactiveProfile.pinHash).toBeTruthy();
     const afterDelete = await guardianAgent.post('/api/guardian/profiles').send({
-      nickname: 'Sol', avatarId: 'zorro',
+      nickname: 'Luna', avatarId: 'zorro',
       temporaryPin: '123456', confirmationPin: '123456'
     });
     expect(afterDelete.status).toBe(201);
   });
+
+  test('limita altas y renovaciones de PIN a cinco por ventana y por clave', async () => {
+    const guardianAgent = await registerGuardian('guardian-profile-limits@example.com');
+
+    for (let index = 0; index < 5; index += 1) {
+      await guardianAgent.post('/api/guardian/profiles').send({
+        nickname: `Heroe ${index}`,
+        avatarId: 'zorro',
+        temporaryPin: '123456',
+        confirmationPin: '123456'
+      }).expect(201);
+    }
+
+    const blockedCreate = await guardianAgent.post('/api/guardian/profiles').send({
+      nickname: 'Heroe extra',
+      avatarId: 'zorro',
+      temporaryPin: '123456',
+      confirmationPin: '123456'
+    });
+    expect(blockedCreate.status).toBe(429);
+    expect(blockedCreate.headers['retry-after']).toBeTruthy();
+
+    const profile = (await guardianAgent.get('/api/guardian/profiles')
+      .expect(200)).body.profiles[0];
+    const profileId = profile.id || profile._id;
+    for (let index = 0; index < 5; index += 1) {
+      await guardianAgent.post(`/api/guardian/profiles/${profileId}/pin/reset`)
+        .send({ temporaryPin: '654321', confirmationPin: '654321' })
+        .expect(200);
+    }
+
+    const blockedReset = await guardianAgent
+      .post(`/api/guardian/profiles/${profileId}/pin/reset`)
+      .send({ temporaryPin: '654321', confirmationPin: '654321' });
+    expect(blockedReset.status).toBe(429);
+    expect(blockedReset.headers['retry-after']).toBeTruthy();
+  }, 30000);
 
   test.each([
     ['2001:db8::1', '2001:0DB8:0000:0000:0000:0000:0000:0001'],

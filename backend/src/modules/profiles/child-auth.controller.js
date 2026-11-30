@@ -21,7 +21,7 @@ function regenerateChildSession(req, profile) {
 
       req.session.childProfileId = String(profile.profileId);
       req.session.mustChangePin = profile.mustChangePin;
-      req.session.childAuthVersion = profile.authVersion ?? 0;
+      req.session.childPinVersion = profile.pinVersion;
 
       saveSession(req).then(resolve).catch(reject);
     });
@@ -83,11 +83,15 @@ async function changeChildPinController(req, res) {
       req.session.childProfileId,
       req.body?.newPin,
       req.body?.confirmationPin,
-      req.session.childAuthVersion ?? 0
+      req.session.childPinVersion ??
+        (req.session.childAuthVersion === undefined
+          ? null
+          : Number(req.session.childAuthVersion) + 1)
     );
 
     pinWasChanged = true;
     req.session.mustChangePin = false;
+    req.session.childPinVersion = profile.pinVersion;
 
     await saveSession(req);
 

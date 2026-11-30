@@ -9,6 +9,7 @@ const request = require('supertest');
 const baseApp = require('../src/app');
 
 let savedGuardianId;
+let savedAuthVersion;
 let regenerateError;
 let saveError;
 
@@ -19,6 +20,7 @@ function fakeSessionMiddleware(req, res, next) {
     },
     save(callback) {
       savedGuardianId = this.guardianId;
+      savedAuthVersion = this.authVersion;
       callback(saveError);
     }
   };
@@ -33,6 +35,7 @@ describe('POST /api/auth/register', () => {
     app = baseApp.createApp({ sessionMiddleware: fakeSessionMiddleware });
     jest.clearAllMocks();
     savedGuardianId = undefined;
+    savedAuthVersion = undefined;
     regenerateError = null;
     saveError = null;
   });
@@ -44,6 +47,7 @@ describe('POST /api/auth/register', () => {
     };
 
     registerGuardian.mockResolvedValue({
+      authVersion: 2,
       guardian: {
         id: 'guardian-test-1',
         email: input.email
@@ -63,6 +67,7 @@ describe('POST /api/auth/register', () => {
     });
     expect(registerGuardian).toHaveBeenCalledWith(input);
     expect(savedGuardianId).toBe('guardian-test-1');
+    expect(savedAuthVersion).toBe(2);
   });
 
   test('responde 409 si el correo ya está registrado', async () => {

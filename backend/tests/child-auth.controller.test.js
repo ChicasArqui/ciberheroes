@@ -60,7 +60,7 @@ describe('Child authentication controller', () => {
         nickname: 'Pipo',
         avatarId: 'pipo',
         mustChangePin: true,
-        authVersion: 3
+        pinVersion: 4
       };
 
       authenticateChild.mockResolvedValue(profile);
@@ -91,7 +91,7 @@ describe('Child authentication controller', () => {
       expect(req.session.regenerate).toHaveBeenCalled();
       expect(req.session.childProfileId).toBe('profile-1');
       expect(req.session.mustChangePin).toBe(true);
-      expect(req.session.childAuthVersion).toBe(3);
+      expect(req.session.childPinVersion).toBe(4);
       expect(req.session.save).toHaveBeenCalled();
 
       expect(res.statusCode).toBe(200);
@@ -300,7 +300,8 @@ describe('Child authentication controller', () => {
         profileId: 'profile-1',
         nickname: 'Pipo',
         avatarId: 'pipo',
-        mustChangePin: false
+        mustChangePin: false,
+        pinVersion: 2
       };
 
       changeChildPin.mockResolvedValue(profile);
@@ -325,10 +326,11 @@ describe('Child authentication controller', () => {
         'profile-1',
         '654321',
         '654321',
-        0
+        null
       );
 
       expect(req.session.mustChangePin).toBe(false);
+      expect(req.session.childPinVersion).toBe(2);
       expect(req.session.save).toHaveBeenCalled();
       expect(res.statusCode).toBe(200);
       expect(res.body.profile).toEqual(profile);

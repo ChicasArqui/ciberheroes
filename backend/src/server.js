@@ -11,11 +11,18 @@ const { ensureAuthIndexes } = require('./modules/auth/auth-indexes');
 const {
   createChildPinRateLimiter
 } = require('./modules/profiles/child-auth-rate-limit');
+const {
+  createGuardianProfileRateLimiters
+} = require('./modules/profiles/guardian-profile-rate-limit');
+const {
+  ensureChildProfileIndexes
+} = require('./modules/profiles/child-profile-indexes');
 
 const PORT = process.env.PORT || 3000;
 
 async function startServer() {
   await connectDB();
+  await ensureChildProfileIndexes();
   await ensureAuthIndexes();
 
   const storeClient = mongoose.connection.getClient();
@@ -39,16 +46,23 @@ async function startServer() {
     dbName,
     secret
   });
+  const guardianProfileRateLimiters = createGuardianProfileRateLimiters({
+    storeClient,
+    dbName,
+    secret
+  });
 
   await Promise.all([
     authRateLimiters.ready,
-    childPinRateLimiter.ready
+    childPinRateLimiter.ready,
+    guardianProfileRateLimiters.ready
   ]);
 
   const serverApp = app.createApp({
     sessionMiddleware,
     authRateLimiters,
-    childPinRateLimiter
+    childPinRateLimiter,
+    guardianProfileRateLimiters
   });
 
   serverApp.listen(PORT, '0.0.0.0', () => {
