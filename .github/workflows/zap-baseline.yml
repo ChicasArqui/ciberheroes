@@ -5,7 +5,7 @@ on:
     branches: [main]
   workflow_call:
     inputs:
-      verify_dev:
+      scan_dev:
         type: boolean
         default: false
   workflow_dispatch:
@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   baseline:
-    name: Passive scan of isolated CiberHeroes
+    name: Passive scan of CiberHeroes
+    if: "!inputs.scan_dev || (github.event_name == 'push' && github.ref == 'refs/heads/main')"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -23,6 +24,8 @@ jobs:
       APP_IMAGE: ciberheroes:zap
       ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable
       SCAN_NETWORK: ciberheroes-zap
+      DEV_URL: https://miapp-dev-0pav.onrender.com
+      EXPECTED_COMMIT: ${{ github.sha }}
 
     steps:
       - name: Checkout source
@@ -31,13 +34,17 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Build application and pull scanner
+      - name: Pull scanner
+        run: docker pull "$ZAP_IMAGE"
+
+      - name: Build isolated application and pull MongoDB
+        if: "!inputs.scan_dev"
         run: |
           docker build --tag "$APP_IMAGE" .
-          docker pull "$ZAP_IMAGE"
           docker pull "$MONGO_IMAGE"
 
       - name: Start isolated MongoDB and application
+        if: "!inputs.scan_dev"
         timeout-minutes: 3
         run: |
           docker network create --internal "$SCAN_NETWORK"
@@ -70,6 +77,7 @@ jobs:
             "$APP_IMAGE"
 
       - name: Verify application from the scan network
+        if: "!inputs.scan_dev"
         timeout-minutes: 2
         run: |
           for attempt in {1..10}; do
@@ -84,8 +92,14 @@ jobs:
           done
           exit 1
 
+      - name: Confirm development SHA before DAST
+        if: inputs.scan_dev
+        run: node scripts/verify-deployment.cjs "$DEV_URL" --require-database --no-redirects
+
       - name: Run ZAP Baseline
         id: scan
+        env:
+          SCAN_DEV: ${{ inputs.scan_dev }}
         timeout-minutes: 8
         run: |
           # The scanner writes reports as its own non-root container user.
@@ -93,11 +107,29 @@ jobs:
           install -d -m 0777 "$REPORT_DIR"
           # ZAP exit codes: 0 success, 1 FAIL, 2 WARN without FAIL, 3 scan error.
           # Keep Docker and ZAP failures visible while uploading any reports.
-          docker run --name ciberheroes-zap-scanner --network "$SCAN_NETWORK" \
+          if [[ "$SCAN_DEV" == true ]]; then
+            target="$DEV_URL"
+            # Traditional spider, with form submission disabled and one worker.
+            options=(-z '-config spider.processform=false -config spider.postform=false -config spider.thread=1')
+          else
+            target=http://app:10000
+            options=()
+          fi
+
+          network=()
+          if [[ "$SCAN_DEV" != true ]]; then
+            network=(--network "$SCAN_NETWORK")
+          fi
+
+          docker run --name ciberheroes-zap-scanner "${network[@]}" \
             --mount "type=bind,source=$REPORT_DIR,target=/zap/wrk" \
             --mount "type=bind,source=$GITHUB_WORKSPACE/.zap/rules.tsv,target=/zap/wrk/rules.tsv,readonly" \
-            "$ZAP_IMAGE" zap-baseline.py -t http://app:10000 -m 1 -T 5 \
-            -c rules.tsv -r zap-report.html -J zap-report.json
+            "$ZAP_IMAGE" zap-baseline.py -t "$target" -m 1 -T 5 \
+            -c rules.tsv -r zap-report.html -J zap-report.json "${options[@]}"
+
+      - name: Confirm development SHA after DAST
+        if: ${{ always() && inputs.scan_dev && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
+        run: node scripts/verify-deployment.cjs "$DEV_URL" --require-database --no-redirects
 
       - name: Clean up scan containers and network
         if: always()
@@ -127,9 +159,3 @@ jobs:
           REPORT_DIR="$RUNNER_TEMP/ciberheroes-zap-reports"
           test -s "$REPORT_DIR/zap-report.html"
           node -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))' "$REPORT_DIR/zap-report.json"
-
-      - name: Confirm the same SHA is still serving development
-        if: inputs.verify_dev
-        env:
-          EXPECTED_COMMIT: ${{ github.sha }}
-        run: node scripts/verify-deployment.cjs https://miapp-dev-0pav.onrender.com --require-database

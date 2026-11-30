@@ -15,7 +15,7 @@ permissions:
 jobs:
   sast:
     name: CodeQL SAST
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     permissions:
       contents: read
       security-events: write
@@ -27,6 +27,7 @@ jobs:
     if: >-
       ${{
         !cancelled() &&
+        github.event_name != 'workflow_dispatch' &&
         (
           needs.sast.result == 'success' ||
           (github.ref != 'refs/heads/main' && needs.sast.result == 'skipped')
@@ -137,17 +138,7 @@ jobs:
   smoke-test:
     name: Verify development deployment
     needs: [sast, test-build, deploy-dev]
-    if: >-
-      ${{
-        !cancelled() &&
-        github.ref == 'refs/heads/main' &&
-        needs.sast.result == 'success' &&
-        needs.test-build.result == 'success' &&
-        (
-          (github.event_name == 'push' && needs.deploy-dev.result == 'success') ||
-          (github.event_name == 'workflow_dispatch' && needs.deploy-dev.result == 'skipped')
-        )
-      }}
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -182,18 +173,14 @@ jobs:
       contents: read
     uses: ./.github/workflows/zap-baseline.yml
     with:
-      verify_dev: true
+      scan_dev: true
 
   deploy-prod:
     name: Deploy to production
-    needs: [sast, test-build, smoke-test, dast]
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      needs.sast.result == 'success' &&
-      needs.test-build.result == 'success' &&
-      needs.smoke-test.result == 'success' &&
-      needs.dast.result == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 12
     environment: production
@@ -213,5 +200,6 @@ jobs:
       - name: Deploy and verify the validated SHA
         env:
           RENDER_PROD_HOOK: ${{ secrets.RENDER_PROD_HOOK }}
+          GH_TOKEN: ${{ github.token }}
           RENDER_PROD_URL: ${{ vars.RENDER_PROD_URL }}
         run: node scripts/deploy-production.cjs

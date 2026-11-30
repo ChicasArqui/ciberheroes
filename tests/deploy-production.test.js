@@ -46,6 +46,7 @@ function simulate({ hookStatus = 200, commits = [approved], hookError, database 
       hookUrl: 'https://api.render.test/deploy?key=fake-secret&ref=old&ref=older&keep=1',
       productionUrl: 'https://app.example.test',
       readMain: async () => approved,
+      readEvidence: async () => ({ runId: 42, attempt: 1 }),
       request,
       retryMs: 1,
       verificationMs: 20
