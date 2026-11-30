@@ -77,6 +77,7 @@ jobs:
           container=$(docker run --detach \
             --network host \
             --env PORT=8080 \
+            --env APP_ORIGIN=http://127.0.0.1:8080 \
             --env MONGODB_URI='mongodb://127.0.0.1:27017/ciberheroes_docker_ci?replicaSet=rs0&directConnection=true' \
             --env SESSION_SECRET \
             ciberheroes:ci)

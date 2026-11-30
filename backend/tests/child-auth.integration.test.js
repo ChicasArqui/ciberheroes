@@ -351,41 +351,6 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       profiles: []
     });
 
-    test('la selección familiar reemplaza la sesión adulta y mantiene un único rol', async () => {
-      const guardianAgent = await registerGuardian('guardian-role-switch@example.com');
-      const profile = await createChildProfile(guardianAgent);
-      const family = await guardianAgent.get('/api/guardian/family').expect(200);
-      const oldGuardianCookie = guardianAgent.initialSessionCookie;
-
-      const selection = await guardianAgent.post('/api/child/family/select')
-        .send({ familyCode: family.body.familyCode })
-        .expect(200);
-      const selectedSessionCookie = selection.headers['set-cookie']
-        .find((cookie) => cookie.startsWith('ciberheroes.sid='))
-        .split(';')[0];
-      expect(selectedSessionCookie).not.toBe(oldGuardianCookie);
-
-      await guardianAgent.get('/api/guardian/family')
-        .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
-      if (oldGuardianCookie) {
-        await request(app)
-          .get('/api/guardian/family')
-          .set('Cookie', `ciberheroes.sid=${oldGuardianCookie}`)
-          .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
-      }
-
-      const login = await guardianAgent.post('/api/child/login')
-        .send({ profileId: profile.id, pin: '123456' })
-        .expect(200);
-      const childSessionCookie = login.headers['set-cookie']
-        .find((cookie) => cookie.startsWith('ciberheroes.sid='))
-        .split(';')[0];
-      expect(childSessionCookie).not.toBe(selectedSessionCookie);
-      await guardianAgent.get('/api/child/session').expect(200);
-      await guardianAgent.get('/api/guardian/family')
-        .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
-    });
-
     const unauthorizedUpdate = await secondGuardian
       .patch(`/api/guardian/profiles/${firstProfile.id}`)
       .send({
@@ -409,6 +374,41 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(firstFamilyProfiles.status).toBe(200);
     expect(firstFamilyProfiles.body.profiles).toHaveLength(1);
     expect(firstFamilyProfiles.body.profiles[0].nickname).toBe('Pipo');
+  });
+
+  test('la selección familiar reemplaza la sesión adulta y mantiene un único rol', async () => {
+    const guardianAgent = await registerGuardian('guardian-role-switch@example.com');
+    const profile = await createChildProfile(guardianAgent);
+    const family = await guardianAgent.get('/api/guardian/family').expect(200);
+    const oldGuardianCookie = guardianAgent.initialSessionCookie;
+
+    const selection = await guardianAgent.post('/api/child/family/select')
+      .send({ familyCode: family.body.familyCode })
+      .expect(200);
+    const selectedSessionCookie = selection.headers['set-cookie']
+      .find((cookie) => cookie.startsWith('ciberheroes.sid='))
+      .split(';')[0];
+    expect(selectedSessionCookie).not.toBe(oldGuardianCookie);
+
+    await guardianAgent.get('/api/guardian/family')
+      .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
+    if (oldGuardianCookie) {
+      await request(app)
+        .get('/api/guardian/family')
+        .set('Cookie', `ciberheroes.sid=${oldGuardianCookie}`)
+        .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
+    }
+
+    const login = await guardianAgent.post('/api/child/login')
+      .send({ profileId: profile.id, pin: '123456' })
+      .expect(200);
+    const childSessionCookie = login.headers['set-cookie']
+      .find((cookie) => cookie.startsWith('ciberheroes.sid='))
+      .split(';')[0];
+    expect(childSessionCookie).not.toBe(selectedSessionCookie);
+    await guardianAgent.get('/api/child/session').expect(200);
+    await guardianAgent.get('/api/guardian/family')
+      .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
   });
 
   test('permite PIN temporales iguales sin compararlos ni revelarlos', async () => {
