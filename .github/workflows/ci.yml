@@ -9,6 +9,12 @@ on:
       - main
   workflow_dispatch:
 
+# Serialize the complete Dev pipeline across main pushes. Keep an in-flight run
+# from releasing its slot while its Render request is still being verified.
+concurrency:
+  group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'ciberheroes-main-dev' || format('ciberheroes-ci-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -95,6 +101,7 @@ jobs:
           container=$(docker run --detach \
             --network host \
             --env PORT=8080 \
+            --env APP_ORIGIN=http://127.0.0.1:8080 \
             --env MONGODB_URI='mongodb://127.0.0.1:27017/ciberheroes_docker_ci?replicaSet=rs0&directConnection=true' \
             --env SESSION_SECRET \
             ciberheroes:ci)
@@ -122,48 +129,35 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Trigger Render development deploy
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Request Render Dev deploy for the current main SHA
         env:
           RENDER_DEV_HOOK: ${{ secrets.RENDER_DEV_HOOK }}
-        run: |
-          if [ -z "$RENDER_DEV_HOOK" ]; then
-            echo "Missing repository secret RENDER_DEV_HOOK"
-            exit 1
-          fi
-
-          curl --fail --silent --show-error --max-time 60 \
-            --request POST "$RENDER_DEV_HOOK" \
-            --output /dev/null
+        run: node scripts/deploy-development.cjs trigger
 
   smoke-test:
     name: Verify development deployment
     needs: [sast, test-build, deploy-dev]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
         with:
           node-version: "24"
-
-      - name: Verify development application
+      - name: Wait for the expected SHA and verify Dev
         env:
           DEV_URL: https://miapp-dev-0pav.onrender.com
-          EXPECTED_COMMIT: ${{ github.sha }}
-        run: |
-          for i in $(seq 1 12); do
-            if node scripts/verify-deployment.cjs "$DEV_URL" --require-database; then
-              exit 0
-            fi
-            sleep 10
-          done
-
-          exit 1
+        run: node scripts/deploy-development.cjs wait
 
   dast:
     name: OWASP ZAP Baseline

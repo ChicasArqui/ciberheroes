@@ -1,25 +1,64 @@
 const express = require('express');
 const path = require('node:path');
 const { getDatabaseStatus } = require('./config/database');
+const { requireAllowedOrigin } = require('./config/origin');
 const learningRoutes = require('./modules/learning/learning.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const { createAuthRateLimiters } = require('./modules/auth/auth-rate-limit');
-const guardianRoutes = require('./modules/profiles/guardian.routes');
+const createGuardianRoutes = require('./modules/profiles/guardian.routes');
+const createChildAuthRoutes = require('./modules/profiles/child-auth.routes');
+const {
+  createGuardianProfileRateLimiters
+} = require('./modules/profiles/guardian-profile-rate-limit');
+const {
+  createChildFamilySelectionRateLimiter
+} = require('./modules/profiles/child-family-select-rate-limit');
 
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
 
-function createApp({ sessionMiddleware, authRateLimiters = createAuthRateLimiters() } = {}) {
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  "script-src 'self' https://challenges.cloudflare.com",
+  "style-src 'self' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "frame-src https://challenges.cloudflare.com",
+  "form-action 'self'"
+].join('; ');
+
+function createApp({
+  sessionMiddleware,
+  authRateLimiters = createAuthRateLimiters(),
+  childPinRateLimiter,
+  childFamilySelectionRateLimiter = createChildFamilySelectionRateLimiter(),
+  guardianProfileRateLimiters = createGuardianProfileRateLimiters()
+} = {}) {
   const app = express();
+
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set({
+      'Content-Security-Policy': contentSecurityPolicy,
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    next();
+  });
 
   if (process.env.NODE_ENV === 'production') {
     app.set('trust proxy', 1);
   }
 
-  // Incluye respuestas correctas, errores y fallos del parser de estas rutas.
-  app.use(['/api/auth', '/api/guardian'], (req, res, next) => {
+  app.use(['/api/auth', '/api/guardian', '/api/child'], (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
   });
+
+  app.use(requireAllowedOrigin);
   app.use(express.json());
 
   if (sessionMiddleware) {
@@ -28,7 +67,11 @@ function createApp({ sessionMiddleware, authRateLimiters = createAuthRateLimiter
 
   app.use('/api/lecciones', learningRoutes);
   app.use('/api/auth', authRoutes(authRateLimiters));
-  app.use('/api/guardian', guardianRoutes);
+  app.use('/api/guardian', createGuardianRoutes(guardianProfileRateLimiters));
+  app.use(
+    '/api/child',
+    createChildAuthRoutes(childPinRateLimiter, childFamilySelectionRateLimiter)
+  );
 
   app.get('/health', (req, res) => {
     res.status(200).json({
@@ -45,8 +88,10 @@ function createApp({ sessionMiddleware, authRateLimiters = createAuthRateLimiter
 
   app.use(express.static(frontendDist));
 
-  // Los errores del parser pueden incluir fragmentos de credenciales.
-  // Responder aquí evita que Express los imprima en sus logs por defecto.
+  app.use((req, res) => {
+    res.status(404).type('text/plain').send('Recurso no encontrado');
+  });
+
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
 

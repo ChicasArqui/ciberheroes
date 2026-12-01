@@ -9,6 +9,22 @@ async function get(request, baseUrl, path, contentType) {
   return response;
 }
 
+async function verifyHealth(baseUrl, {
+  requireDatabase = false, expectedCommit = process.env.EXPECTED_COMMIT, request = fetch
+} = {}) {
+  const healthResponse = await get(request, baseUrl, '/health', /application\/json/);
+  const health = await healthResponse.json();
+  assert.equal(health.status, 'healthy');
+  assert.equal(health.server, 'running');
+  if (expectedCommit) {
+    assert.equal(health.commit, expectedCommit, 'Deployment commit does not match this workflow run');
+  }
+  assert.match(health.database || '', /^(connected|disconnected)$/);
+  if (requireDatabase) {
+    assert.equal(health.database, 'connected', 'MongoDB must be connected');
+  }
+}
+
 async function verify(baseUrl, {
   requireDatabase = false, expectedCommit = process.env.EXPECTED_COMMIT, request = fetch
 } = {}) {
@@ -22,23 +38,24 @@ async function verify(baseUrl, {
   assert.ok(stylesheet, 'React stylesheet is missing');
   await get(request, baseUrl, stylesheet[1], /text\/css/);
 
-  const healthResponse = await get(request, baseUrl, '/health', /application\/json/);
-  const health = await healthResponse.json();
-  assert.equal(health.status, 'healthy');
-  assert.equal(health.server, 'running');
-  if (expectedCommit) {
-    assert.equal(health.commit, expectedCommit, 'Deployment commit does not match this workflow run');
-  }
-  assert.match(health.database || '', /^(connected|disconnected)$/);
-  if (requireDatabase) {
-    assert.equal(health.database, 'connected', 'MongoDB must be connected');
-  }
+  await verifyHealth(baseUrl, { requireDatabase, expectedCommit, request });
 
-  const lessonsResponse = await get(request, baseUrl, '/api/lecciones', /application\/json/);
-  const lessons = await lessonsResponse.json();
-  assert.ok(Array.isArray(lessons) && lessons.length > 0, 'Expected a lesson list');
+  const lessonsResponse = await request(new URL('/api/lecciones', baseUrl), {
+    signal: AbortSignal.timeout(10000)
+  });
 
-  console.log('React, /health and /api/lecciones responded successfully.');
+  assert.equal(
+    lessonsResponse.status,
+    401,
+    '/api/lecciones must reject unauthenticated access'
+  );
+
+  assert.match(
+    lessonsResponse.headers.get('content-type') || '',
+    /application\/json/
+  );
+
+  console.log('React, /health and protected /api/lecciones responded successfully.');
 }
 
 if (require.main === module) {
@@ -53,4 +70,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { verify };
+module.exports = { verify, verifyHealth };

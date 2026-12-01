@@ -1,14 +1,20 @@
 import { useEffect, useState } from 'react';
 import { getGuardianFamily } from '../services/api.js';
 
-export default function useGuardianSession() {
+export default function useGuardianSession({ checkExistingSession = true } = {}) {
     const [familyCode, setFamilyCode] = useState('');
     const [isAuthenticated, setIsAuthenticated] = useState(false);
-    const [isCheckingSession, setIsCheckingSession] = useState(true);
+    const [isCheckingSession, setIsCheckingSession] = useState(checkExistingSession);
     const [sessionError, setSessionError] = useState('');
 
     useEffect(() => {
+        if (!checkExistingSession) {
+            setIsCheckingSession(false);
+            return undefined;
+        }
+
         let active = true;
+        setIsCheckingSession(true);
         getGuardianFamily()
             .then((family) => {
                 if (!active) return;
@@ -24,7 +30,7 @@ export default function useGuardianSession() {
                 if (active) setIsCheckingSession(false);
             });
         return () => { active = false; };
-    }, []);
+    }, [checkExistingSession]);
 
     return {
         familyCode, setFamilyCode, isAuthenticated, setIsAuthenticated,

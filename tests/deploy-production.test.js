@@ -33,7 +33,7 @@ function simulate({ hookStatus = 200, commits = [approved], hookError, database 
         return Response.json({ status: 'healthy', server: 'running', commit, database });
       }
       case '/api/lecciones':
-        return Response.json([{ id: 1 }]);
+        return Response.json({ error: 'CHILD_AUTHENTICATION_REQUIRED' }, { status: 401 });
       default:
         throw new Error('Unexpected verification path');
     }

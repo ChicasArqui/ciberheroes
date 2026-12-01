@@ -21,6 +21,11 @@ const scenes = new Map(Object.entries({
     subtitle: 'Gracias por acompañar su aventura.',
     image: '/assets/pipo-saludo.png',
   },
+  'child-access': {
+    title: '¡Hola, CiberHéroe!',
+    subtitle: 'Tu próxima aventura te espera.',
+    image: '/assets/pipo-saludo.png',
+  },
   'guardian-success': {
     title: '¡Hacemos un gran equipo!',
     subtitle: 'Acompañar también es un superpoder.',

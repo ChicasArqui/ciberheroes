@@ -72,7 +72,7 @@ jobs:
           export SESSION_SECRET
           docker run --detach --name ciberheroes-zap-app \
             --network "$SCAN_NETWORK" --network-alias app \
-            --env PORT=10000 --env SESSION_SECRET --env "RENDER_GIT_COMMIT=$GITHUB_SHA" \
+            --env PORT=10000 --env APP_ORIGIN=http://app:10000 --env SESSION_SECRET --env "RENDER_GIT_COMMIT=$GITHUB_SHA" \
             --env 'MONGODB_URI=mongodb://mongo:27017/ciberheroes_zap?replicaSet=rs0&directConnection=true' \
             "$APP_IMAGE"
 
@@ -94,7 +94,7 @@ jobs:
 
       - name: Confirm development SHA before DAST
         if: inputs.scan_dev
-        run: node scripts/verify-deployment.cjs "$DEV_URL" --require-database --no-redirects
+        run: node scripts/deploy-development.cjs check
 
       - name: Run ZAP Baseline
         id: scan
@@ -129,7 +129,7 @@ jobs:
 
       - name: Confirm development SHA after DAST
         if: ${{ always() && inputs.scan_dev && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
-        run: node scripts/verify-deployment.cjs "$DEV_URL" --require-database --no-redirects
+        run: node scripts/deploy-development.cjs check
 
       - name: Clean up scan containers and network
         if: always()
