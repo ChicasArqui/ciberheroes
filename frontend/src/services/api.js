@@ -34,12 +34,35 @@ async function apiRequest(path, options = {}) {
     const error = new Error(data.error || 'API_REQUEST_FAILED');
     error.code = data.error || 'API_REQUEST_FAILED';
     error.status = response.status;
-    error.retryAfter = data.retryAfter;
+    error.retryAfter = data.retryAfter || Number(response.headers.get('Retry-After')) || undefined;
     error.challenge = data.challenge;
     throw error;
   }
 
   return data;
+}
+
+const API_ERROR_MESSAGES = {
+  INVALID_INPUT: 'Revisa los datos e inténtalo nuevamente.',
+  FAMILY_NOT_FOUND: 'No encontramos esa familia. Revisa el código e inténtalo de nuevo.',
+  FAMILY_SELECTION_EXPIRED: 'La selección venció. Ingresa nuevamente el código familiar.',
+  FAMILY_SELECTION_REQUIRED: 'Ingresa nuevamente el código familiar para continuar.',
+  INVALID_CREDENTIALS: 'El PIN no es correcto. Revísalo e inténtalo de nuevo.',
+  TOO_MANY_REQUESTS: 'Demasiados intentos. Espera un momento antes de volver a intentarlo.',
+  PIN_MISMATCH: 'Los PIN no coinciden. Escríbelos nuevamente.',
+  PIN_MUST_DIFFER_FROM_TEMPORARY: 'El nuevo PIN debe ser diferente al PIN temporal.',
+  INVALID_PIN: 'El PIN debe tener seis dígitos.',
+  TEMPORARY_PIN_EXPIRED: 'El acceso temporal venció. Pide a tu Guardián un PIN nuevo.',
+  SESSION_EXPIRED: 'Tu sesión venció. Ingresa de nuevo con tu código familiar.',
+  SESSION_UPDATE_FAILED: 'Tu PIN se guardó, pero el acceso se cerró. Ingresa de nuevo con tu nuevo PIN.'
+};
+
+export function getApiErrorMessage(error, fallback) {
+  if (error?.code === 'TOO_MANY_REQUESTS') {
+    const minutes = Math.max(1, Math.ceil(Number(error.retryAfter) / 60) || 1);
+    return `Demasiados intentos. Vuelve a intentarlo en ${minutes} min.`;
+  }
+  return API_ERROR_MESSAGES[error?.code] || fallback;
 }
 
 export function registerGuardian({ email, password }) {
@@ -56,12 +79,109 @@ export function loginGuardian({ email, password, challengeToken }) {
   });
 }
 
+export function getGuardianAuthProviders() {
+  return apiRequest('/api/auth/providers');
+}
+
+export function requestGuardianPasswordReset(email) {
+  return apiRequest('/api/auth/password-reset/request', {
+    method: 'POST',
+    body: JSON.stringify({ email })
+  });
+}
+
+export function resetGuardianPassword({ token, password, confirmationPassword }) {
+  return apiRequest('/api/auth/password-reset/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ token, password, confirmationPassword })
+  });
+}
+
 export function logoutGuardian() {
   return apiRequest('/api/auth/logout', {
     method: 'POST'
   });
 }
 
+export function logoutChild() {
+  return apiRequest('/api/child/logout', {
+    method: 'POST'
+  });
+}
+
 export function getGuardianFamily() {
   return apiRequest('/api/guardian/family');
+}
+
+export function getChildProfiles() {
+  return apiRequest('/api/guardian/profiles');
+}
+
+export function createChildProfile({
+  nickname,
+  avatarId,
+  temporaryPin,
+  confirmationPin
+}) {
+  return apiRequest('/api/guardian/profiles', {
+    method: 'POST',
+    body: JSON.stringify({
+      nickname,
+      avatarId,
+      temporaryPin,
+      confirmationPin
+    })
+  });
+}
+
+export function updateChildProfile(profileId, updates) {
+  return apiRequest(`/api/guardian/profiles/${encodeURIComponent(profileId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(updates)
+  });
+}
+
+export function resetChildProfilePin(profileId, { temporaryPin, confirmationPin }) {
+  return apiRequest(
+    `/api/guardian/profiles/${encodeURIComponent(profileId)}/pin/reset`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ temporaryPin, confirmationPin })
+    }
+  );
+}
+
+export function deleteChildProfile(profileId) {
+  return apiRequest(`/api/guardian/profiles/${encodeURIComponent(profileId)}`, {
+    method: 'DELETE'
+  });
+}
+
+export function loginChild({ profileId, pin }) {
+  return apiRequest('/api/child/login', {
+    method: 'POST',
+    body: JSON.stringify({ profileId, pin })
+  });
+}
+
+export function selectChildFamily({ familyCode }) {
+  return apiRequest('/api/child/family/select', {
+    method: 'POST',
+    body: JSON.stringify({ familyCode })
+  });
+}
+
+export function getChildSession() {
+  return apiRequest('/api/child/session');
+}
+
+export function getChildLessons() {
+  return apiRequest('/api/lecciones');
+}
+
+export function changeChildPin({ newPin, confirmationPin }) {
+  return apiRequest('/api/child/change-pin', {
+    method: 'POST',
+    body: JSON.stringify({ newPin, confirmationPin })
+  });
 }

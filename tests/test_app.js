@@ -3,7 +3,7 @@ jest.mock('../backend/src/config/database', () => {
   return { ...database, getDatabaseStatus: jest.fn(database.getDatabaseStatus) };
 });
 
-const request = require('supertest');
+const request = require('../backend/tests/helpers/supertest');
 const app = require('../app');
 const { getDatabaseStatus } = require('../backend/src/config/database');
 
@@ -45,8 +45,8 @@ test('GET / serves the React build and its JavaScript entry point', async () => 
   await request(app).get('/assets/pipo-saludo.png').expect(200).expect('Content-Type', /image\/png/);
 });
 
-test.each(['/health', '/api/lecciones'])('GET %s returns secured JSON', async route => {
-  const response = await request(app).get(route).expect(200).expect('Content-Type', /json/);
+test.each([['/health', 200], ['/api/lecciones', 401]])('GET %s returns secured JSON', async (route, status) => {
+  const response = await request(app).get(route).expect(status).expect('Content-Type', /json/);
   expectSecurityHeaders(response);
 });
 
@@ -105,5 +105,18 @@ test('Oversized auth requests retain the secured JSON 413 and no-store', async (
     .expect('Cache-Control', 'no-store');
 
   expect(response.body).toEqual({ error: 'PAYLOAD_TOO_LARGE' });
+  expectSecurityHeaders(response);
+});
+
+test('POST without an allowed origin returns secured JSON and no-store', async () => {
+  const response = await request(app)
+    .post('/api/child/family/select')
+    .set('Origin', 'https://untrusted.example.test')
+    .send({ familyCode: 'TEST1234' })
+    .expect(403)
+    .expect('Content-Type', /json/)
+    .expect('Cache-Control', 'no-store');
+
+  expect(response.body).toEqual({ error: 'ORIGIN_NOT_ALLOWED' });
   expectSecurityHeaders(response);
 });

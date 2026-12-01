@@ -32,11 +32,22 @@ async function verify(baseUrl, { requireDatabase = false } = {}) {
     assert.equal(health.database, 'connected', 'MongoDB must be connected in Dev');
   }
 
-  const lessonsResponse = await get(baseUrl, '/api/lecciones', /application\/json/);
-  const lessons = await lessonsResponse.json();
-  assert.ok(Array.isArray(lessons) && lessons.length > 0, 'Expected a lesson list');
+  const lessonsResponse = await fetch(new URL('/api/lecciones', baseUrl), {
+    signal: AbortSignal.timeout(10000)
+  });
 
-  console.log('React, /health and /api/lecciones responded successfully.');
+  assert.equal(
+    lessonsResponse.status,
+    401,
+    '/api/lecciones must reject unauthenticated access'
+  );
+
+  assert.match(
+    lessonsResponse.headers.get('content-type') || '',
+    /application\/json/
+  );
+
+  console.log('React, /health and protected /api/lecciones responded successfully.');
 }
 
 verify(process.argv[2], {

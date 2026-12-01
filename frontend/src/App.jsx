@@ -1,50 +1,139 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Info, X } from 'lucide-react';
-import { getHealth } from './services/api.js';
+import { logoutChild, logoutGuardian } from './services/api.js';
 import Header from './components/Header.jsx';
 import PipoScene from './components/PipoScene.jsx';
 import WelcomePage from './pages/WelcomePage.jsx';
 import RoleSelectionPage from './pages/RoleSelectionPage.jsx';
 import GuardianRegisterPage from './pages/GuardianRegisterPage.jsx';
 import GuardianLoginPage from './pages/GuardianLoginPage.jsx';
+import GuardianPasswordResetPage from './pages/GuardianPasswordResetPage.jsx';
 import GuardianSpacePage from './pages/GuardianSpacePage.jsx';
+import ChildAccessPage from './pages/ChildAccessPage.jsx';
 
 function getScreenFromHash() {
-  if (window.location.hash === '#roles') return 'roles';
-  if (window.location.hash === '#guardian-register') return 'guardian-register';
-  if (window.location.hash === '#guardian-login') return 'guardian-login';
-  if (window.location.hash === '#guardian-space') return 'guardian-space';
+  const screenHash = window.location.hash.slice(1).split('?')[0];
+  if (screenHash === 'roles') return 'roles';
+  if (screenHash === 'guardian-register') return 'guardian-register';
+  if (screenHash === 'guardian-login') return 'guardian-login';
+  if (screenHash === 'guardian-reset-password') return 'guardian-reset-password';
+  if (screenHash === 'guardian-space') return 'guardian-space';
+  if (screenHash === 'child-access') return 'child-access';
   return 'welcome';
+}
+
+function getPasswordResetTokenFromHash() {
+  const query = window.location.hash.split('?')[1] || '';
+  return new URLSearchParams(query).get('token') || '';
 }
 export default function App() {
   const [screen, setScreen] = useState(getScreenFromHash);
   const [pipoSceneOverride, setPipoSceneOverride] = useState('');
   const [notice, setNotice] = useState('');
-  const [serviceStatus, setServiceStatus] = useState({
-    server: 'checking',
-    database: 'checking',
-  });
+  const [startNewGuardianRegistration, setStartNewGuardianRegistration] = useState(false);
+  const [isClosingGuardianSession, setIsClosingGuardianSession] = useState(false);
+  const [guardianSessionCloseError, setGuardianSessionCloseError] = useState('');
+  const [isClosingChildSession, setIsClosingChildSession] = useState(false);
+  const [childSessionCloseError, setChildSessionCloseError] = useState('');
+  const screenRef = useRef(screen);
+  const pendingHistoryScreenRef = useRef(screen);
+  const logoutPendingRef = useRef(false);
+  const logoutErrorRef = useRef('');
+  const childLogoutPendingRef = useRef(false);
+  const childLogoutTargetRef = useRef('roles');
+  const closeChildAccessRef = useRef(null);
 
-  useEffect(() => {
-    let active = true;
-    getHealth()
-      .then((health) => {
-        if (active) setServiceStatus(health);
-      })
-      .catch(() => {
-        if (active) setServiceStatus({ server: 'unavailable', database: 'unknown' });
-      });
+  const updateScreen = (nextScreen) => {
+    screenRef.current = nextScreen;
+    setScreen(nextScreen);
+  };
 
-    return () => {
-      active = false;
-    };
-  }, []);
+  const retryGuardianSessionClose = async () => {
+    setIsClosingGuardianSession(true);
+    try {
+      await logoutGuardian();
+      logoutErrorRef.current = '';
+      setGuardianSessionCloseError('');
+      setNotice('');
+    } catch (error) {
+      if (error.status === 401) {
+        logoutErrorRef.current = '';
+        setGuardianSessionCloseError('');
+        setNotice('');
+      } else {
+        const message = 'No se pudo cerrar la sesión. Reinténtalo antes de dejar este dispositivo.';
+        logoutErrorRef.current = message;
+        setGuardianSessionCloseError(message);
+        setNotice(message);
+      }
+    } finally {
+      setIsClosingGuardianSession(false);
+    }
+  };
 
   useEffect(() => {
     const handlePopState = () => {
+      const nextScreen = getScreenFromHash();
+      if (logoutPendingRef.current) {
+        pendingHistoryScreenRef.current = nextScreen;
+        return;
+      }
+      if (childLogoutPendingRef.current) {
+        childLogoutTargetRef.current = nextScreen;
+        return;
+      }
+
+      if (logoutErrorRef.current && nextScreen === 'guardian-space') {
+        setNotice(logoutErrorRef.current);
+        updateScreen('guardian-login');
+        return;
+      }
+
+      const previousScreen = screenRef.current;
       setNotice('');
-      setScreen(getScreenFromHash);
       setPipoSceneOverride('');
+      if (previousScreen === 'child-access' && nextScreen !== 'child-access') {
+        closeChildAccessRef.current?.(nextScreen, false);
+        return;
+      }
+      if (previousScreen === 'guardian-space' && nextScreen !== 'guardian-space') {
+        pendingHistoryScreenRef.current = nextScreen;
+        logoutPendingRef.current = true;
+        setIsClosingGuardianSession(true);
+        setGuardianSessionCloseError('');
+        logoutErrorRef.current = '';
+
+        Promise.resolve()
+          .then(() => logoutGuardian())
+          .then(() => {
+            logoutPendingRef.current = false;
+            setIsClosingGuardianSession(false);
+            setStartNewGuardianRegistration(false);
+            updateScreen(pendingHistoryScreenRef.current);
+          })
+          .catch((error) => {
+            logoutPendingRef.current = false;
+            setIsClosingGuardianSession(false);
+            const message = error.status === 401
+              ? ''
+              : 'No se pudo cerrar la sesión. Reinténtalo antes de dejar este dispositivo.';
+            logoutErrorRef.current = message;
+            setGuardianSessionCloseError(message);
+            setNotice(message);
+            setStartNewGuardianRegistration(
+              pendingHistoryScreenRef.current === 'guardian-register'
+            );
+            updateScreen(
+              pendingHistoryScreenRef.current === 'guardian-space'
+                ? 'guardian-login'
+                : pendingHistoryScreenRef.current
+            );
+          });
+        return;
+      }
+
+      setStartNewGuardianRegistration(false);
+      updateScreen(nextScreen);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -53,21 +142,24 @@ export default function App() {
   const openRoleSelection = () => {
     setNotice('');
     setPipoSceneOverride('');
-    setScreen('roles');
+    setStartNewGuardianRegistration(false);
+    updateScreen('roles');
     window.history.pushState({ screen: 'roles' }, '', '#roles');
   };
 
   const goWelcome = () => {
     setNotice('');
     setPipoSceneOverride('');
-    setScreen('welcome');
+    setStartNewGuardianRegistration(false);
+    updateScreen('welcome');
     window.history.pushState({ screen: 'welcome' }, '', '#inicio');
   };
 
   const openGuardianRegister = () => {
     setNotice('');
     setPipoSceneOverride('');
-    setScreen('guardian-register');
+    setStartNewGuardianRegistration(true);
+    updateScreen('guardian-register');
     window.history.pushState(
       { screen: 'guardian-register' },
       '',
@@ -78,7 +170,8 @@ export default function App() {
   const openGuardianLogin = () => {
     setNotice('');
     setPipoSceneOverride('');
-    setScreen('guardian-login');
+    setStartNewGuardianRegistration(false);
+    updateScreen('guardian-login');
     window.history.pushState(
       { screen: 'guardian-login' },
       '',
@@ -89,7 +182,10 @@ export default function App() {
   const openGuardianSpace = () => {
     setNotice('');
     setPipoSceneOverride('');
-    setScreen('guardian-space');
+    setStartNewGuardianRegistration(false);
+    logoutErrorRef.current = '';
+    setGuardianSessionCloseError('');
+    updateScreen('guardian-space');
     window.history.pushState(
       { screen: 'guardian-space' },
       '',
@@ -97,26 +193,135 @@ export default function App() {
     );
   };
 
+  const openChildAccess = () => {
+    setNotice('');
+    setPipoSceneOverride('');
+    setChildSessionCloseError('');
+    updateScreen('child-access');
+    window.history.pushState({ screen: 'child-access' }, '', '#child-access');
+  };
+
+  const closeChildAccess = async (destination, pushHistory) => {
+    childLogoutTargetRef.current = destination;
+    if (childLogoutPendingRef.current) return;
+
+    childLogoutPendingRef.current = true;
+    setIsClosingChildSession(true);
+    setChildSessionCloseError('');
+
+    const completeExit = () => {
+      childLogoutPendingRef.current = false;
+      setIsClosingChildSession(false);
+      setChildSessionCloseError('');
+      updateScreen(childLogoutTargetRef.current);
+      if (pushHistory) {
+        const hash = childLogoutTargetRef.current === 'welcome'
+          ? '#inicio'
+          : `#${childLogoutTargetRef.current}`;
+        window.history.pushState(
+          { screen: childLogoutTargetRef.current },
+          '',
+          hash
+        );
+      }
+    };
+
+    try {
+      await logoutChild();
+      completeExit();
+    } catch (error) {
+      if (error.status === 401) {
+        completeExit();
+      } else {
+        childLogoutPendingRef.current = false;
+        setIsClosingChildSession(false);
+        setChildSessionCloseError(
+          'No se pudo cerrar la sesión. Reinténtalo antes de dejar este dispositivo.'
+        );
+        updateScreen('child-access');
+        window.history.replaceState(
+          { screen: 'child-access' },
+          '',
+          '#child-access'
+        );
+      }
+    }
+  };
+  closeChildAccessRef.current = closeChildAccess;
+
+  const leaveChildAccess = () => closeChildAccess('roles', true);
+  const retryChildSessionClose = () => (
+    closeChildAccess(childLogoutTargetRef.current, false)
+  );
+
   const showScopeNotice = (role) => {
     if (role === 'guardian') {
       openGuardianRegister();
       return;
     }
 
-    setNotice('El acceso de CiberHéroe se integrará en una tarea posterior.');
+    openChildAccess();
   };
 
-  const showAbout = () => setNotice(
-    'CiberHéroes es una experiencia educativa para niñas y niños de 8 a 13 años, acompañada por un adulto de confianza.'
-  );
+  if (isClosingGuardianSession) {
+    return (
+      <main className="guardian-space-placeholder guardian-space-status">
+        <p role="status">Cerrando tu sesión del Guardián…</p>
+      </main>
+    );
+  }
+
+  if (isClosingChildSession) {
+    return (
+      <main className="guardian-space-placeholder guardian-space-status">
+        <p role="status">Cerrando tu sesión del CiberHéroe…</p>
+      </main>
+    );
+  }
+
+  if (screen === 'child-access' && childSessionCloseError) {
+    return (
+      <main className="guardian-space-placeholder guardian-space-status">
+        <p role="alert">{childSessionCloseError}</p>
+        <button
+          className="cib20-primary-button"
+          type="button"
+          onClick={retryChildSessionClose}
+        >
+          Reintentar cierre de sesión
+        </button>
+      </main>
+    );
+  }
 
   if (screen === 'guardian-space') {
-    return <GuardianSpacePage onLogin={openGuardianLogin} />;
+    if (guardianSessionCloseError) {
+      return (
+        <main className="guardian-space-placeholder guardian-space-status">
+          <p role="alert">{guardianSessionCloseError}</p>
+          <button
+            className="cib20-primary-button"
+            type="button"
+            onClick={retryGuardianSessionClose}
+          >
+            Reintentar cierre de sesión
+          </button>
+        </main>
+      );
+    }
+
+    return <GuardianSpacePage onLogin={openGuardianLogin} onHome={goWelcome} />;
   }
 
   return (
     <div className="app-shell">
-      <Header onAbout={showAbout} onLogin={openGuardianLogin} />
+      <Header
+        onLogin={openGuardianLogin}
+        onHome={screen === 'child-access'
+          ? () => closeChildAccess('welcome', true)
+          : goWelcome}
+        showLogin={!['guardian-login', 'child-access'].includes(screen)}
+      />
       <main className="main-content">
         <div className={`stage ${screen === 'welcome' ? 'welcome-stage' : 'roles-stage'}`}>
           <section className="content" aria-live="polite">
@@ -124,11 +329,19 @@ export default function App() {
               <WelcomePage onStart={openRoleSelection} onLogin={openGuardianLogin} />
             ) : screen === 'roles' ? (
               <RoleSelectionPage onBack={goWelcome} onRole={showScopeNotice} />
+            ) : screen === 'child-access' ? (
+              <ChildAccessPage onExit={leaveChildAccess} />
             ) : screen === 'guardian-register' ? (
               <GuardianRegisterPage
                 onLogin={openGuardianLogin}
                 onGuardianSpace={openGuardianSpace}
                 onRegistrationComplete={() => setPipoSceneOverride('guardian-success')}
+                startNewRegistration={startNewGuardianRegistration}
+              />
+            ) : screen === 'guardian-reset-password' ? (
+              <GuardianPasswordResetPage
+                token={getPasswordResetTokenFromHash()}
+                onLogin={openGuardianLogin}
               />
             ) : (
               <GuardianLoginPage
@@ -140,6 +353,11 @@ export default function App() {
               <div className="scope-notice" role="status">
                 <Info size={19} aria-hidden="true" />
                 <p>{notice}</p>
+                {guardianSessionCloseError && (
+                  <button type="button" onClick={retryGuardianSessionClose}>
+                    Reintentar cierre de sesión
+                  </button>
+                )}
                 <button type="button" onClick={() => setNotice('')} aria-label="Cerrar aviso"><X size={17} /></button>
               </div>
             )}
@@ -147,16 +365,6 @@ export default function App() {
           <PipoScene scene={pipoSceneOverride || screen} />
         </div>
       </main>
-      <footer className="site-footer">
-        <span>Pequeños pasos. Grandes superpoderes.</span>
-        <span className="service-status" aria-live="polite">
-          API: {serviceStatus.server === 'running' ? 'conectada' : serviceStatus.server === 'checking' ? 'comprobando' : 'no disponible'}
-          {' · '}
-          MongoDB: {serviceStatus.database === 'connected' ? 'conectada' : serviceStatus.database === 'disconnected' ? 'desconectada' : 'sin verificar'}
-        </span>
-        <span className="prototype-label"><i /> Experiencia inicial</span>
-        <span className="footer-note">Aprender también es cuidarnos.</span>
-      </footer>
     </div>
   );
 }
