@@ -48,7 +48,7 @@ export default function ChildAccessPage({ onExit }) {
     try {
       const result = await getChildLessons();
       setLessons(result);
-      setPhase('space');
+      setPhase('confirmed');
       setMessage('');
     } catch (error) {
       if (error.status === 401 || error.status === 403) {
@@ -199,6 +199,10 @@ export default function ChildAccessPage({ onExit }) {
     }
   }
 
+  function continueToLessons() {
+    setPhase('space');
+  }
+
   if (phase === 'checking' || phase === 'session-error') {
     return (
       <section className="guardian-register child-access-page">
@@ -239,8 +243,11 @@ export default function ChildAccessPage({ onExit }) {
               id="child-family-code"
               name="familyCode"
               autoComplete="off"
+              autoFocus
               value={familyCode}
               onChange={(event) => setFamilyCode(event.target.value.toUpperCase())}
+              aria-invalid={Boolean(message)}
+              aria-describedby={message ? 'child-family-code-error' : undefined}
               disabled={isSubmitting}
               required
             />
@@ -248,7 +255,7 @@ export default function ChildAccessPage({ onExit }) {
           <button className="button button-primary guardian-submit" type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Buscando…' : 'Continuar'}
           </button>
-          {message && <p className="guardian-error" role="alert">{message}</p>}
+          {message && <p id="child-family-code-error" className="guardian-error" role="alert">{message}</p>}
         </form>
       </section>
     );
@@ -309,11 +316,15 @@ export default function ChildAccessPage({ onExit }) {
               name="pin"
               type="password"
               inputMode="numeric"
+              enterKeyHint="done"
               pattern="[0-9]{6}"
               maxLength={6}
               autoComplete="current-password"
+              autoFocus
               value={pin}
               onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
+              aria-invalid={Boolean(message)}
+              aria-describedby={message ? 'child-pin-error' : undefined}
               disabled={isSubmitting}
               required
             />
@@ -321,7 +332,7 @@ export default function ChildAccessPage({ onExit }) {
           <button className="button button-primary guardian-submit" type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Entrando…' : 'Entrar a mi aventura'}
           </button>
-          {message && <p className="guardian-error" role="alert">{message}</p>}
+          {message && <p id="child-pin-error" className="guardian-error" role="alert">{message}</p>}
         </form>
       </section>
     );
@@ -342,11 +353,15 @@ export default function ChildAccessPage({ onExit }) {
                 id="new-child-pin"
                 type={showNewPin ? 'text' : 'password'}
                 inputMode="numeric"
+                enterKeyHint="next"
                 pattern="[0-9]{6}"
                 maxLength={6}
                 autoComplete="new-password"
+                autoFocus
                 value={newPin}
                 onChange={(event) => setNewPin(event.target.value.replace(/\D/g, ''))}
+                aria-invalid={Boolean(message)}
+                aria-describedby={message ? 'new-child-pin-error' : undefined}
                 disabled={isSubmitting}
                 required
               />
@@ -370,11 +385,14 @@ export default function ChildAccessPage({ onExit }) {
                 id="confirm-child-pin"
                 type={showConfirmationPin ? 'text' : 'password'}
                 inputMode="numeric"
+                enterKeyHint="done"
                 pattern="[0-9]{6}"
                 maxLength={6}
                 autoComplete="new-password"
                 value={confirmationPin}
                 onChange={(event) => setConfirmationPin(event.target.value.replace(/\D/g, ''))}
+                aria-invalid={Boolean(message)}
+                aria-describedby={message ? 'new-child-pin-error' : undefined}
                 disabled={isSubmitting}
                 required
               />
@@ -397,11 +415,25 @@ export default function ChildAccessPage({ onExit }) {
           <button className="button button-primary guardian-submit" type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Guardando…' : 'Guardar PIN'}
           </button>
-          {message && <p className="guardian-error" role="alert">{message}</p>}
+          {message && <p id="new-child-pin-error" className="guardian-error" role="alert">{message}</p>}
           <button className="button button-secondary" type="button" onClick={onExit} disabled={isSubmitting}>
             Cerrar sesión
           </button>
         </form>
+      </section>
+    );
+  }
+
+  if (phase === 'confirmed') {
+    return (
+      <section className="guardian-register child-access-page guardian-registration-success" aria-live="polite">
+        <div className="guardian-success-icon" aria-hidden="true">✓</div>
+        <p className="eyebrow"><span /> ACCESO VERIFICADO</p>
+        <h1 className="form-title">¡Acceso confirmado!</h1>
+        <p className="guardian-intro">Identidad verificada correctamente, {profile.nickname}.</p>
+        <button className="button button-primary guardian-submit" type="button" onClick={continueToLessons}>
+          Ver mis aventuras
+        </button>
       </section>
     );
   }

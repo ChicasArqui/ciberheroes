@@ -82,6 +82,8 @@ describe('acceso de CiberHéroe', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar PIN' }));
 
+    expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
     expect(await screen.findByText('Contraseñas seguras')).toBeTruthy();
     expect(api.changeChildPin).toHaveBeenCalledWith({
       newPin: '654321',
@@ -206,5 +208,90 @@ describe('búsqueda y selección familiar', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('El PIN no es correcto');
     expect(api.loginChild).toHaveBeenCalledExactlyOnceWith({ profileId: sol.id, pin: '654321' });
     expect(api.getChildLessons).not.toHaveBeenCalled();
+  });
+});
+
+describe('verificaciÃ³n final de CIB-22', () => {
+  it('confirma el acceso con un PIN definitivo sin mostrar el cambio obligatorio', async () => {
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({
+        profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+      });
+    api.getChildLessons.mockResolvedValue([
+      { id: 1, title: 'Aventura segura', description: 'Aprende a protegerte.' }
+    ]);
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('Código familiar'), {
+      target: { value: 'AB23CD45' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pipo/ }));
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    expect(document.activeElement).toBe(pin);
+    fireEvent.paste(pin, { clipboardData: { getData: () => '654321' } });
+    fireEvent.change(pin, { target: { value: '654321' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
+
+    expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
+    expect(screen.queryByText('Crea tu PIN personal')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
+    expect(await screen.findByText('Aventura segura')).toBeTruthy();
+    expect(api.loginChild).toHaveBeenCalledWith({ profileId: 'profile-1', pin: '654321' });
+  });
+
+  it('marca el PIN incorrecto de forma accesible y permite reintentarlo', async () => {
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockRejectedValue(Object.assign(new Error('private detail'), {
+      status: 401,
+      code: 'INVALID_CREDENTIALS'
+    }));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('Código familiar'), {
+      target: { value: 'AB23CD45' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pipo/ }));
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    fireEvent.change(pin, { target: { value: '000000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('El PIN no es correcto');
+    expect(alert.textContent).not.toContain('private detail');
+    expect(pin.getAttribute('aria-invalid')).toBe('true');
+    expect(pin.getAttribute('aria-describedby')).toBe('child-pin-error');
+    expect(document.activeElement).toBe(pin);
+  });
+
+  it('muestra una recuperaciÃ³n genÃ©rica ante un error de red', async () => {
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('Código familiar'), {
+      target: { value: 'AB23CD45' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pipo/ }));
+    fireEvent.change(screen.getByLabelText('PIN de seis dígitos'), {
+      target: { value: '123456' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'No pudimos comprobar tu acceso. Reintenta en un momento.'
+    );
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
   });
 });
