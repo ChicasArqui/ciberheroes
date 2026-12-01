@@ -13,11 +13,11 @@ Verificar registro, autenticación, sesiones, aislamiento familiar, validación 
 | TC-05 | Ruta protegida sin sesión | GET de familia sin cookie en [integración de autenticación][auth-mongo] | 401 con error público | Cubierto | Cliente HTTP sin sesión |
 | TC-06 | Consultar información de otra familia | Dos Guardianes y parámetros ajenos en [integración de autenticación][auth-mongo] | Cada cuenta ve su propia familia. Los perfiles ajenos quedan fuera de acceso | Cubierto | Familias y listado verificados en las suites MongoDB del Guardián y de [autenticación infantil][child-mongo] |
 | TC-07 | Modificar perfil ajeno | Edición y baja entre familias en [autenticación infantil][child-mongo] | 404 y perfil de la otra familia intacto | Cubierto | Pruebas HTTP con dos Guardianes y MongoDB temporal |
-| TC-08 | Cierre de sesión y reutilización de cookie | Reutilización de la cookie tras logout en otra instancia Express en [integración de autenticación][auth-mongo] | 401 con la cookie anterior. La sesión de otra familia sigue vigente | Cubierto | HTTP y almacén de sesión compartido |
+| TC-08 | Cierre de sesión y reutilización de cookie | Reutilización de la cookie tras logout en otra instancia Express en [integración de autenticación][auth-mongo] | 401 con la cookie anterior. La sesión de otra familia sigue vigente | Cubierto | HTTP, dos aplicaciones y conexiones independientes al mismo almacén MongoDB |
 | TC-09 | Entradas inválidas | [Validación][validation], [registro][register], [login][login], [errores del parser][errors] y [pruebas HTTP raíz][root-test] | 400 con error público y sin datos sensibles ni detalles del parser | Parcialmente cubierto | Entradas, JSON malformado y Origin cubiertos. La edición del propio perfil infantil queda sin contrato confirmado |
 | TC-10 | Límite de intentos | Cuotas compartidas, expiración y desafío en [integración de autenticación][auth-mongo] y [rate limiting][rate] | 429 al agotar la cuota. El límite sobrevive a otra instancia y expira | Parcialmente cubierto | Guardián, selección familiar y PIN cubiertos. Queda validar el comportamiento detrás de Render |
 | TC-11 | Fallo de MongoDB durante una operación | Rechazo de la escritura del Guardián con un validador de MongoDB en [integración de autenticación][auth-mongo] y fallo del almacén de sesión en [errores HTTP][errors] | 500 genérico, sin exposición de detalles y sin documentos parciales | Parcialmente cubierto | Rechazo real de escritura y reversión en MongoDB temporal. Falta provocar una desconexión real durante una operación |
-| TC-12 | Persistencia tras recargar | Nueva instancia Express con la cookie anterior en [integración de autenticación][auth-mongo] y recarga de pantalla con API simulada en [pruebas React][frontend] | Se recuperan la sesión y la familia persistidas tras recargar | Parcialmente cubierto | Persistencia de Guardián y perfiles verificada por HTTP y MongoDB. Falta validar la recarga React → Express → MongoDB en una sola prueba |
+| TC-12 | Persistencia tras recargar | Nueva instancia Express, nuevo cliente MongoDB y la cookie anterior en [integración de autenticación][auth-mongo] y recarga de pantalla con API simulada en [pruebas React][frontend] | Se recuperan la sesión y la familia persistidas tras recargar | Parcialmente cubierto | Persistencia de Guardián y perfiles verificada por HTTP y MongoDB. Falta validar la recarga React → Express → MongoDB en una sola prueba |
 | PIN-01 | PIN temporal válido | Sesión limitada en [autenticación infantil][child-mongo] | Autoriza el cambio obligatorio | Cubierto | POST /api/child/login y prueba de ruta protegida |
 | PIN-02 | PIN incorrecto | Credenciales erróneas en [servicio infantil][child-service] | Rechazo sin autorización | Cubierto | Servicio y ruta protegida con MongoDB temporal |
 | PIN-03 | Acceso protegido antes del cambio | Lecciones protegidas en [autenticación infantil][child-mongo] | Impide aprender antes del cambio | Parcialmente cubierto | Falta confirmar con CIB-33 el contrato de editar el perfil propio |
@@ -29,7 +29,7 @@ Verificar registro, autenticación, sesiones, aislamiento familiar, validación 
 
 ## Ejecución y alcance de la evidencia
 
-La ejecución anterior sobre f244e948 es histórica. La preparación actual integra CIB-20 y CIB-32 de main en 3155e3a. En esta rama pasaron 8 pruebas focalizadas de salud y errores HTTP y 28 pruebas de integración del Guardián y el flujo infantil con MongoDB temporal. La matriz tiene 15 escenarios cubiertos y 5 parcialmente cubiertos. Esta evidencia es local.
+Esta preparación incorpora main en da3b320 (#17, #20, #24 y #25). La matriz conserva 15 escenarios cubiertos y 5 parcialmente cubiertos. La recuperación y revocación comparten la colección de sesiones, pero se verifican con dos instancias Express y dos conexiones independientes. Las comprobaciones de cabeceras y del contrato de errores de #20 permanecen en las pruebas raíz.
 
 Validaciones HTTP adicionales del PR: 404 web sin trazas en [pruebas de salud][health], 404 JSON con solo el mensaje público y 400 con el código vigente `INVALID_INPUT` en [pruebas raíz][root-test].
 
@@ -53,7 +53,7 @@ La suite MongoDB usa la base exclusiva de pruebas `ciberheroes_ci` en loopback, 
 
 ## Dependencias y cierre
 
-CIB-19, CIB-20, CIB-27 y CIB-32 ya aportan evidencias en main. El contrato integrado usa /api/child/family/select, /api/child/login y /api/child/change-pin. La búsqueda del PR #17 no es necesaria para ejecutar estas pruebas. Falta acordar el alcance de CIB-33 para editar el perfil propio y completar la recarga integral, la desconexión controlada y la verificación de límites en Render. CIB-23 permanece abierto.
+CIB-19, CIB-20, CIB-27 y CIB-32 ya aportan evidencias en main. El contrato integrado usa /api/child/family/select, /api/child/login y /api/child/change-pin. CIB-21 (#17) aporta pruebas de interfaz sobre selección de familia y perfiles, pero no sustituye una recarga integral con el backend real. Falta acordar el alcance de CIB-33 para editar el perfil propio y completar la recarga integral, la desconexión controlada y la verificación de límites en Render. CIB-23 permanece abierto.
 
 [child-mongo]: ../backend/tests/child-auth.integration.test.js
 [child-service]: ../backend/tests/child-auth.service.test.js

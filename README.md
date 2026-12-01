@@ -115,7 +115,7 @@ Para conectar MongoDB en local, crea `backend/.env` tomando como base `backend/.
 
 #### Recuperación de contraseña e inicio social
 
-La recuperación de contraseña envía un enlace de un solo uso por SMTP. Configura `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_FROM` y, si el servidor lo requiere, `SMTP_USER` y `SMTP_PASSWORD`. `FRONTEND_URL` debe apuntar a la aplicación. Sin SMTP válido, la opción de recuperación informa que aún no está habilitada.
+La recuperación de contraseña envía un enlace de un solo uso mediante Gmail API con OAuth2. Configura `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` y `GMAIL_SENDER_EMAIL`; habilita Gmail API y autoriza el scope `https://www.googleapis.com/auth/gmail.send` para ese refresh token. `FRONTEND_URL` debe apuntar a la aplicación. Sin la configuración completa, la opción de recuperación informa que aún no está habilitada.
 
 Google y Facebook permanecen desactivados hasta configurar sus credenciales en `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` y `FACEBOOK_CLIENT_ID` / `FACEBOOK_CLIENT_SECRET`. Registra en cada proveedor las URL de callback:
 

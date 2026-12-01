@@ -65,11 +65,24 @@ beforeEach(() => {
   app = baseApp.createApp({ sessionMiddleware: createSessionMiddleware() });
 });
 
-test('publica únicamente los proveedores configurados y disponibilidad SMTP', async () => {
+test('publica únicamente los proveedores configurados y disponibilidad de recuperación', async () => {
   getPasswordResetMailConfig.mockReturnValueOnce(null);
   const response = await request(app).get('/api/auth/providers').expect(200);
   expect(response.body).toEqual({ passwordReset: false, google: true, facebook: false });
   expect(createSocialAuth).toHaveBeenCalled();
+});
+
+test('publica la recuperación habilitada sin exponer la configuración de Gmail', async () => {
+  getPasswordResetMailConfig.mockReturnValueOnce({
+    clientId: 'private-client-id',
+    clientSecret: 'private-client-secret',
+    refreshToken: 'private-refresh-token'
+  });
+
+  const response = await request(app).get('/api/auth/providers').expect(200);
+
+  expect(response.body).toEqual({ passwordReset: true, google: true, facebook: false });
+  expect(JSON.stringify(response.body)).not.toContain('private-');
 });
 
 test('inicia el flujo de Google y rechaza el acceso social deshabilitado', async () => {
