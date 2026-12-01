@@ -586,6 +586,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     });
   });
 
+  // Incluye registro y dos accesos con scrypt sobre Mongo real.
   test('logout destruye la sesión infantil y un perfil eliminado pierde acceso', async () => {
     const guardianAgent = await registerGuardian('guardian-logout@example.com');
     const profile = await createChildProfile(guardianAgent);
@@ -609,7 +610,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await guardianAgent.delete(`/api/guardian/profiles/${profile.id}`).expect(200);
     await activeChildAgent.get('/api/lecciones')
       .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
-  });
+  }, 30000);
 
   test('logout común cierra selección familiar y sesión de cambio de PIN', async () => {
     const guardianAgent = await registerGuardian('guardian-child-logout-states@example.com');
