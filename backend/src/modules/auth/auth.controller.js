@@ -2,13 +2,20 @@ const {
   registerGuardian,
   loginGuardian
 } = require('./auth.service');
+const {
+  requestGuardianPasswordReset,
+  resetGuardianPassword
+} = require('./password-reset.service');
 
 function registrationWithoutSession(req, res, result) {
   clearGuardianCookie(res);
   const complete = () => {
     // Evitar que express-session vuelva a guardar una sesión incompleta al responder.
     req.session = null;
-    return res.status(201).json({ ...result, sessionCreated: false });
+    return res.status(201).json({
+      guardian: result.guardian,
+      sessionCreated: false
+    });
   };
   if (req.session?.destroy) return req.session.destroy(complete);
   return complete();
@@ -24,13 +31,15 @@ async function registerGuardianController(req, res) {
       }
 
       req.session.guardianId = result.guardian.id;
+      req.session.authVersion = result.authVersion || 0;
+      req.session.sessionRole = 'guardian';
 
       req.session.save((saveError) => {
         if (saveError) {
           return registrationWithoutSession(req, res, result);
         }
 
-        return res.status(201).json(result);
+        return res.status(201).json({ guardian: result.guardian });
       });
     });
   } catch (error) {
@@ -61,6 +70,8 @@ async function loginGuardianController(req, res) {
       }
 
       req.session.guardianId = result.guardian.id;
+      req.session.authVersion = result.authVersion || 0;
+      req.session.sessionRole = 'guardian';
 
       req.session.save((saveError) => {
         if (saveError) {
@@ -69,7 +80,7 @@ async function loginGuardianController(req, res) {
           });
         }
 
-        return res.status(200).json(result);
+        return res.status(200).json({ guardian: result.guardian });
       });
     });
   } catch (error) {
@@ -128,8 +139,44 @@ function logoutGuardianController(req, res) {
   });
 }
 
+async function requestGuardianPasswordResetController(req, res) {
+  try {
+    await requestGuardianPasswordReset(req.body);
+    return res.status(202).json({
+      message: 'Si el correo está registrado, recibirás instrucciones para restablecer tu contraseña.'
+    });
+  } catch (error) {
+    if (error.code === 'EMAIL_SERVICE_NOT_CONFIGURED') {
+      return res.status(503).json({ error: 'EMAIL_SERVICE_UNAVAILABLE' });
+    }
+
+    return res.status(500).json({ error: 'INTERNAL_SERVER_ERROR' });
+  }
+}
+
+async function resetGuardianPasswordController(req, res) {
+  try {
+    await resetGuardianPassword(req.body);
+    return res.status(200).json({
+      message: 'La contraseña se actualizó. Inicia sesión con tu nueva contraseña.'
+    });
+  } catch (error) {
+    if (error.code === 'INVALID_INPUT') {
+      return res.status(400).json({ error: 'INVALID_INPUT' });
+    }
+
+    if (error.code === 'INVALID_OR_EXPIRED_RESET_TOKEN') {
+      return res.status(400).json({ error: 'INVALID_OR_EXPIRED_RESET_TOKEN' });
+    }
+
+    return res.status(500).json({ error: 'INTERNAL_SERVER_ERROR' });
+  }
+}
+
 module.exports = {
   registerGuardianController,
   loginGuardianController,
-  logoutGuardianController
+  logoutGuardianController,
+  requestGuardianPasswordResetController,
+  resetGuardianPasswordController
 };

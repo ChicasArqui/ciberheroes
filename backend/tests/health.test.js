@@ -3,7 +3,7 @@ jest.mock('../src/config/database', () => ({
 }));
 
 const { getDatabaseStatus } = require('../src/config/database');
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const app = require('../src/app');
 
 describe('API CiberHeroes', () => {

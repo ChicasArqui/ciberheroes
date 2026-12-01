@@ -1,4 +1,4 @@
-const request = require('supertest');
+const request = require('../backend/tests/helpers/supertest');
 const app = require('../app');
 
 test('GET / serves the React build and its JavaScript entry point', async () => {

@@ -59,6 +59,7 @@ async function registerGuardian({ email, password } = {}) {
         );
 
         guardianData = {
+          authVersion: guardian.authVersion || 0,
           guardian: {
             id: guardian._id.toString(),
             email: guardian.email
@@ -99,14 +100,15 @@ async function loginGuardian({ email, password } = {}) {
 
   const guardian = await Guardian.findOne({
     email: normalizedEmail
-  }).select('+passwordHash');
+  }).select('+passwordHash +authVersion');
 
   const passwordMatches = await verifyPassword(password, guardian?.passwordHash || DUMMY_PASSWORD_HASH);
-  if (!guardian || !passwordMatches) {
+  if (!guardian || !guardian.passwordHash || !passwordMatches) {
     throw createRegistrationError('INVALID_CREDENTIALS');
   }
 
   return {
+    authVersion: guardian.authVersion || 0,
     guardian: {
       id: guardian._id.toString(),
       email: guardian.email

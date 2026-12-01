@@ -2,7 +2,7 @@ jest.mock('../src/modules/auth/auth.service', () => ({
   registerGuardian: jest.fn(), loginGuardian: jest.fn()
 }));
 
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const { RateLimiterMemory } = require('rate-limiter-flexible');
 const baseApp = require('../src/app');
 const { loginGuardian, registerGuardian } = require('../src/modules/auth/auth.service');

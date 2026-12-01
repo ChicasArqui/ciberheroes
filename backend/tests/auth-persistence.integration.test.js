@@ -1,7 +1,7 @@
 const os = require('node:os');
 const mongoose = require('mongoose');
 const { MongoStore } = require('connect-mongo');
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const baseApp = require('../src/app');
 const { createSessionMiddleware } = require('../src/config/session');
 const Guardian = require('../src/modules/auth/guardian.model');
