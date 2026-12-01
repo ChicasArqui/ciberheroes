@@ -128,7 +128,7 @@ describe('búsqueda y selección familiar', () => {
   it.each(['  ', 'ABC-1234', 'ABC123'])('rechaza el código inválido %s sin consultar la API', async (code) => {
     render(<ChildAccessPage onExit={vi.fn()} />);
     await submitCode(code);
-    expect((await screen.findByRole('alert')).textContent).toContain('ocho letras o números');
+    expect((await screen.findByRole('alert')).textContent).toContain('ocho caracteres');
     expect(api.selectChildFamily).not.toHaveBeenCalled();
   });
 

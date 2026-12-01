@@ -111,8 +111,8 @@ export default function ChildAccessPage({ onExit }) {
     event.preventDefault();
     const normalizedCode = familyCode.trim().toUpperCase();
 
-    if (!/^[A-Z0-9]{8}$/.test(normalizedCode)) {
-      setMessage('Ingresa un código familiar de ocho letras o números.');
+    if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(normalizedCode)) {
+      setMessage('Ingresa los ocho caracteres del código familiar.');
       return;
     }
     setIsSubmitting(true);
@@ -144,7 +144,10 @@ export default function ChildAccessPage({ onExit }) {
       const result = await getChildSession();
       await showValidatedSession(result.profile);
     } catch (error) {
-      if (error.status === 401 && error.code !== 'INVALID_CREDENTIALS') {
+      if (error.resetSelection) {
+        returnToFamily();
+        setMessage('La selección venció. Ingresa nuevamente el código familiar.');
+      } else if (error.status === 401 && error.code !== 'INVALID_CREDENTIALS') {
         clearChildData();
         setPhase('family');
         setMessage('La selección venció. Ingresa nuevamente el código familiar.');

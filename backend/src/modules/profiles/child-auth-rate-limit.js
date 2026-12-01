@@ -74,23 +74,11 @@ function createChildPinRateLimiter({
     return new mongoose.Types.ObjectId(profileId).toHexString();
   }
 
-  async function consume(profileId, ip) {
-    if (!profileLimiter || !ipLimiter) {
-      throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
-    }
-
-    if (!profileId || !ip) {
-      throw new Error('CHILD_PIN_LIMITER_INVALID_KEY');
-    }
-
-    const normalizedProfileId = normalizeProfileId(profileId);
-
+  async function consumeIp(ip) {
+    if (!ipLimiter) throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
+    if (!ip) throw new Error('CHILD_PIN_LIMITER_INVALID_KEY');
     try {
       await ipLimiter.consume(hashKey('ip', normalizeIp(ip)));
-      await profileLimiter.consume(
-        hashKey('profile', normalizedProfileId)
-      );
-
       return { allowed: true };
     } catch (error) {
       if (error instanceof RateLimiterRes) {
@@ -105,6 +93,29 @@ function createChildPinRateLimiter({
 
       throw error;
     }
+  }
+
+  async function consumeProfile(profileId) {
+    if (!profileLimiter) throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
+    const normalizedProfileId = normalizeProfileId(profileId);
+    try {
+      await profileLimiter.consume(hashKey('profile', normalizedProfileId));
+      return { allowed: true };
+    } catch (error) {
+      if (error instanceof RateLimiterRes) {
+        return {
+          allowed: false,
+          retryAfter: Math.max(1, Math.ceil(error.msBeforeNext / 1000))
+        };
+      }
+      throw error;
+    }
+  }
+
+  async function consume(profileId, ip) {
+    const ipResult = await consumeIp(ip);
+    if (!ipResult.allowed) return ipResult;
+    return consumeProfile(profileId);
   }
 
   async function reward(profileId) {
@@ -128,6 +139,8 @@ function createChildPinRateLimiter({
   return {
     ready: Promise.all(indexes),
     consume,
+    consumeIp,
+    consumeProfile,
     reward
   };
 }

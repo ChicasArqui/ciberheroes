@@ -7,7 +7,11 @@ const familySchema = new mongoose.Schema({
     unique: true,
     uppercase: true,
     trim: true,
-    match: /^[A-Z0-9]{8}$/
+    match: /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/
+  },
+  active: {
+    type: Boolean,
+    default: true
   }
 }, { timestamps: true });
 

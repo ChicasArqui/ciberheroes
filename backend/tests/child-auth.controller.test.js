@@ -278,7 +278,7 @@ describe('Child authentication controller', () => {
       expect(res.body.error).toBe('INTERNAL_SERVER_ERROR');
     });
 
-    test('devuelve 500 si falla la regeneración de sesión al iniciar sesión', async () => {
+    test('devuelve 503 si falla la regeneración de sesión al iniciar sesión', async () => {
       authenticateChild.mockResolvedValue({
         profileId: 'profile-1',
         nickname: 'Pipo',
@@ -302,11 +302,11 @@ describe('Child authentication controller', () => {
 
       await loginChildController(req, res);
 
-      expect(res.statusCode).toBe(500);
-      expect(res.body.error).toBe('INTERNAL_SERVER_ERROR');
+      expect(res.statusCode).toBe(503);
+      expect(res.body.error).toBe('SESSION_UPDATE_FAILED');
     });
 
-    test('devuelve 500 si falla el guardado de sesión al iniciar sesión', async () => {
+    test('devuelve 503 si falla el guardado de sesión al iniciar sesión', async () => {
       authenticateChild.mockResolvedValue({
         profileId: 'profile-1',
         nickname: 'Pipo',
@@ -330,8 +330,9 @@ describe('Child authentication controller', () => {
 
       await loginChildController(req, res);
 
-      expect(res.statusCode).toBe(500);
-      expect(res.body.error).toBe('INTERNAL_SERVER_ERROR');
+      expect(res.statusCode).toBe(503);
+      expect(res.body.error).toBe('SESSION_UPDATE_FAILED');
+      expect(res.cookies['ciberheroes.sid']).toBeDefined();
     });
 
     test('devuelve 403 si el cambio de PIN no está permitido', async () => {

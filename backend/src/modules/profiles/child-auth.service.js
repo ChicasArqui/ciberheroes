@@ -7,11 +7,22 @@ const {
 } = require('../auth/password.service');
 
 const PIN_PATTERN = /^\d{6}$/;
+const FAMILY_CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/;
+let dummyPinHashPromise;
 
 function createAuthError(code) {
   const error = new Error(code);
   error.code = code;
   return error;
+}
+
+function getDummyPinHash() {
+  if (!dummyPinHashPromise) {
+    dummyPinHashPromise = Promise.resolve(
+      hashPassword('child-auth-timing-comparison')
+    );
+  }
+  return dummyPinHashPromise;
 }
 
 function isTemporaryPinExpired(profile, now = Date.now()) {
@@ -30,36 +41,59 @@ async function authenticateChild(
   ip,
   familyId
 ) {
-  // Validar las credenciales antes de consultar el limitador.
-  if (
-    !mongoose.isValidObjectId(profileId) ||
-    !mongoose.isValidObjectId(familyId) ||
-    typeof temporaryPin !== 'string' ||
-    !PIN_PATTERN.test(temporaryPin)
-  ) {
-    throw createAuthError('INVALID_CREDENTIALS');
+  let ipLimit;
+  try {
+    ipLimit = typeof rateLimiter?.consumeIp === 'function'
+      ? await rateLimiter.consumeIp(ip)
+      : { allowed: true };
+  } catch (error) {
+    if (!error.code) error.code = 'CHILD_RATE_LIMITER_UNAVAILABLE';
+    throw error;
   }
 
-  const normalizedProfileId =
-    new mongoose.Types.ObjectId(profileId).toHexString();
+  if (!ipLimit.allowed) {
+    const error = createAuthError('TOO_MANY_REQUESTS');
+    error.retryAfter = ipLimit.retryAfter;
+    throw error;
+  }
 
   if (typeof ip !== 'string' || !ip.trim()) {
+    throw createAuthError('CLIENT_IP_INVALID');
+  }
+
+  if (typeof temporaryPin !== 'string' || !PIN_PATTERN.test(temporaryPin)) {
+    throw createAuthError('INVALID_INPUT');
+  }
+  if (!mongoose.isValidObjectId(profileId)) {
+    throw createAuthError('INVALID_INPUT');
+  }
+
+  if (!mongoose.isValidObjectId(familyId)) {
+    await verifyPassword(temporaryPin, await getDummyPinHash());
     throw createAuthError('INVALID_CREDENTIALS');
   }
 
+  const normalizedProfileId = new mongoose.Types.ObjectId(profileId).toHexString();
   const profile = await ChildProfile.findOne({
     _id: normalizedProfileId,
     familyId,
     active: true
-  })
-    .select('+pinHash');
+  }).select('+pinHash');
 
   if (!profile) {
+    await verifyPassword(temporaryPin, await getDummyPinHash());
     throw createAuthError('INVALID_CREDENTIALS');
   }
 
-  // Contabilizar solo intentos dirigidos a perfiles de la familia seleccionada.
-  const limit = await rateLimiter.consume(normalizedProfileId, ip);
+  let limit;
+  try {
+    limit = typeof rateLimiter?.consumeProfile === 'function'
+      ? await rateLimiter.consumeProfile(normalizedProfileId)
+      : await rateLimiter.consume(normalizedProfileId, ip);
+  } catch (error) {
+    error.code = 'CHILD_RATE_LIMITER_UNAVAILABLE';
+    throw error;
+  }
 
   if (!limit.allowed) {
     const error = createAuthError('TOO_MANY_REQUESTS');
@@ -67,23 +101,21 @@ async function authenticateChild(
     throw error;
   }
 
-  if (
-    profile.mustChangePin &&
-    isTemporaryPinExpired(profile)
-  ) {
-    throw createAuthError('INVALID_CREDENTIALS');
-  }
-
   const validPin = await verifyPassword(
     temporaryPin,
     profile.pinHash
   );
 
-  if (!validPin) {
+  if (!validPin || (profile.mustChangePin && isTemporaryPinExpired(profile))) {
     throw createAuthError('INVALID_CREDENTIALS');
   }
 
-  await rateLimiter.reward(normalizedProfileId);
+  try {
+    await rateLimiter.reward(normalizedProfileId);
+  } catch (error) {
+    error.code = 'CHILD_RATE_LIMITER_UNAVAILABLE';
+    throw error;
+  }
 
   return {
     profileId: profile._id,
@@ -100,11 +132,17 @@ async function getChildProfilesForFamily(familyCode) {
   }
 
   const normalizedCode = familyCode.trim().toUpperCase();
-  if (!/^[A-Z0-9]{8}$/.test(normalizedCode)) {
+  if (!FAMILY_CODE_PATTERN.test(normalizedCode)) {
     throw createAuthError('INVALID_INPUT');
   }
 
-  const family = await Family.findOne({ familyCode: normalizedCode })
+  const family = await Family.findOne({
+    familyCode: normalizedCode,
+    $or: [
+      { active: { $exists: false } },
+      { active: true }
+    ]
+  })
     .select('_id')
     .lean();
 

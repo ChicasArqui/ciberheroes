@@ -20,6 +20,9 @@ const {
   createChildFamilySelectionRateLimiter
 } = require('../src/modules/profiles/child-family-select-rate-limit');
 const {
+  createChildPinChangeRateLimiter
+} = require('../src/modules/profiles/child-pin-change-rate-limit');
+const {
   createGuardianProfileRateLimiters
 } = require('../src/modules/profiles/guardian-profile-rate-limit');
 const {
@@ -44,6 +47,8 @@ const OWNED_COLLECTIONS = [
   'child_pin_profile',
   'child_pin_ip',
   'child_family_select_ip',
+  'child_family_select_global',
+  'child_pin_change_profile',
   'guardian_profile_create',
   'guardian_profile_reset'
 ];
@@ -121,6 +126,11 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       dbName,
       secret
     });
+    const childPinChangeRateLimiter = createChildPinChangeRateLimiter({
+      storeClient,
+      dbName,
+      secret
+    });
     const guardianProfileRateLimiters = createGuardianProfileRateLimiters({
       storeClient,
       dbName,
@@ -131,6 +141,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       authRateLimiters.ready,
       childPinRateLimiter.ready,
       childFamilySelectionRateLimiter.ready,
+      childPinChangeRateLimiter.ready,
       guardianProfileRateLimiters.ready
     ]);
 
@@ -139,6 +150,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       authRateLimiters,
       childPinRateLimiter,
       childFamilySelectionRateLimiter,
+      childPinChangeRateLimiter,
       guardianProfileRateLimiters
     });
   }, 30000);
@@ -399,7 +411,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     }`;
     const childAgent = request.agent(app);
 
-    for (let attempt = 0; attempt < 12; attempt += 1) {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
       await childAgent.post('/api/child/family/select')
         .send({ familyCode: invalidCode })
         .expect(404, { error: 'FAMILY_NOT_FOUND' });
@@ -411,7 +423,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .expect(429);
 
     expect(blockedSelection.body).toEqual({
-      error: 'TOO_MANY_REQUESTS',
+      error: 'FAMILY_LOOKUP_RATE_LIMITED',
       retryAfter: expect.any(Number)
     });
     expect(blockedSelection.headers['retry-after']).toBeTruthy();
@@ -435,13 +447,19 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(unchangedProfile.nickname).toBe('Pipo');
   });
 
-  test('la selección familiar reemplaza la sesión adulta y mantiene un único rol', async () => {
+  test('la búsqueda no reemplaza una sesión adulta y exige cerrar sesión para cambiar de rol', async () => {
     const guardianAgent = await registerGuardian('guardian-role-switch@example.com');
     const profile = await createChildProfile(guardianAgent);
     const family = await guardianAgent.get('/api/guardian/family').expect(200);
     const oldGuardianCookie = guardianAgent.initialSessionCookie;
 
-    const selection = await guardianAgent.post('/api/child/family/select')
+    await guardianAgent.post('/api/child/family/lookup')
+      .send({ familyCode: family.body.familyCode })
+      .expect(403, { error: 'INVALID_SESSION_STATE' });
+    await guardianAgent.get('/api/guardian/family').expect(200);
+
+    await guardianAgent.post('/api/auth/logout').expect(200);
+    const selection = await guardianAgent.post('/api/child/family/lookup')
       .send({ familyCode: family.body.familyCode })
       .expect(200);
     const selectedSessionCookie = selection.headers['set-cookie']
@@ -458,7 +476,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
         .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
     }
 
-    const login = await guardianAgent.post('/api/child/login')
+    const login = await guardianAgent.post('/api/child/pin/verify')
       .send({ profileId: profile.id, pin: '123456' })
       .expect(200);
     const childSessionCookie = login.headers['set-cookie']
