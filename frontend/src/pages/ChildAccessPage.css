@@ -15,3 +15,4 @@
 .child-lesson-card h2{margin:0 0 4px;font:800 20px 'Baloo 2',sans-serif}
 .child-lesson-card p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
 @media(max-width:600px){.child-space-heading{align-items:flex-start;flex-direction:column}.child-space-heading .button{width:100%}.child-access-actions{flex-direction:column}.child-access-actions .button{width:100%}}
+ .child-access-page .child-profile-options .role-art img{width:100%;height:100%;object-fit:contain;display:block}
