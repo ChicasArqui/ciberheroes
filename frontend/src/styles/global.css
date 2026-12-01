@@ -401,6 +401,23 @@
   }
 }
 
+button:not(:disabled) {
+  transition-duration: .12s;
+}
+
+button:not(:disabled):active,
+button:not(:disabled):hover:active {
+  transform: translateY(2px) scale(.98);
+  filter: brightness(.96);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active {
+    transform: none;
+  }
+}
+
 .service-status {
   font-variant-numeric: tabular-nums;
 }

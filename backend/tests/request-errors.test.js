@@ -1,4 +1,4 @@
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const baseApp = require('../src/app');
 
 describe('errores HTTP sin filtrar credenciales', () => {

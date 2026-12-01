@@ -10,7 +10,12 @@ const guardianSchema = new mongoose.Schema({
   },
   passwordHash: {
     type: String,
-    required: true,
+    required: false,
+    select: false
+  },
+  authVersion: {
+    type: Number,
+    default: 0,
     select: false
   },
   familyId: {
