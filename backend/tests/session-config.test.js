@@ -1,6 +1,6 @@
 const express = require('express');
 const session = require('express-session');
-const request = require('supertest');
+const request = require('./helpers/supertest');
 const { MongoStore } = require('connect-mongo');
 const { createSessionMiddleware } = require('../src/config/session');
 

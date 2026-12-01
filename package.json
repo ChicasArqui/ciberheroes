@@ -18,7 +18,8 @@
   "jest": {
     "testEnvironment": "node",
     "testMatch": [
-      "**/tests/**/*.js"
+      "**/tests/**/*.test.js",
+      "**/tests/test_app.js"
     ],
     "collectCoverage": true,
     "collectCoverageFrom": [

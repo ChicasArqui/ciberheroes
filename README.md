@@ -111,7 +111,18 @@ npm ci --prefix backend
 npm ci --prefix frontend
 ```
 
-Para conectar MongoDB en local, crea `backend/.env` tomando como base `backend/.env.example` (define `PORT=3000` y `MONGODB_URI=mongodb://127.0.0.1:27017/ciberheroes`). El backend carga este archivo tanto al iniciarlo desde la raíz como desde `backend/`. No agregues `.env` al repositorio.
+Para conectar MongoDB en local, crea `backend/.env` tomando como base `backend/.env.example` (define `PORT=3000`, `APP_ORIGIN=http://localhost:5173` al usar Vite y `MONGODB_URI=mongodb://127.0.0.1:27017/ciberheroes`). `APP_ORIGIN` debe ser el origen exacto del navegador, sin ruta ni barra final; el servidor rechaza mutaciones si falta o no es válido. En producción, usa el dominio HTTPS público de la aplicación, que sirve React y API desde el mismo origen. El backend carga este archivo tanto al iniciarlo desde la raíz como desde `backend/`. No agregues `.env` al repositorio.
+
+#### Recuperación de contraseña e inicio social
+
+La recuperación de contraseña envía un enlace de un solo uso mediante Gmail API con OAuth2. Configura `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` y `GMAIL_SENDER_EMAIL`; habilita Gmail API y autoriza el scope `https://www.googleapis.com/auth/gmail.send` para ese refresh token. `FRONTEND_URL` debe apuntar a la aplicación. Sin la configuración completa, la opción de recuperación informa que aún no está habilitada.
+
+Google y Facebook permanecen desactivados hasta configurar sus credenciales en `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` y `FACEBOOK_CLIENT_ID` / `FACEBOOK_CLIENT_SECRET`. Registra en cada proveedor las URL de callback:
+
+- Local: `http://localhost:3000/api/auth/google/callback` y `http://localhost:3000/api/auth/facebook/callback`.
+- Producción: las mismas rutas sobre el dominio público HTTPS del backend; configura además `PUBLIC_API_URL` y `FRONTEND_URL` con sus dominios HTTPS.
+
+Guarda todas las credenciales solo en `backend/.env` local o en el gestor de secretos del despliegue. Las cuentas sociales no se vinculan automáticamente a cuentas de correo existentes; el usuario debe iniciar sesión con su método actual. El endpoint `GET /api/auth/providers` indica qué métodos están habilitados.
 
 ### 4. Build y ejecución en local
 
@@ -191,7 +202,7 @@ node scripts/verify-deployment.cjs http://localhost:3000 --require-database
 
 El workflow despliega a Dev automáticamente después de las comprobaciones en `main` y falla si el smoke test no confirma que MongoDB está conectado. Prod solo se puede solicitar manualmente desde Actions en `main`; el job utiliza el Environment `production`.
 
-En Render Dev, configura `MONGODB_URI` como variable privada del servicio y permite la conexión desde Atlas. Render asigna `PORT`; no agregues credenciales ni URI al repositorio ni a los logs.
+En Render Dev, configura `APP_ORIGIN` con el origen HTTPS exacto del servicio publicado (sin ruta ni barra final) y `MONGODB_URI` como variable privada del servicio; permite la conexión desde Atlas. Render asigna `PORT`; no agregues credenciales ni URI al repositorio ni a los logs.
 
 Para exigir aprobación antes de que se ejecute el job, una persona administradora debe configurar en GitHub **Settings → Environments → production → Required reviewers** y guardar `RENDER_PROD_HOOK` como secreto de ese Environment (no como secreto general del repositorio). La protección del Environment es una configuración de GitHub y debe verificarse allí; el archivo del workflow por sí solo no puede imponerla.
 
