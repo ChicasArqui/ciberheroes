@@ -87,7 +87,7 @@ function createMimeMessage(email, resetUrl, senderEmail) {
   return [
     `From: ${senderEmail}`,
     `To: ${email}`,
-    `Subject: =?UTF-8?B?${encodedSubject}?=`,
+    `Subject: ${encodedSubject}`,
     'MIME-Version: 1.0',
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
     '',

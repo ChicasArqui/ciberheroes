@@ -160,9 +160,10 @@ test('renueva OAuth2 con el refresh token y envía el correo mediante Gmail API'
   const mimeMessage = Buffer.from(raw, 'base64url').toString('utf8');
   expect(mimeMessage).toContain('From: sender@example.test');
   expect(mimeMessage).toContain('To: guardian@example.test');
-  const encodedSubject = getMimeHeader(mimeMessage, 'Subject')
-    .match(/=\?UTF-8\?B\?[^?]+\?=/g) || [];
+  const subjectHeader = getMimeHeader(mimeMessage, 'Subject');
+  const encodedSubject = subjectHeader.match(/=\?UTF-8\?B\?[^?]+\?=/g) || [];
   expect(encodedSubject.length).toBeGreaterThan(1);
+  expect(subjectHeader).toBe(encodedSubject.join(' '));
   expect(encodedSubject.every(word => word.length <= 75)).toBe(true);
   expect(encodedSubject.map(word => (
     Buffer.from(word.slice('=?UTF-8?B?'.length, -2), 'base64').toString('utf8')
