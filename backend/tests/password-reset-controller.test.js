@@ -30,7 +30,7 @@ test('responde con el mismo mensaje genérico para solicitudes válidas', async 
   expect(response.body).not.toHaveProperty('emailExists');
 });
 
-test('expone que SMTP debe configurarse sin revelar datos de la cuenta', async () => {
+test('expone que el envío de correo debe configurarse sin revelar datos de la cuenta', async () => {
   requestGuardianPasswordReset.mockRejectedValue(
     Object.assign(new Error('EMAIL_SERVICE_NOT_CONFIGURED'), {
       code: 'EMAIL_SERVICE_NOT_CONFIGURED'

@@ -44,7 +44,7 @@ export default function GuardianLoginPage({ onRegister, onAuthenticated }) {
             setResetSubmitted(true);
         } catch (error) {
             if (error.code === 'EMAIL_SERVICE_UNAVAILABLE') {
-                setFormMessage('La recuperación aún no está habilitada. El servidor necesita configurar el correo SMTP.');
+                setFormMessage('La recuperación aún no está habilitada. El servidor necesita configurar el envío mediante Gmail.');
             } else if (error.code === 'TOO_MANY_REQUESTS') {
                 const minutes = Math.max(1, Math.ceil(error.retryAfter / 60) || 1);
                 setFormMessage(`Demasiadas solicitudes. Vuelve a intentarlo en ${minutes} min.`);
