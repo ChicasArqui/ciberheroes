@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Check, Copy, LogOut, Plus, RefreshCw, ShieldCheck, UsersRound, Pencil, LockKeyhole, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Eye, EyeOff, LogOut, Plus, RefreshCw, ShieldCheck, UsersRound, Pencil, LockKeyhole, Sparkles, Trash2 } from 'lucide-react';
 import { createChildProfile, getChildProfiles, getGuardianFamily, logoutGuardian, updateChildProfile, resetChildProfilePin, deleteChildProfile } from '../services/api.js';
 import FamilyCodeDisplay from '../components/FamilyCodeDisplay.jsx';
 import './GuardianSpacePage.css';
@@ -44,6 +44,7 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
   ));
   const [confirmationPin, setConfirmationPin] = useState('');
   const [showPin, setShowPin] = useState(false);
+  const [showConfirmationPin, setShowConfirmationPin] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [error, setError] = useState('');
 
@@ -208,8 +209,15 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
                 spellCheck="false"
               />
               <div className="cib20-form-pin-actions">
-                <button type="button" onClick={() => setShowPin((value) => !value)} disabled={isSaving}>
-                  <LockKeyhole size={15} /> {showPin ? 'Mostrar PIN' : 'Ocultar PIN'}
+                <button
+                  type="button"
+                  onClick={() => setShowPin((value) => !value)}
+                  aria-label={showPin ? 'Mostrar PIN temporal generado' : 'Ocultar PIN temporal generado'}
+                  aria-pressed={!showPin}
+                  disabled={isSaving}
+                >
+                  {showPin ? <Eye size={15} /> : <EyeOff size={15} />}
+                  {showPin ? 'Mostrar PIN' : 'Ocultar PIN'}
                 </button>
                 <button type="button" onClick={() => {
                   setTemporaryPin(generateTemporaryPin());
@@ -228,22 +236,38 @@ function ProfileForm({ initialProfile, onCancel, onSave, isSaving }) {
                   Confirmar PIN temporal
                 </label>
 
-                <input
-                  id="confirm-temporary-pin"
-                  className="cib20-form-input"
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  pattern="[0-9]{6}"
-                  value={confirmationPin}
-                  onChange={(event) => {
-                    setConfirmationPin(event.target.value.replace(/\D/g, ''));
-                    setError('');
-                  }}
-                  placeholder="Ingresa nuevamente los 6 dígitos"
-                  autoComplete="off"
-                  required
-                />
+                <div className="cib20-pin-confirmation-control">
+                  <input
+                    id="confirm-temporary-pin"
+                    className="cib20-form-input"
+                    type={showConfirmationPin ? 'text' : 'password'}
+                    inputMode="numeric"
+                    maxLength={6}
+                    pattern="[0-9]{6}"
+                    value={confirmationPin}
+                    onChange={(event) => {
+                      setConfirmationPin(event.target.value.replace(/\D/g, ''));
+                      setError('');
+                    }}
+                    placeholder="Ingresa nuevamente los 6 dígitos"
+                    autoComplete="off"
+                    required
+                  />
+                  <button
+                    className="cib20-pin-visibility"
+                    type="button"
+                    onClick={() => setShowConfirmationPin((visible) => !visible)}
+                    aria-label={showConfirmationPin
+                      ? 'Ocultar confirmación del PIN'
+                      : 'Mostrar confirmación del PIN'}
+                    aria-pressed={showConfirmationPin}
+                    disabled={isSaving}
+                  >
+                    {showConfirmationPin
+                      ? <EyeOff aria-hidden="true" size={20} />
+                      : <Eye aria-hidden="true" size={20} />}
+                  </button>
+                </div>
 
                 <span className="cib20-form-hint">
                   Confirma el PIN generado para evitar errores al compartirlo.
@@ -326,6 +350,7 @@ function PinResetForm({ profile, onCancel, onReset, isSaving }) {
   const [temporaryPin, setTemporaryPin] = useState(generateTemporaryPin);
   const [confirmationPin, setConfirmationPin] = useState('');
   const [showPin, setShowPin] = useState(false);
+  const [showConfirmationPin, setShowConfirmationPin] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [error, setError] = useState('');
 
@@ -415,8 +440,15 @@ function PinResetForm({ profile, onCancel, onReset, isSaving }) {
               spellCheck="false"
             />
             <div className="cib20-form-pin-actions">
-              <button type="button" onClick={() => setShowPin((value) => !value)} disabled={isSaving}>
-                <LockKeyhole size={15} /> {showPin ? 'Mostrar PIN' : 'Ocultar PIN'}
+              <button
+                type="button"
+                onClick={() => setShowPin((value) => !value)}
+                aria-label={showPin ? 'Mostrar PIN temporal generado' : 'Ocultar PIN temporal generado'}
+                aria-pressed={!showPin}
+                disabled={isSaving}
+              >
+                {showPin ? <Eye size={15} /> : <EyeOff size={15} />}
+                {showPin ? 'Mostrar PIN' : 'Ocultar PIN'}
               </button>
               <button type="button" onClick={() => {
                 setTemporaryPin(generateTemporaryPin());
@@ -432,22 +464,38 @@ function PinResetForm({ profile, onCancel, onReset, isSaving }) {
             </div>
             <div className="cib20-form-field cib20-form-pin-confirmation">
               <label htmlFor="confirm-reset-pin">Confirmar PIN temporal</label>
-              <input
-                id="confirm-reset-pin"
-                className="cib20-form-input"
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                pattern="[0-9]{6}"
-                value={confirmationPin}
-                onChange={(event) => {
-                  setConfirmationPin(event.target.value.replace(/\D/g, ''));
-                  setError('');
-                }}
-                placeholder="Ingresa nuevamente los 6 dígitos"
-                autoComplete="off"
-                required
-              />
+              <div className="cib20-pin-confirmation-control">
+                <input
+                  id="confirm-reset-pin"
+                  className="cib20-form-input"
+                  type={showConfirmationPin ? 'text' : 'password'}
+                  inputMode="numeric"
+                  maxLength={6}
+                  pattern="[0-9]{6}"
+                  value={confirmationPin}
+                  onChange={(event) => {
+                    setConfirmationPin(event.target.value.replace(/\D/g, ''));
+                    setError('');
+                  }}
+                  placeholder="Ingresa nuevamente los 6 dígitos"
+                  autoComplete="off"
+                  required
+                />
+                <button
+                  className="cib20-pin-visibility"
+                  type="button"
+                  onClick={() => setShowConfirmationPin((visible) => !visible)}
+                  aria-label={showConfirmationPin
+                    ? 'Ocultar confirmación del PIN'
+                    : 'Mostrar confirmación del PIN'}
+                  aria-pressed={showConfirmationPin}
+                  disabled={isSaving}
+                >
+                  {showConfirmationPin
+                    ? <EyeOff aria-hidden="true" size={20} />
+                    : <Eye aria-hidden="true" size={20} />}
+                </button>
+              </div>
               <span className="cib20-form-hint">Confirma el PIN generado para evitar errores al compartirlo.</span>
             </div>
             {copyStatus && <p className="cib20-form-copy-status" role="status">{copyStatus}</p>}

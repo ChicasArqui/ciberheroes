@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import {
   changeChildPin,
   getApiErrorMessage,
@@ -18,6 +19,8 @@ export default function ChildAccessPage({ onExit }) {
   const [pin, setPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmationPin, setConfirmationPin] = useState('');
+  const [showNewPin, setShowNewPin] = useState(false);
+  const [showConfirmationPin, setShowConfirmationPin] = useState(false);
   const [lessons, setLessons] = useState([]);
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -308,35 +311,63 @@ export default function ChildAccessPage({ onExit }) {
         <form className="guardian-form" onSubmit={handlePinChange}>
           <div className="guardian-field">
             <label htmlFor="new-child-pin">Nuevo PIN de seis dígitos</label>
-            <input
-              className="guardian-input"
-              id="new-child-pin"
-              type="password"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              autoComplete="new-password"
-              value={newPin}
-              onChange={(event) => setNewPin(event.target.value.replace(/\D/g, ''))}
-              disabled={isSubmitting}
-              required
-            />
+            <div className="child-pin-control">
+              <input
+                className="guardian-input"
+                id="new-child-pin"
+                type={showNewPin ? 'text' : 'password'}
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                autoComplete="new-password"
+                value={newPin}
+                onChange={(event) => setNewPin(event.target.value.replace(/\D/g, ''))}
+                disabled={isSubmitting}
+                required
+              />
+              <button
+                className="child-pin-visibility"
+                type="button"
+                onClick={() => setShowNewPin((visible) => !visible)}
+                aria-label={showNewPin ? 'Ocultar PIN nuevo' : 'Mostrar PIN nuevo'}
+                aria-pressed={showNewPin}
+                disabled={isSubmitting}
+              >
+                {showNewPin ? <EyeOff aria-hidden="true" size={20} /> : <Eye aria-hidden="true" size={20} />}
+              </button>
+            </div>
           </div>
           <div className="guardian-field">
             <label htmlFor="confirm-child-pin">Repite tu nuevo PIN</label>
-            <input
-              className="guardian-input"
-              id="confirm-child-pin"
-              type="password"
-              inputMode="numeric"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              autoComplete="new-password"
-              value={confirmationPin}
-              onChange={(event) => setConfirmationPin(event.target.value.replace(/\D/g, ''))}
-              disabled={isSubmitting}
-              required
-            />
+            <div className="child-pin-control">
+              <input
+                className="guardian-input"
+                id="confirm-child-pin"
+                type={showConfirmationPin ? 'text' : 'password'}
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                autoComplete="new-password"
+                value={confirmationPin}
+                onChange={(event) => setConfirmationPin(event.target.value.replace(/\D/g, ''))}
+                disabled={isSubmitting}
+                required
+              />
+              <button
+                className="child-pin-visibility"
+                type="button"
+                onClick={() => setShowConfirmationPin((visible) => !visible)}
+                aria-label={showConfirmationPin
+                  ? 'Ocultar confirmación del PIN'
+                  : 'Mostrar confirmación del PIN'}
+                aria-pressed={showConfirmationPin}
+                disabled={isSubmitting}
+              >
+                {showConfirmationPin
+                  ? <EyeOff aria-hidden="true" size={20} />
+                  : <Eye aria-hidden="true" size={20} />}
+              </button>
+            </div>
           </div>
           <button className="button button-primary guardian-submit" type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Guardando…' : 'Guardar PIN'}

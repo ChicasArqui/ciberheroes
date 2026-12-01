@@ -17,6 +17,9 @@ const {
   createChildPinRateLimiter
 } = require('../src/modules/profiles/child-auth-rate-limit');
 const {
+  createChildFamilySelectionRateLimiter
+} = require('../src/modules/profiles/child-family-select-rate-limit');
+const {
   createGuardianProfileRateLimiters
 } = require('../src/modules/profiles/guardian-profile-rate-limit');
 const {
@@ -40,6 +43,7 @@ const OWNED_COLLECTIONS = [
   'auth_register_email',
   'child_pin_profile',
   'child_pin_ip',
+  'child_family_select_ip',
   'guardian_profile_create',
   'guardian_profile_reset'
 ];
@@ -112,6 +116,11 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       dbName,
       secret
     });
+    const childFamilySelectionRateLimiter = createChildFamilySelectionRateLimiter({
+      storeClient,
+      dbName,
+      secret
+    });
     const guardianProfileRateLimiters = createGuardianProfileRateLimiters({
       storeClient,
       dbName,
@@ -121,6 +130,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await Promise.all([
       authRateLimiters.ready,
       childPinRateLimiter.ready,
+      childFamilySelectionRateLimiter.ready,
       guardianProfileRateLimiters.ready
     ]);
 
@@ -128,6 +138,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       sessionMiddleware,
       authRateLimiters,
       childPinRateLimiter,
+      childFamilySelectionRateLimiter,
       guardianProfileRateLimiters
     });
   }, 30000);
@@ -205,6 +216,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const profile = await ChildProfile.findById(profileId).select('familyId');
     const family = await Family.findById(profile.familyId).select('familyCode');
     return childAgent.post('/api/child/family/select')
+      .set('CF-Connecting-IP', '192.0.2.1')
       .send({ familyCode: family.familyCode })
       .expect(200);
   }
@@ -374,6 +386,53 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(firstFamilyProfiles.status).toBe(200);
     expect(firstFamilyProfiles.body.profiles).toHaveLength(1);
     expect(firstFamilyProfiles.body.profiles[0].nickname).toBe('Pipo');
+  });
+
+  test('limita la búsqueda familiar incluso cuando los códigos no existen', async () => {
+    const guardianAgent = await registerGuardian(
+      'guardian-family-select-limit@example.com'
+    );
+    await createChildProfile(guardianAgent);
+    const family = await guardianAgent.get('/api/guardian/family').expect(200);
+    const invalidCode = `${family.body.familyCode[0] === 'A' ? 'B' : 'A'}${
+      family.body.familyCode.slice(1)
+    }`;
+    const childAgent = request.agent(app);
+
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await childAgent.post('/api/child/family/select')
+        .send({ familyCode: invalidCode })
+        .expect(404, { error: 'FAMILY_NOT_FOUND' });
+    }
+
+    const blockedSelection = await childAgent
+      .post('/api/child/family/select')
+      .send({ familyCode: family.body.familyCode })
+      .expect(429);
+
+    expect(blockedSelection.body).toEqual({
+      error: 'TOO_MANY_REQUESTS',
+      retryAfter: expect.any(Number)
+    });
+    expect(blockedSelection.headers['retry-after']).toBeTruthy();
+  }, 30000);
+
+  test('impide que un Guardián elimine un perfil de otra familia', async () => {
+    const profileOwner = await registerGuardian(
+      'guardian-delete-owner@example.com'
+    );
+    const otherGuardian = await registerGuardian(
+      'guardian-delete-other@example.com'
+    );
+    const profile = await createChildProfile(profileOwner);
+
+    await otherGuardian
+      .delete(`/api/guardian/profiles/${profile.id}`)
+      .expect(404, { error: 'PROFILE_NOT_FOUND' });
+
+    const unchangedProfile = await ChildProfile.findById(profile.id);
+    expect(unchangedProfile.active).toBe(true);
+    expect(unchangedProfile.nickname).toBe('Pipo');
   });
 
   test('la selección familiar reemplaza la sesión adulta y mantiene un único rol', async () => {

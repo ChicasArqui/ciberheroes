@@ -45,7 +45,10 @@ function sessionMiddleware(req, res, next) {
 
 const app = baseApp.createApp({
   sessionMiddleware,
-  childPinRateLimiter: {}
+  childPinRateLimiter: {},
+  childFamilySelectionRateLimiter: {
+    consume: jest.fn().mockResolvedValue({ allowed: true })
+  }
 });
 
 describe('rutas de acceso infantil', () => {
@@ -69,6 +72,31 @@ describe('rutas de acceso infantil', () => {
       profiles: [{ id: PROFILE_ID, nickname: 'Pipo', avatarId: 'zorro' }]
     });
     expect(JSON.stringify(response.body)).not.toContain('familySelectionId');
+  });
+
+  test('devuelve 429 y Retry-After cuando se supera el límite de búsqueda', async () => {
+    const limitedApp = baseApp.createApp({
+      sessionMiddleware,
+      childPinRateLimiter: {},
+      childFamilySelectionRateLimiter: {
+        consume: jest.fn().mockResolvedValue({
+          allowed: false,
+          retryAfter: 600
+        })
+      }
+    });
+
+    const response = await request(limitedApp)
+      .post('/api/child/family/select')
+      .send({ familyCode: 'AB23CD45' })
+      .expect(429);
+
+    expect(response.headers['retry-after']).toBe('600');
+    expect(response.body).toEqual({
+      error: 'TOO_MANY_REQUESTS',
+      retryAfter: 600
+    });
+    expect(getChildProfilesForFamily).not.toHaveBeenCalled();
   });
 
   test('valida la sesión infantil y mantiene no-store en la respuesta', async () => {

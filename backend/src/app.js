@@ -10,6 +10,9 @@ const createChildAuthRoutes = require('./modules/profiles/child-auth.routes');
 const {
   createGuardianProfileRateLimiters
 } = require('./modules/profiles/guardian-profile-rate-limit');
+const {
+  createChildFamilySelectionRateLimiter
+} = require('./modules/profiles/child-family-select-rate-limit');
 
 const frontendDist = path.resolve(__dirname, '../../frontend/dist');
 
@@ -17,6 +20,7 @@ function createApp({
   sessionMiddleware,
   authRateLimiters = createAuthRateLimiters(),
   childPinRateLimiter,
+  childFamilySelectionRateLimiter = createChildFamilySelectionRateLimiter(),
   guardianProfileRateLimiters = createGuardianProfileRateLimiters()
 } = {}) {
   const app = express();
@@ -40,7 +44,10 @@ function createApp({
   app.use('/api/lecciones', learningRoutes);
   app.use('/api/auth', authRoutes(authRateLimiters));
   app.use('/api/guardian', createGuardianRoutes(guardianProfileRateLimiters));
-  app.use('/api/child', createChildAuthRoutes(childPinRateLimiter));
+  app.use(
+    '/api/child',
+    createChildAuthRoutes(childPinRateLimiter, childFamilySelectionRateLimiter)
+  );
 
   app.get('/health', (req, res) => {
     res.status(200).json({

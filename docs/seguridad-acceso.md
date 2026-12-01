@@ -77,6 +77,9 @@ Si falta configuración o falla el proveedor cuando la comprobación es necesari
 la respuesta es `503 AUTH_SERVICE_UNAVAILABLE`. Un token inválido o vencido produce
 `403 CHALLENGE_REQUIRED` y exige repetir la comprobación. Nunca se permite saltarla.
 Los límites temporales responden `429 TOO_MANY_REQUESTS` con `Retry-After` en segundos.
+La búsqueda `POST /api/child/family/select` permite doce intentos por IP en quince
+minutos; los códigos inexistentes también consumen el cupo para evitar enumerar
+familias. El contador compartido usa MongoDB y claves HMAC.
 
 Los contadores están en la misma base configurada por `MONGODB_URI`. El servidor
 espera la creación de los índices TTL y únicos antes de escuchar. La biblioteca
@@ -102,6 +105,9 @@ y también invalida las cookies firmadas anteriormente.
   no depende de que ese número represente todos los proxies de Render.
   Verificar en Dev que el sexto fallo de un correo desde una misma red devuelve
   429, incluso si se envían distintos valores de `X-Forwarded-For`.
+- Verificar que la decimotercera búsqueda familiar desde la misma IP en quince
+  minutos devuelve `429 TOO_MANY_REQUESTS`, incluso si las anteriores usaron
+  códigos inexistentes.
 - Tras diez fallos de un correo desde distintas IP, comprobar Turnstile real:
   solución válida, vencimiento y nuevo intento después de una contraseña incorrecta.
 - Registrar resultados y límites sin capturar cookies, tokens, contraseñas o URI privadas.

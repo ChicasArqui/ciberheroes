@@ -360,12 +360,21 @@ describe('recuperación de la sesión del Guardián', () => {
         const pinInput = await screen.findByLabelText('PIN temporal generado');
         const generatedPin = pinInput.value;
         expect(generatedPin).toMatch(/^\d{6}$/);
+        expect(pinInput.type).toBe('text');
+        fireEvent.click(screen.getByRole('button', { name: 'Ocultar PIN temporal generado' }));
+        expect(pinInput.value).toBe('••••••');
+        fireEvent.click(screen.getByRole('button', { name: 'Mostrar PIN temporal generado' }));
+        expect(pinInput.value).toBe(generatedPin);
 
         fireEvent.change(screen.getByLabelText('Apodo'), {
             target: { value: 'Luna' },
         });
 
-        fireEvent.change(screen.getByLabelText('Confirmar PIN temporal'), {
+        const confirmationInput = screen.getByLabelText('Confirmar PIN temporal');
+        expect(confirmationInput.type).toBe('password');
+        fireEvent.click(screen.getByRole('button', { name: 'Mostrar confirmación del PIN' }));
+        expect(confirmationInput.type).toBe('text');
+        fireEvent.change(confirmationInput, {
             target: { value: generatedPin },
         });
 
@@ -393,9 +402,18 @@ describe('recuperación de la sesión del Guardián', () => {
         render(<GuardianSpacePage onLogin={vi.fn()} />);
         fireEvent.click(await screen.findByRole('button', { name: 'Renovar PIN de Luna' }));
 
-        const pin = screen.getByLabelText('Nuevo PIN temporal generado').value;
+        const pinInput = screen.getByLabelText('Nuevo PIN temporal generado');
+        const pin = pinInput.value;
         expect(pin).toMatch(/^\d{6}$/);
-        fireEvent.change(screen.getByLabelText('Confirmar PIN temporal'), {
+        fireEvent.click(screen.getByRole('button', { name: 'Ocultar PIN temporal generado' }));
+        expect(pinInput.value).toBe('••••••');
+        fireEvent.click(screen.getByRole('button', { name: 'Mostrar PIN temporal generado' }));
+        expect(pinInput.value).toBe(pin);
+        const confirmationInput = screen.getByLabelText('Confirmar PIN temporal');
+        expect(confirmationInput.type).toBe('password');
+        fireEvent.click(screen.getByRole('button', { name: 'Mostrar confirmación del PIN' }));
+        expect(confirmationInput.type).toBe('text');
+        fireEvent.change(confirmationInput, {
             target: { value: pin },
         });
         fireEvent.click(screen.getByRole('button', { name: 'Renovar PIN' }));

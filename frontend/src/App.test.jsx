@@ -7,6 +7,7 @@ import App from './App.jsx';
 const {
   getGuardianFamily,
   getChildProfiles,
+  logoutChild,
   logoutGuardian,
   getChildSession,
   getChildLessons,
@@ -16,6 +17,7 @@ const {
 } = vi.hoisted(() => ({
   getGuardianFamily: vi.fn(),
   getChildProfiles: vi.fn(),
+  logoutChild: vi.fn(),
   logoutGuardian: vi.fn(),
   getChildSession: vi.fn(),
   getChildLessons: vi.fn(),
@@ -28,6 +30,7 @@ vi.mock('./services/api.js', async (importOriginal) => ({
   ...await importOriginal(),
   getGuardianFamily,
   getChildProfiles,
+  logoutChild,
   logoutGuardian,
   getChildSession,
   getChildLessons,
@@ -41,6 +44,8 @@ beforeEach(() => {
   getGuardianFamily.mockResolvedValue({ familyCode: 'AB23CD45' });
   getChildProfiles.mockReset();
   getChildProfiles.mockResolvedValue({ profiles: [] });
+  logoutChild.mockReset();
+  logoutChild.mockResolvedValue({});
   logoutGuardian.mockReset();
   logoutGuardian.mockResolvedValue({});
   getChildSession.mockReset();
@@ -119,7 +124,27 @@ describe('navegación del encabezado', () => {
     expect(await screen.findByRole('heading', {
       name: '¿Quién se une a la aventura?'
     })).toBeTruthy();
-    expect(logoutGuardian).toHaveBeenCalledOnce();
+    expect(logoutChild).toHaveBeenCalledOnce();
+    expect(logoutGuardian).not.toHaveBeenCalled();
+  });
+
+  it('vuelve a roles desde el código familiar cuando no hay sesión infantil activa', async () => {
+    logoutChild.mockRejectedValueOnce(Object.assign(
+      new Error('CHILD_AUTHENTICATION_REQUIRED'),
+      { status: 401 }
+    ));
+    window.history.replaceState({ screen: 'roles' }, '', '#roles');
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Soy CiberHéroe/ }));
+    await screen.findByLabelText('Código familiar');
+    fireEvent.click(screen.getByRole('button', { name: '← Volver a los roles' }));
+
+    expect(await screen.findByRole('heading', {
+      name: '¿Quién se une a la aventura?'
+    })).toBeTruthy();
+    expect(logoutChild).toHaveBeenCalledOnce();
+    expect(logoutGuardian).not.toHaveBeenCalled();
   });
 
   it('cierra la sesión al retroceder y oculta los datos mientras espera', async () => {

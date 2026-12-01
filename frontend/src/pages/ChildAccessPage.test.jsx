@@ -58,7 +58,16 @@ describe('acceso de CiberHéroe', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
 
-    expect(await screen.findByLabelText('Nuevo PIN de seis dígitos')).toBeTruthy();
+    const newPinInput = await screen.findByLabelText('Nuevo PIN de seis dígitos');
+    const confirmationPinInput = screen.getByLabelText('Repite tu nuevo PIN');
+    expect(newPinInput.type).toBe('password');
+    expect(confirmationPinInput.type).toBe('password');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar PIN nuevo' }));
+    expect(newPinInput.type).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar confirmación del PIN' }));
+    expect(confirmationPinInput.type).toBe('text');
+
     expect(api.loginChild).toHaveBeenCalledWith({
       profileId: 'profile-1',
       pin: '123456'

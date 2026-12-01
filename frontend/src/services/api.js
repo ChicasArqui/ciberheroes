@@ -103,6 +103,12 @@ export function logoutGuardian() {
   });
 }
 
+export function logoutChild() {
+  return apiRequest('/api/child/logout', {
+    method: 'POST'
+  });
+}
+
 export function getGuardianFamily() {
   return apiRequest('/api/guardian/family');
 }

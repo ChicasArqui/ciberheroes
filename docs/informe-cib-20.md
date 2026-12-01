@@ -29,6 +29,7 @@ La funcionalidad permite al Guardián crear y administrar perfiles infantiles, e
 - **Sesiones:** el middleware compara la versión del PIN de la sesión con la del perfil; elimina sesiones revocadas, vencidas o de perfiles inactivos.
 - **Limitación de administración:** cinco altas por Guardián y cinco renovaciones por perfil en ventanas compartidas de quince minutos; devuelve `429` con `Retry-After`. Las claves almacenadas se protegen mediante HMAC y los fallos de persistencia devuelven el cupo.
 - **Limitación de login infantil:** cinco intentos por perfil y treinta por IP en ventanas de quince minutos.
+- **Búsqueda familiar infantil:** doce intentos por IP cada quince minutos, incluidos los códigos inexistentes; los excesos responden `429` con `Retry-After`.
 - **Aislamiento familiar:** las consultas y cambios de perfiles se filtran por la familia asociada al Guardián.
 
 ## Rutas principales

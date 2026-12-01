@@ -1,4 +1,7 @@
 .child-access-page .guardian-form{margin-top:22px}
+.child-pin-control{display:flex;align-items:center;gap:8px}
+.child-pin-control .guardian-input{min-width:0;flex:1}
+.child-pin-visibility{width:50px;height:50px;display:grid;place-items:center;flex:none;border:1.5px solid #D9CDE7;border-radius:13px;background:#fff;color:#7049AD}
 .child-access-page .child-profile-options{display:grid;gap:12px;max-width:520px;margin-top:24px}
 .child-access-page .child-profile-options .role-card{min-height:84px}
 .child-access-page .child-profile-options .role-art{font-size:27px}

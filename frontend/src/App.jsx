@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Info, X } from 'lucide-react';
-import { logoutGuardian } from './services/api.js';
+import { logoutChild, logoutGuardian } from './services/api.js';
 import Header from './components/Header.jsx';
 import PipoScene from './components/PipoScene.jsx';
 import WelcomePage from './pages/WelcomePage.jsx';
@@ -227,7 +227,7 @@ export default function App() {
     };
 
     try {
-      await logoutGuardian();
+      await logoutChild();
       completeExit();
     } catch (error) {
       if (error.status === 401) {
