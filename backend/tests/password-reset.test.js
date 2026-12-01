@@ -91,7 +91,7 @@ describe('requestGuardianPasswordReset', () => {
   test.each([
     ['existente', true],
     ['inexistente', false]
-  ])('responde sin esperar al SMTP cuando el correo es %s', async (_label, accountExists) => {
+  ])('responde sin esperar al envío cuando el correo es %s', async (_label, accountExists) => {
     Guardian.findOne.mockReturnValue({
       select: jest.fn().mockResolvedValue(
         accountExists ? { _id: 'guardian-1' } : null
@@ -113,7 +113,7 @@ describe('requestGuardianPasswordReset', () => {
     if (finishEmail) finishEmail();
   });
 
-  test('no consulta la cuenta si SMTP no está configurado', async () => {
+  test('no consulta la cuenta si el servicio de correo no está configurado', async () => {
     getPasswordResetMailConfig.mockReturnValue(null);
 
     await expect(requestGuardianPasswordReset({ email: validEmail }))
@@ -131,7 +131,7 @@ describe('requestGuardianPasswordReset', () => {
     Guardian.findOne.mockReturnValue({
       select: jest.fn().mockResolvedValue({ _id: 'guardian-1' })
     });
-    sendPasswordResetEmail.mockRejectedValue(Object.assign(new Error('smtp failed'), {
+    sendPasswordResetEmail.mockRejectedValue(Object.assign(new Error('Gmail send failed'), {
       code: 'ECONNECTION'
     }));
 
