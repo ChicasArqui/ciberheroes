@@ -37,6 +37,19 @@ function decodeMimeBodies(rawMessage) {
     .map(body => Buffer.from(body, 'base64').toString('utf8'));
 }
 
+function getMimeHeader(rawMessage, name) {
+  const lines = rawMessage.split('\r\n');
+  const headerLine = lines.find(line => line.startsWith(`${name}:`));
+  if (!headerLine) return '';
+
+  let value = headerLine.slice(name.length + 1).trim();
+  for (const line of lines.slice(lines.indexOf(headerLine) + 1)) {
+    if (!/^[ \t]/.test(line)) break;
+    value += ` ${line.trim()}`;
+  }
+  return value;
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   oauth2Client = {
@@ -109,13 +122,20 @@ test('renueva OAuth2 con el refresh token y envía el correo mediante Gmail API'
   const refreshRequest = jest.fn().mockResolvedValue({
     data: { access_token: 'refreshed-access-token', expires_in: 3600 }
   });
-  oauth2Client = new RealOAuth2Client('client-id', 'client-secret');
-  oauth2Client.transporter.request = refreshRequest;
-  OAuth2Client.mockImplementation(() => oauth2Client);
+  OAuth2Client.mockImplementation(options => {
+    oauth2Client = new RealOAuth2Client(options);
+    oauth2Client.transporter.request = refreshRequest;
+    return oauth2Client;
+  });
 
   await sendPasswordResetEmail('guardian@example.test', 'token-safe');
 
-  expect(OAuth2Client).toHaveBeenCalledWith('client-id', 'client-secret');
+  expect(OAuth2Client).toHaveBeenCalledWith({
+    clientId: 'client-id',
+    clientSecret: 'client-secret',
+    transporterOptions: { timeout: 15000 }
+  });
+  expect(oauth2Client.transporter.defaults.timeout).toBe(15000);
   expect(refreshRequest).toHaveBeenCalledWith(expect.objectContaining({
     method: 'POST',
     data: expect.any(URLSearchParams)
@@ -140,7 +160,13 @@ test('renueva OAuth2 con el refresh token y envía el correo mediante Gmail API'
   const mimeMessage = Buffer.from(raw, 'base64url').toString('utf8');
   expect(mimeMessage).toContain('From: sender@example.test');
   expect(mimeMessage).toContain('To: guardian@example.test');
-  expect(mimeMessage).toContain('Subject: =?UTF-8?B?');
+  const encodedSubject = getMimeHeader(mimeMessage, 'Subject')
+    .match(/=\?UTF-8\?B\?[^?]+\?=/g) || [];
+  expect(encodedSubject.length).toBeGreaterThan(1);
+  expect(encodedSubject.every(word => word.length <= 75)).toBe(true);
+  expect(encodedSubject.map(word => (
+    Buffer.from(word.slice('=?UTF-8?B?'.length, -2), 'base64').toString('utf8')
+  )).join('')).toBe('Restablece la contraseña de tu cuenta CiberHéroes');
   expect(decodeMimeBodies(mimeMessage).join('\n'))
     .toContain('#guardian-reset-password?token=token-safe');
   expect(options.signal).toBeInstanceOf(AbortSignal);

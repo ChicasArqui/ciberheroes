@@ -3,6 +3,7 @@ const { OAuth2Client } = require('google-auth-library');
 const { isValidGuardianEmail } = require('./auth.validation');
 
 const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+const GMAIL_REQUEST_TIMEOUT_MS = 15_000;
 const RESET_EMAIL_SUBJECT = 'Restablece la contraseña de tu cuenta CiberHéroes';
 
 function createError(code) {
@@ -57,9 +58,29 @@ function encodeMimeBody(body) {
   return Buffer.from(body, 'utf8').toString('base64').match(/.{1,76}/g).join('\r\n');
 }
 
+function encodeMimeSubject(subject) {
+  const chunks = [];
+  let chunk = '';
+
+  for (const character of subject) {
+    const candidate = chunk + character;
+    if (chunk && Buffer.from(candidate, 'utf8').toString('base64').length > 60) {
+      chunks.push(chunk);
+      chunk = character;
+    } else {
+      chunk = candidate;
+    }
+  }
+  if (chunk) chunks.push(chunk);
+
+  return chunks.map(part => (
+    `=?UTF-8?B?${Buffer.from(part, 'utf8').toString('base64')}?=`
+  )).join('\r\n ');
+}
+
 function createMimeMessage(email, resetUrl, senderEmail) {
   const boundary = randomBytes(18).toString('hex');
-  const encodedSubject = Buffer.from(RESET_EMAIL_SUBJECT, 'utf8').toString('base64');
+  const encodedSubject = encodeMimeSubject(RESET_EMAIL_SUBJECT);
   const text = `Usa este enlace para crear una nueva contraseña. Caduca en 30 minutos:\n\n${resetUrl}\n\nSi no solicitaste el cambio, ignora este mensaje.`;
   const html = `<p>Usa este enlace para crear una nueva contraseña. Caduca en 30 minutos:</p><p><a href="${resetUrl}">Restablecer contraseña</a></p><p>Si no solicitaste el cambio, ignora este mensaje.</p>`;
 
@@ -92,7 +113,11 @@ async function sendPasswordResetEmail(email, token) {
   const resetUrl = createPasswordResetUrl(token, config);
   let accessToken;
   try {
-    const oauth2Client = new OAuth2Client(config.clientId, config.clientSecret);
+    const oauth2Client = new OAuth2Client({
+      clientId: config.clientId,
+      clientSecret: config.clientSecret,
+      transporterOptions: { timeout: GMAIL_REQUEST_TIMEOUT_MS }
+    });
     oauth2Client.setCredentials({ refresh_token: config.refreshToken });
     const tokenResponse = await oauth2Client.getAccessToken();
     accessToken = tokenResponse?.token;
@@ -116,7 +141,7 @@ async function sendPasswordResetEmail(email, token) {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({ raw }),
-      signal: AbortSignal.timeout(15000)
+      signal: AbortSignal.timeout(GMAIL_REQUEST_TIMEOUT_MS)
     });
   } catch {
     throw createError('GMAIL_API_SEND_FAILED');
