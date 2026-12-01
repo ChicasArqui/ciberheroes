@@ -28,6 +28,20 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
+async function reachConfirmedAccess() {
+  const user = userEvent.setup();
+  render(<ChildAccessPage onExit={vi.fn()} />);
+  const familyCode = await screen.findByLabelText(/C.digo familiar/);
+  await user.type(familyCode, 'AB23CD45');
+  await user.keyboard('{Enter}');
+  await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+  const pin = screen.getByLabelText(/PIN de seis/);
+  await user.type(pin, '654321');
+  await user.keyboard('{Enter}');
+  expect(await screen.findByRole('heading', { name: /Acceso confirmado/ })).toBeTruthy();
+  return user;
+}
+
 describe('acceso de CiberHéroe', () => {
   it('selecciona familia y perfil, aplica PIN obligatorio y valida el espacio antes de mostrarlo', async () => {
     api.selectChildFamily.mockResolvedValue({
@@ -429,5 +443,63 @@ describe('verificación final de CIB-22', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }));
     expect(onExit).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [401, 'Tu sesi'],
+    [403, 'Ingresa nuevamente el código familiar']
+  ])('regresa al acceso cuando lecciones responde %s', async (status, expected) => {
+    api.selectChildFamily.mockResolvedValue({ profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }] });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
+    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('lesson error'), {
+      status,
+      code: status === 401 ? 'SESSION_EXPIRED' : 'FAMILY_SELECTION_REQUIRED'
+    }));
+
+    const user = await reachConfirmedAccess();
+    await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
+    expect(await screen.findByLabelText(/C.digo familiar/)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(expected);
+  });
+
+  it.each([
+    [500, new Error('server failure')],
+    [undefined, new Error('network failure')]
+  ])('muestra error recuperable para fallos de lecciones (%s)', async (status, failure) => {
+    api.selectChildFamily.mockResolvedValue({ profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }] });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
+    api.getChildLessons
+      .mockRejectedValueOnce(Object.assign(failure, status ? { status } : {}))
+      .mockResolvedValueOnce([{ id: 2, title: 'Aventura recuperada', description: 'Lista.' }]);
+
+    const user = await reachConfirmedAccess();
+    await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('No pudimos cargar tus aventuras');
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Aventura recuperada')).toBeTruthy();
+  });
+
+  it('muestra carga y diferencia una lista vacía de un error', async () => {
+    api.selectChildFamily.mockResolvedValue({ profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }] });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
+    let resolveLessons;
+    api.getChildLessons.mockImplementationOnce(() => new Promise((resolve) => { resolveLessons = resolve; }));
+
+    const user = await reachConfirmedAccess();
+    await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
+    expect(screen.getByRole('status').textContent).toContain('Cargando tus aventuras');
+    resolveLessons([]);
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('Todavía no hay aventuras');
+    });
   });
 });

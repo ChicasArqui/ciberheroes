@@ -23,6 +23,8 @@ export default function ChildAccessPage({ onExit }) {
   const [showNewPin, setShowNewPin] = useState(false);
   const [showConfirmationPin, setShowConfirmationPin] = useState(false);
   const [lessons, setLessons] = useState([]);
+  const [lessonsStatus, setLessonsStatus] = useState('idle');
+  const [lessonsError, setLessonsError] = useState('');
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [checkAttempt, setCheckAttempt] = useState(0);
@@ -35,22 +37,56 @@ export default function ChildAccessPage({ onExit }) {
     setNewPin('');
     setConfirmationPin('');
     setLessons([]);
+    setLessonsStatus('idle');
+    setLessonsError('');
   }, []);
 
   const showValidatedSession = useCallback((nextProfile) => {
     setProfile(nextProfile);
     if (nextProfile.mustChangePin) {
       setLessons([]);
+      setLessonsStatus('idle');
+      setLessonsError('');
       setPhase('change-pin');
       return;
     }
 
     setLessons([]);
+    setLessonsStatus('idle');
+    setLessonsError('');
     setMessage('');
     setPhase('confirmed');
-    getChildLessons()
-      .then((result) => setLessons(result))
-      .catch(() => setLessons([]));
+  }, []);
+
+  const loadLessons = useCallback(async () => {
+    setLessonsStatus('loading');
+    setLessonsError('');
+
+    try {
+      const result = await getChildLessons();
+      setLessons(result);
+      setLessonsStatus(result.length ? 'success' : 'empty');
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        clearChildData();
+        setFamilyCode('');
+        setPhase('family');
+        setMessage(getApiErrorMessage(
+          error,
+          error.status === 403
+            ? 'No tienes permiso para acceder a estas aventuras. Ingresa nuevamente.'
+            : 'Tu sesión ya no está vigente. Ingresa nuevamente para continuar.'
+        ));
+        return;
+      }
+
+      setLessonsError(
+        !error.status || error.status >= 500
+          ? 'No pudimos cargar tus aventuras. Reintenta en un momento.'
+          : getApiErrorMessage(error, 'No pudimos cargar tus aventuras. Reintenta en un momento.')
+      );
+      setLessonsStatus('error');
+    }
   }, [clearChildData]);
 
   useEffect(() => {
@@ -65,12 +101,19 @@ export default function ChildAccessPage({ onExit }) {
         if (!active) return;
         if (error.status === 401 || error.status === 403) {
           clearChildData();
+          setFamilyCode('');
           setPhase('family');
           setMessage(
             error.code === 'SESSION_EXPIRED'
               ? 'Tu sesión venció. Ingresa de nuevo con tu código familiar.'
               : ''
           );
+          setMessage(getApiErrorMessage(
+            error,
+            error.status === 403
+              ? 'No tienes permiso para continuar. Ingresa nuevamente.'
+              : 'Tu sesión ya no está vigente. Ingresa nuevamente.'
+          ));
           return;
         }
         setMessage('No pudimos comprobar tu sesión. Reintenta en un momento.');
@@ -139,6 +182,11 @@ export default function ChildAccessPage({ onExit }) {
         clearChildData();
         setPhase('family');
         setMessage('La selección venció. Ingresa nuevamente el código familiar.');
+      } else if (error.status === 403) {
+        clearChildData();
+        setFamilyCode('');
+        setPhase('family');
+        setMessage(getApiErrorMessage(error, 'No tienes permiso para continuar. Ingresa nuevamente.'));
       } else if (!error.status || error.status >= 500) {
         setMessage('No pudimos comprobar tu acceso. Reintenta en un momento.');
         setPhase('session-error');
@@ -167,10 +215,12 @@ export default function ChildAccessPage({ onExit }) {
     } catch (error) {
       if (
         error.status === 401 ||
+        error.status === 403 ||
         error.code === 'TEMPORARY_PIN_EXPIRED' ||
         error.code === 'SESSION_UPDATE_FAILED'
       ) {
         clearChildData();
+        setFamilyCode('');
         setPhase('family');
         setMessage(getApiErrorMessage(
           error,
@@ -192,6 +242,8 @@ export default function ChildAccessPage({ onExit }) {
 
   function continueToLessons() {
     setPhase('space');
+    // Se conserva la navegación educativa existente de main; su integración queda sujeta al acuerdo del equipo.
+    void loadLessons();
   }
 
   if (phase === 'checking' || phase === 'session-error') {
@@ -445,7 +497,21 @@ export default function ChildAccessPage({ onExit }) {
         <button className="button button-secondary" type="button" onClick={onExit}>Cerrar sesión</button>
       </div>
       <div className="child-lesson-list" aria-label="Aventuras disponibles">
-        {lessons.map((lesson) => (
+        {lessonsStatus === 'loading' && (
+          <p className="guardian-hint" role="status">Cargando tus aventuras...</p>
+        )}
+        {lessonsStatus === 'error' && (
+          <div className="child-access-actions">
+            <p className="guardian-error" role="alert">{lessonsError}</p>
+            <button className="button button-primary" type="button" onClick={() => void loadLessons()}>
+              Reintentar
+            </button>
+          </div>
+        )}
+        {lessonsStatus === 'empty' && (
+          <p className="guardian-hint" role="status">Todavía no hay aventuras disponibles. Vuelve pronto.</p>
+        )}
+        {lessonsStatus === 'success' && lessons.map((lesson) => (
           <article className="child-lesson-card" key={lesson.id}>
             <span aria-hidden="true">⭐</span>
             <div><h2>{lesson.title}</h2><p>{lesson.description}</p></div>
