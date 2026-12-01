@@ -37,7 +37,7 @@ export default function ChildAccessPage({ onExit }) {
     setLessons([]);
   }, []);
 
-  const showValidatedSession = useCallback(async (nextProfile) => {
+  const showValidatedSession = useCallback((nextProfile) => {
     setProfile(nextProfile);
     if (nextProfile.mustChangePin) {
       setLessons([]);
@@ -45,21 +45,12 @@ export default function ChildAccessPage({ onExit }) {
       return;
     }
 
-    try {
-      const result = await getChildLessons();
-      setLessons(result);
-      setPhase('confirmed');
-      setMessage('');
-    } catch (error) {
-      if (error.status === 401 || error.status === 403) {
-        clearChildData();
-        setPhase('family');
-        setMessage('Tu sesión ya no está vigente. Ingresa de nuevo para continuar.');
-        return;
-      }
-      setMessage('No pudimos cargar tus aventuras. Reintenta en un momento.');
-      setPhase('session-error');
-    }
+    setLessons([]);
+    setMessage('');
+    setPhase('confirmed');
+    getChildLessons()
+      .then((result) => setLessons(result))
+      .catch(() => setLessons([]));
   }, [clearChildData]);
 
   useEffect(() => {
@@ -431,9 +422,14 @@ export default function ChildAccessPage({ onExit }) {
         <p className="eyebrow"><span /> ACCESO VERIFICADO</p>
         <h1 className="form-title">¡Acceso confirmado!</h1>
         <p className="guardian-intro">Identidad verificada correctamente, {profile.nickname}.</p>
-        <button className="button button-primary guardian-submit" type="button" onClick={continueToLessons}>
-          Ver mis aventuras
-        </button>
+        <div className="child-access-actions">
+          <button className="button button-primary guardian-submit" type="button" onClick={continueToLessons}>
+            Ver mis aventuras
+          </button>
+          <button className="button button-secondary" type="button" onClick={onExit}>
+            Cerrar sesión
+          </button>
+        </div>
       </section>
     );
   }

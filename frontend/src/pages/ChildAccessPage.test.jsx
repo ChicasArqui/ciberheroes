@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import ChildAccessPage from './ChildAccessPage.jsx';
 import * as api from '../services/api.js';
 
@@ -211,7 +212,7 @@ describe('búsqueda y selección familiar', () => {
   });
 });
 
-describe('verificaciÃ³n final de CIB-22', () => {
+describe('verificación final de CIB-22', () => {
   it('confirma el acceso con un PIN definitivo sin mostrar el cambio obligatorio', async () => {
     api.selectChildFamily.mockResolvedValue({
       profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
@@ -234,8 +235,9 @@ describe('verificaciÃ³n final de CIB-22', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Pipo/ }));
     const pin = screen.getByLabelText('PIN de seis dígitos');
     expect(document.activeElement).toBe(pin);
-    fireEvent.paste(pin, { clipboardData: { getData: () => '654321' } });
-    fireEvent.change(pin, { target: { value: '654321' } });
+    const user = userEvent.setup();
+    await user.click(pin);
+    await user.paste('654321');
     fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
 
     expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
@@ -243,6 +245,32 @@ describe('verificaciÃ³n final de CIB-22', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
     expect(await screen.findByText('Aventura segura')).toBeTruthy();
     expect(api.loginChild).toHaveBeenCalledWith({ profileId: 'profile-1', pin: '654321' });
+  });
+
+  it('confirma el PIN aunque falle la carga de lecciones', async () => {
+    const user = userEvent.setup();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({
+        profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+      });
+    api.getChildLessons.mockRejectedValue(new Error('LEARNING_SERVICE_UNAVAILABLE'));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    await user.type(pin, '654321');
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('marca el PIN incorrecto de forma accesible y permite reintentarlo', async () => {
@@ -272,7 +300,7 @@ describe('verificaciÃ³n final de CIB-22', () => {
     expect(document.activeElement).toBe(pin);
   });
 
-  it('muestra una recuperaciÃ³n genÃ©rica ante un error de red', async () => {
+  it('muestra una recuperación genérica ante un error de red', async () => {
     api.selectChildFamily.mockResolvedValue({
       profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
     });
@@ -293,5 +321,113 @@ describe('verificaciÃ³n final de CIB-22', () => {
       'No pudimos comprobar tu acceso. Reintenta en un momento.'
     );
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
+  });
+
+  it('permite completar el acceso usando el teclado', async () => {
+    const user = userEvent.setup();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({
+        profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+      });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    await user.type(pin, '654321');
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
+    expect(api.loginChild).toHaveBeenCalledWith({ profileId: 'profile-1', pin: '654321' });
+  });
+
+  it('filtra caracteres inválidos del PIN', async () => {
+    const user = userEvent.setup();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    await user.type(pin, '12a-34!56');
+
+    expect(pin.value).toBe('123456');
+    expect(api.loginChild).not.toHaveBeenCalled();
+  });
+
+  it('permite reintentar con éxito después de un PIN incorrecto', async () => {
+    const user = userEvent.setup();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild
+      .mockRejectedValueOnce(Object.assign(new Error('private detail'), {
+        status: 401,
+        code: 'INVALID_CREDENTIALS'
+      }))
+      .mockResolvedValueOnce({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({
+        profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+      });
+
+    const onExit = vi.fn();
+    render(<ChildAccessPage onExit={onExit} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    await user.type(pin, '000000');
+    await user.keyboard('{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toContain('El PIN no es correcto');
+
+    await user.clear(pin);
+    await user.type(pin, '654321');
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
+    expect(api.loginChild).toHaveBeenCalledTimes(2);
+  });
+
+  it('permite cerrar sesión desde la confirmación final', async () => {
+    const user = userEvent.setup();
+    const onExit = vi.fn();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({
+        profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+      });
+
+    render(<ChildAccessPage onExit={onExit} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    await user.type(pin, '654321');
+    await user.keyboard('{Enter}');
+
+    await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }));
+    expect(onExit).toHaveBeenCalledOnce();
   });
 });
