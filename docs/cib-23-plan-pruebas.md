@@ -1,138 +1,71 @@
-
 # CIB-23 — Plan de pruebas de integración y seguridad
 
-## Objetivo
+Verificar registro, autenticación, sesiones, aislamiento familiar, validación y persistencia del Guardián. Mantener trazabilidad del acceso infantil y del cambio de PIN hasta que el equipo integre su contrato. La matriz conserva los 20 escenarios del plan. Los criterios originales de Linear siguen pendientes de confirmación.
 
-Verificar que los flujos de registro, autenticación, gestión de familias y perfiles de CiberHéroes funcionen correctamente y protejan la información de los usuarios.
+## Matriz de trazabilidad
 
-## Alcance
+| ID | Funcionalidad | Prueba y archivo | Resultado esperado | Estado | Evidencia |
+| --- | --- | --- | --- | --- | --- |
+| TC-01 | Registro válido | Registro y persistencia en [integración de autenticación][auth-mongo] | 201, Guardián y familia persistidos, cookie y respuesta sin hash | Cubierto | HTTP y MongoDB temporal |
+| TC-02 | Correo duplicado | Registro duplicado y concurrente en [integración de autenticación][auth-mongo] | 409, sin duplicar Guardián ni familia | Cubierto | HTTP, conteos e índices únicos en MongoDB |
+| TC-03 | Inicio de sesión válido | Inicio de sesión tras cerrar la sesión en [integración de autenticación][auth-mongo] | 200 y acceso a la familia con la sesión creada | Cubierto | Cookie real de Supertest y almacén MongoDB |
+| TC-04 | Contraseña incorrecta | Credenciales incorrectas en [integración de autenticación][auth-mongo] y [pruebas de login][login] | 401 y sin acceso a rutas protegidas | Cubierto | Aserciones sobre respuesta y sesión |
+| TC-05 | Ruta protegida sin sesión | GET de familia sin cookie en [integración de autenticación][auth-mongo] | 401 con error público | Cubierto | Cliente HTTP sin sesión |
+| TC-06 | Consultar información de otra familia | Dos Guardianes y parámetros ajenos en [integración de autenticación][auth-mongo] | Cada cuenta ve su propia familia. Los perfiles ajenos quedan fuera de acceso | Parcialmente cubierto | Familias verificadas en MongoDB. El listado de perfiles requiere CIB-20 |
+| TC-07 | Modificar perfil ajeno | Sin ruta integrada en main. El [PR #24][pr24] contiene pruebas candidatas | 404 o denegación acordada y perfil original intacto | Bloqueado por dependencias | CIB-20. Reutilizar edición ajena y comprobar también baja ajena por HTTP |
+| TC-08 | Cierre de sesión y reutilización de cookie | Reutilización de la cookie tras logout en otra instancia Express en [integración de autenticación][auth-mongo] | 401 con la cookie anterior. La sesión de otra familia sigue vigente | Cubierto | HTTP y almacén de sesión compartido |
+| TC-09 | Entradas inválidas | [Validación][validation], [registro][register], [login][login], [errores del parser][errors] y [pruebas HTTP raíz][root-test] | 400 con error público y sin datos sensibles ni detalles del parser | Parcialmente cubierto | Entradas del Guardián y JSON malformado cubiertos. Quedan entradas del acceso infantil |
+| TC-10 | Límite de intentos | Cuotas compartidas, expiración y desafío en [integración de autenticación][auth-mongo] y [rate limiting][rate] | 429 al agotar la cuota. El límite sobrevive a otra instancia y expira | Parcialmente cubierto | Guardián cubierto. Quedan selección familiar e intentos de PIN |
+| TC-11 | Fallo de MongoDB durante una operación | Rechazo de la escritura del Guardián con un validador de MongoDB en [integración de autenticación][auth-mongo] y fallo del almacén de sesión en [errores HTTP][errors] | 500 genérico, sin exposición de detalles y sin documentos parciales | Parcialmente cubierto | Rechazo real de escritura y reversión en MongoDB temporal. Falta provocar una desconexión real durante una operación |
+| TC-12 | Persistencia tras recargar | Nueva instancia Express con la cookie anterior en [integración de autenticación][auth-mongo] y recarga de pantalla con API simulada en [pruebas React][frontend] | Se recuperan la sesión y la familia persistidas tras recargar | Parcialmente cubierto | Persistencia del Guardián verificada por HTTP. Falta validar la recarga React → Express → MongoDB en una sola prueba y extenderla a perfiles |
+| PIN-01 | PIN temporal válido | Sin ruta en main. Revisar integración infantil del [PR #24][pr24] | Solo se permite completar el cambio obligatorio | Bloqueado por dependencias | CIB-20, CIB-21 y contrato de PIN de CIB-22/CIB-32 |
+| PIN-02 | PIN incorrecto | Sin ruta en main. Revisar integración infantil del [PR #24][pr24] | Error público y sin sesión autenticada | Bloqueado por dependencias | CIB-20, CIB-21 y contrato de PIN de CIB-22/CIB-32 |
+| PIN-03 | Acceso protegido antes de cambiar PIN | Sin ruta infantil integrada en main. El [PR #24][pr24] protege las lecciones | Deniega la operación protegida salvo el cambio obligatorio | Bloqueado por dependencias | CIB-22/CIB-32. Confirmar con CIB-33 el alcance de editar el perfil propio |
+| PIN-04 | PIN nuevo inválido | Sin ruta en main. Revisar pruebas del servicio infantil del [PR #24][pr24] | 400 y el PIN vigente queda intacto | Bloqueado por dependencias | Contrato de PIN de CIB-22/CIB-32 |
+| PIN-05 | PIN nuevo igual al temporal | Sin ruta en main. Revisar pruebas del servicio infantil del [PR #24][pr24] | Rechazo del cambio y sesión todavía restringida | Bloqueado por dependencias | Contrato de PIN de CIB-22/CIB-32 |
+| PIN-06 | Cambio válido del PIN | Sin ruta en main. Revisar integración infantil del [PR #24][pr24] | Persiste el hash nuevo, rota la sesión y habilita acceso infantil | Bloqueado por dependencias | CIB-20 y contrato de PIN de CIB-22/CIB-32 |
+| PIN-07 | Reutilizar PIN temporal después del cambio | Sin ruta en main. Revisar integración infantil del [PR #24][pr24] | Rechaza el PIN anterior y permite el definitivo | Bloqueado por dependencias | CIB-20 y contrato de PIN de CIB-22/CIB-32 |
+| PIN-08 | Privacidad al listar perfiles | Sin ruta integrada en main. Revisar DTO y pruebas del [PR #24][pr24] | El Guardián solo recibe sus perfiles y jamás recibe PIN definitivo ni hashes | Bloqueado por dependencias | CIB-20 y contrato de respuesta del listado |
 
-- Registro de Guardianes.
-- Inicio y cierre de sesión.
-- Gestión de familias.
-- Acceso a perfiles infantiles.
-- Validación de entradas.
-- Control de acceso por usuario, familia y rol.
-- Manejo seguro de errores.
-- Integración entre frontend, backend y base de datos.
+## Ejecución y alcance de la evidencia
 
-## Casos de prueba
+Sobre `main` en `f244e948`, la validación local con Node.js 24 y MongoDB temporal 7.0.48 registró **162 pruebas Jest aprobadas en 19 suites** y **17 pruebas Vitest aprobadas**. La cobertura global fue 95,84 % de sentencias, 92,22 % de ramas, 96,77 % de funciones y 96,36 % de líneas. Las cuatro métricas superaron el umbral del 85 %. Pasaron ESLint de raíz y frontend, el build React y `git diff --check`. La matriz queda con 6 escenarios cubiertos, 5 parcialmente cubiertos y 9 bloqueados por dependencias. La ejecución local usó un proceso MongoDB portable y desechable en loopback. No se ejecutó GitHub Actions ni se usaron Atlas o Render.
 
-| ID | Escenario | Resultado esperado |
-|---|---|---|
-| TC-01 | Registrar un Guardián con datos válidos | Registro exitoso y creación de familia |
-| TC-02 | Registrar un correo duplicado | Solicitud rechazada sin duplicar usuarios |
-| TC-03 | Iniciar sesión con credenciales válidas | Sesión iniciada correctamente |
-| TC-04 | Iniciar sesión con contraseña incorrecta | Acceso denegado |
-| TC-05 | Consultar un recurso protegido sin sesión | Acceso denegado |
-| TC-06 | Acceder a información de otra familia | Acceso denegado sin revelar datos |
-| TC-07 | Modificar un perfil de otra familia | Operación rechazada |
-| TC-08 | Cerrar sesión y reutilizar la sesión anterior | Sesión invalidada |
-| TC-09 | Enviar datos inválidos o incompletos | Error controlado de validación |
-| TC-10 | Superar el límite de intentos de acceso | Se aplica la protección acordada |
-| TC-11 | Desconectar la base de datos durante una operación | Error controlado sin exponer secretos |
-| TC-12 | Recargar la aplicación después de guardar datos | Persistencia correcta en MongoDB |
+Validaciones HTTP adicionales del PR: 404 web sin trazas en [pruebas de salud][health], 404 JSON con solo el mensaje público y 400 con el código vigente `INVALID_INPUT` en [pruebas raíz][root-test].
 
+Para reproducir con las dependencias declaradas y Node.js 24:
 
-## Pruebas de seguridad del PIN temporal
+```bash
+npm ci
+npm ci --prefix backend
+npm ci --prefix frontend
+npm test --prefix frontend
+npm run lint
+npm run lint --prefix frontend
+npm run build --prefix frontend
+npm run mongo:up
+npm run test:mongo
+npm run mongo:down
+git diff --check
+```
 
-| ID | Endpoint | Escenario | Resultado esperado |
-|---|---|---|---|
-| PIN-01 | POST /api/child/pin/verify | PIN temporal correcto | Autoriza únicamente el cambio obligatorio |
-| PIN-02 | POST /api/child/pin/verify | PIN incorrecto | Rechaza el acceso |
-| PIN-03 | PATCH /api/child/me/profile | Intentar modificar perfil sin cambiar el PIN temporal | Acceso denegado |
-| PIN-04 | POST /api/child/pin/change | Nuevo PIN inválido | Rechaza el cambio |
-| PIN-05 | POST /api/child/pin/change | Nuevo PIN igual al temporal | Rechaza el cambio |
-| PIN-06 | POST /api/child/pin/change | Cambio válido de PIN | Actualiza el hash y habilita la sesión infantil normal |
-| PIN-07 | POST /api/child/pin/verify | Reutilizar el PIN temporal anterior | Rechaza la autenticación |
-| PIN-08 | GET /api/guardian/profiles | Consultar perfiles desde la cuenta del Guardián | No revela PIN definitivo ni hashes |
+La suite MongoDB usa la base exclusiva de pruebas `ciberheroes_ci` en loopback, un conjunto de réplicas temporal y un secreto de sesión efímero. La suite verifica el host y el nombre de la base antes de limpiar. El fallo controlado utiliza un validador en esa base y lo retira en `finally`.
 
-## Controles de autorización
+## Dependencias y cierre
 
-- El Guardián solo puede acceder a su familia.
-- Un Guardián no puede modificar perfiles de otra familia.
-- Un CiberHéroe no puede modificar perfiles ajenos.
-- La autorización temporal del PIN solo permite cambiarlo.
-- Las operaciones protegidas requieren una sesión válida.
-- Las credenciales y los hashes no deben exponerse.
+- CIB-19 y CIB-27 ya están en main. Aportan registro, sesiones, familia y las comprobaciones de conexión y persistencia. La actualización compartida de `body-parser` de CIB-29 está en main.
+- CIB-20 aporta creación, edición, baja y listado de perfiles. CIB-21 aporta la interfaz de selección y su contexto. Hay que acordar con CIB-32 si el contrato canónico será `/api/child/family/select` y cómo se vincula la selección a la sesión del PIN.
+- El PR #24 implementa `/api/child/login`, `/api/child/change-pin` y protección de las rutas de aprendizaje. Los nombres `/api/child/pin/verify` y `/api/child/pin/change` del plan inicial quedan pendientes de reconciliar con el contrato final de CIB-22/CIB-32.
+- Confirmar el alcance de CIB-33 y el contrato de `PATCH /api/child/me/profile` antes de exigir esa operación. Cuando estén integradas las dependencias, cubrir también selección sin autenticar, cuotas antes de consultar datos, baja entre familias y ausencia de PIN y hashes.
+- La validación DAST en Dev tiene su propio seguimiento. Esta traza corresponde a pruebas de integración y seguridad de la aplicación.
 
-## Endpoints considerados
-
-Los siguientes endpoints fueron propuestos por el equipo y están pendientes de confirmar como contrato definitivo:
-
-- POST /api/auth/register
-- POST /api/auth/login
-- POST /api/auth/logout
-- GET /api/guardian/family
-- GET /api/guardian/profiles
-- POST /api/guardian/profiles
-- POST /api/child/family/lookup
-- POST /api/child/pin/verify
-- POST /api/child/pin/change
-- PATCH /api/child/me/profile
-
-## Pruebas automatizadas y pendientes
-
-Jest y Supertest prueban la aplicación Express usada por el servidor
-de producción. Estas comprobaciones funcionan sin una conexión a MongoDB.
-
-| Comprobación | Resultado esperado | Archivo |
-| --- | --- | --- |
-| Ruta web inexistente | HTTP 404 sin patrones de trazas internas. Se amplió la prueba existente. | `backend/tests/health.test.js` |
-| Ruta API inexistente | HTTP 404 y cuerpo JSON con solo el mensaje público. Se amplió la prueba existente. | `tests/test_app.js` |
-| JSON malformado al responder una lección | HTTP 400 y cuerpo JSON con solo el mensaje público, sin el contenido enviado ni detalles del parser. Cubre parte de TC-09. | `tests/test_app.js` |
-
-El SHA revisado, 5186437, pasó 21 pruebas Jest en 3 suites. También superó el
-umbral de cobertura del 85 % y pasó ESLint de raíz y frontend, la compilación
-de React y el smoke test de Docker.
-[Corrida de GitHub Actions](https://github.com/ChicasArqui/ciberheroes/actions/runs/45080696555)
-
-Las 21 pruebas corresponden a la ejecución completa. Este PR amplía dos casos
-404 y agrega un caso 400. Los 20 escenarios del plan incluyen comprobaciones
-que aún no se han automatizado.
-
-### Pendiente de automatizar
-
-- TC-01 a TC-08 y TC-10. Registro, autenticación, invalidación de sesión, aislamiento entre familias y perfiles, y limitación de intentos.
-- Resto de TC-09. Validación de entradas de los módulos de acceso cuando sus contratos estén acordados.
-- TC-11 y TC-12. Fallos de conexión y persistencia con MongoDB.
-- PIN-01 a PIN-08. Autorización temporal, cambio de PIN y protección de credenciales y hashes.
-- Integración completa de React, Express y MongoDB con los módulos del equipo.
-- Completar la revisión cruzada de los escenarios pendientes cuando estén disponibles las APIs.
-
-
-Dependencias:
-- CIB-19 aporta el registro del Guardián, la familia y la autenticación.
-- CIB-20 aporta la gestión y el listado de perfiles para probar el aislamiento
-  entre familias y la exclusión de PIN y hashes.
-- CIB-21 aporta la búsqueda familiar y el contexto de selección del perfil.
-- CIB-22 aporta la verificación y el cambio del PIN temporal, y la autorización
-  asociada a ese flujo.
-- CIB-27 aporta la conexión a MongoDB y una prueba independiente de
-  persistencia. TC-11 y TC-12 requieren verificar las operaciones integradas.
-- CIB-28: contrato de API.
-- CIB-29: integración MERN y CI. La actualización de body-parser 1.20.8 del lockfile raíz se coordina en el PR #15 como corrección compartida con main.
-
-La ejecución DAST en Dev corresponde a CIB-24.
-
-
-## Herramientas previstas
-
-- Jest: pruebas automatizadas.
-- Supertest: pruebas de endpoints HTTP.
-- MongoDB: verificación de persistencia.
-- GitHub Actions: ejecución de pruebas en CI.
-
-## Criterios de aceptación pendientes de verificar
-
-- Los flujos válidos funcionan según los contratos acordados.
-- Los intentos de acceso no autorizado son rechazados.
-- No se exponen contraseñas, tokens ni información sensible.
-- Los errores son controlados.
-- Ejecutar las pruebas automatizadas de acceso, sesión y PIN cuando se integren las APIs.
-- Documentar los resultados de los escenarios pendientes con evidencia.
-
-
-## Estado
-
-Estado: Avance parcial de CIB-23. Este PR deja pendiente el cierre de la tarea. Se elaboró el plan de pruebas, se documentaron 20 escenarios de integración y seguridad y se automatizaron comprobaciones de errores HTTP 404 y 400. Las pruebas integradas de autenticación, autorización y PIN temporal están pendientes de la integración de los módulos del equipo.
+[auth-mongo]: ../backend/tests/auth-persistence.integration.test.js
+[login]: ../backend/tests/auth-login.test.js
+[register]: ../backend/tests/auth-register.test.js
+[validation]: ../backend/tests/auth-validation.test.js
+[errors]: ../backend/tests/request-errors.test.js
+[rate]: ../backend/tests/auth-rate-limit.test.js
+[health]: ../backend/tests/health.test.js
+[root-test]: ../tests/test_app.js
+[frontend]: ../frontend/src/pages/guardian-session.test.jsx
+[pr24]: https://github.com/ChicasArqui/ciberheroes/pull/24

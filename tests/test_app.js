@@ -26,7 +26,7 @@ test('POST a learning response with malformed JSON returns only a public error',
     .send('{"questionId":')
     .expect(400)
     .expect('Content-Type', /json/)
-    .expect({ error: 'JSON inválido' });
+    .expect({ error: 'INVALID_INPUT' });
 });
 
 test('GET /assets/missing.js returns 404', async () => {
