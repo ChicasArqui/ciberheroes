@@ -42,6 +42,36 @@ async function reachConfirmedAccess() {
   return user;
 }
 
+describe('restauración de sesión infantil', () => {
+  it('entra directamente al espacio sin mostrar confirmación al restaurar una sesión válida', async () => {
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.getChildLessons.mockResolvedValueOnce([
+      { id: 1, title: 'Aventura restaurada', description: 'Lista.' }
+    ]);
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    expect(await screen.findByRole('heading', { name: /Hola, Pipo/ })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
+    expect(await screen.findByText('Aventura restaurada')).toBeTruthy();
+    expect(api.getChildLessons).toHaveBeenCalledOnce();
+  });
+
+  it('mantiene el cambio obligatorio al restaurar una sesión restringida', async () => {
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: true }
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    expect(await screen.findByRole('heading', { name: 'Crea tu PIN personal' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
+    expect(api.getChildLessons).not.toHaveBeenCalled();
+  });
+});
+
 describe('acceso de CiberHéroe', () => {
   it('selecciona familia y perfil, aplica PIN obligatorio y valida el espacio antes de mostrarlo', async () => {
     api.selectChildFamily.mockResolvedValue({

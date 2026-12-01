@@ -41,21 +41,19 @@ export default function ChildAccessPage({ onExit }) {
     setLessonsError('');
   }, []);
 
-  const showValidatedSession = useCallback((nextProfile) => {
+  const showValidatedSession = useCallback((nextProfile, { showConfirmation = true } = {}) => {
     setProfile(nextProfile);
+    setLessons([]);
+    setLessonsStatus('idle');
+    setLessonsError('');
+
     if (nextProfile.mustChangePin) {
-      setLessons([]);
-      setLessonsStatus('idle');
-      setLessonsError('');
       setPhase('change-pin');
       return;
     }
 
-    setLessons([]);
-    setLessonsStatus('idle');
-    setLessonsError('');
     setMessage('');
-    setPhase('confirmed');
+    setPhase(showConfirmation ? 'confirmed' : 'space');
   }, []);
 
   const loadLessons = useCallback(async () => {
@@ -96,18 +94,16 @@ export default function ChildAccessPage({ onExit }) {
       try {
         const result = await getChildSession();
         if (!active) return;
-        await showValidatedSession(result.profile);
+        await showValidatedSession(result.profile, { showConfirmation: false });
+        if (!result.profile.mustChangePin) {
+          void loadLessons();
+        }
       } catch (error) {
         if (!active) return;
         if (error.status === 401 || error.status === 403) {
           clearChildData();
           setFamilyCode('');
           setPhase('family');
-          setMessage(
-            error.code === 'SESSION_EXPIRED'
-              ? 'Tu sesión venció. Ingresa de nuevo con tu código familiar.'
-              : ''
-          );
           setMessage(getApiErrorMessage(
             error,
             error.status === 403
@@ -125,7 +121,7 @@ export default function ChildAccessPage({ onExit }) {
     return () => {
       active = false;
     };
-  }, [checkAttempt, clearChildData, showValidatedSession]);
+  }, [checkAttempt, clearChildData, loadLessons, showValidatedSession]);
 
   function returnToFamily() {
     clearChildData();
