@@ -27,6 +27,15 @@ const childProfileSchema = new mongoose.Schema({
     trim: true,
     enum: CHILD_AVATAR_IDS
   },
+  scale: {
+    type: Number,
+    default: 1,
+    enum: [0.8, 1, 1.2]
+  },
+  equippedAccessoryId: {
+    type: String,
+    default: null
+  },
   pinHash: {
     type: String,
     required: true,

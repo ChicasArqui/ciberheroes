@@ -9,9 +9,14 @@
 .child-space-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .child-space-heading .form-title{margin-bottom:8px}
 .child-space-heading .button{flex:none}
+.child-space-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .child-lesson-list{display:grid;gap:12px;max-width:620px;margin-top:26px}
 .child-lesson-card{display:flex;align-items:center;gap:16px;padding:17px 19px;border:1.5px solid var(--line);border-radius:18px;background:#fff}
 .child-lesson-card>span{font-size:28px}
 .child-lesson-card h2{margin:0 0 4px;font:800 20px 'Baloo 2',sans-serif}
 .child-lesson-card p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
-@media(max-width:600px){.child-space-heading{align-items:flex-start;flex-direction:column}.child-space-heading .button{width:100%}.child-access-actions{flex-direction:column}.child-access-actions .button{width:100%}}
+@media(max-width:600px){.child-space-heading{align-items:flex-start;flex-direction:column}.child-space-actions{width:100%}.child-space-actions .button{flex:1}.child-access-actions{flex-direction:column}.child-access-actions .button{width:100%}}
+
+.stage:has(.child-space-heading){display:block;min-height:0}
+.stage:has(.child-space-heading)>.content{max-width:none;padding:18px 0}
+.stage:has(.child-space-heading)>.pipo-scene{display:none}

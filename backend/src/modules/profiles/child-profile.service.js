@@ -7,9 +7,21 @@ const {
 const { CHILD_AVATAR_IDS } = require('./child-profile.constants');
 
 const PIN_PATTERN = /^\d{6}$/;
+const ACCESSORY_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+const PERSONALIZATION_FIELDS = new Set([
+  'nickname',
+  'avatarId',
+  'scale',
+  'equippedAccessoryId'
+]);
+const CHILD_PROFILE_SCALES = new Set([0.8, 1, 1.2]);
 const TEMPORARY_PIN_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const KNOWN_SERVICE_ERRORS = new Set([
+  'ACCESSORY_CATALOG_UNAVAILABLE',
+  'ACCESSORY_NOT_OWNED',
   'FAMILY_NOT_FOUND',
+  'INCOMPATIBLE_ACCESSORY',
+  'INVALID_INPUT',
   'INVALID_AVATAR',
   'INVALID_NICKNAME',
   'INVALID_PROFILE_ID',
@@ -52,6 +64,160 @@ function validateAvatar(avatarId) {
   ) {
     throw createServiceError('INVALID_AVATAR');
   }
+}
+
+function validatePersonalizationInput(input) {
+  if (
+    !input ||
+    typeof input !== 'object' ||
+    Array.isArray(input) ||
+    Object.keys(input).length === 0 ||
+    Object.keys(input).some((field) => !PERSONALIZATION_FIELDS.has(field))
+  ) {
+    throw createServiceError('INVALID_INPUT');
+  }
+
+  const updates = {};
+  if (Object.hasOwn(input, 'nickname')) {
+    try {
+      validateNickname(input.nickname);
+    } catch (error) {
+      if (error.code === 'INVALID_NICKNAME') {
+        throw createServiceError('INVALID_INPUT');
+      }
+      throw error;
+    }
+    updates.nickname = input.nickname.trim();
+    updates.nicknameNormalized = normalizeNickname(input.nickname);
+  }
+
+  if (Object.hasOwn(input, 'avatarId')) {
+    try {
+      validateAvatar(input.avatarId);
+    } catch (error) {
+      if (error.code === 'INVALID_AVATAR') {
+        throw createServiceError('INVALID_INPUT');
+      }
+      throw error;
+    }
+    updates.avatarId = input.avatarId.trim();
+  }
+
+  if (Object.hasOwn(input, 'scale')) {
+    if (!CHILD_PROFILE_SCALES.has(input.scale)) {
+      throw createServiceError('INVALID_INPUT');
+    }
+    updates.scale = input.scale;
+  }
+
+  if (Object.hasOwn(input, 'equippedAccessoryId')) {
+    const { equippedAccessoryId } = input;
+    if (
+      equippedAccessoryId !== null &&
+      (
+        typeof equippedAccessoryId !== 'string' ||
+        !ACCESSORY_ID_PATTERN.test(equippedAccessoryId)
+      )
+    ) {
+      throw createServiceError('INVALID_INPUT');
+    }
+    updates.equippedAccessoryId = equippedAccessoryId;
+  }
+
+  return updates;
+}
+
+function toPersonalizationDto(profile) {
+  return {
+    id: String(profile._id),
+    nickname: profile.nickname,
+    avatarId: profile.avatarId,
+    scale: profile.scale ?? 1,
+    equippedAccessoryId: profile.equippedAccessoryId ?? null
+  };
+}
+
+async function getChildPersonalization(profileId) {
+  if (!mongoose.isValidObjectId(profileId)) {
+    throw createServiceError('INVALID_PROFILE_ID');
+  }
+
+  const profile = await ChildProfile.findOne({
+    _id: profileId,
+    active: true
+  })
+    .select('_id nickname avatarId scale equippedAccessoryId')
+    .lean();
+
+  if (!profile) throw createServiceError('PROFILE_NOT_FOUND');
+  return toPersonalizationDto(profile);
+}
+
+async function updateChildPersonalization(profileId, input) {
+  const updates = validatePersonalizationInput(input);
+  if (!mongoose.isValidObjectId(profileId)) {
+    throw createServiceError('INVALID_PROFILE_ID');
+  }
+
+  if (updates.equippedAccessoryId) {
+    throw createServiceError('ACCESSORY_CATALOG_UNAVAILABLE');
+  }
+
+  const existingProfile = await ChildProfile.findOne({
+    _id: profileId,
+    active: true
+  })
+    .select('_id profileVersion avatarId equippedAccessoryId')
+    .lean();
+
+  if (!existingProfile) throw createServiceError('PROFILE_NOT_FOUND');
+
+  if (
+    updates.avatarId !== undefined &&
+    updates.avatarId !== existingProfile.avatarId &&
+    existingProfile.equippedAccessoryId &&
+    updates.equippedAccessoryId !== null
+  ) {
+    throw createServiceError('ACCESSORY_CATALOG_UNAVAILABLE');
+  }
+
+  const profileFilter = {
+    _id: profileId,
+    active: true,
+    ...(existingProfile.profileVersion === undefined
+      ? { $or: [{ profileVersion: 0 }, { profileVersion: { $exists: false } }] }
+      : { profileVersion: existingProfile.profileVersion })
+  };
+  let profile;
+
+  try {
+    profile = await ChildProfile.findOneAndUpdate(
+      profileFilter,
+      {
+        $set: updates,
+        $inc: { profileVersion: 1 }
+      },
+      { new: true, runValidators: true }
+    )
+      .select('_id nickname avatarId scale equippedAccessoryId')
+      .lean();
+  } catch (error) {
+    if (isNicknameIndexConflict(error)) {
+      throw createServiceError('NICKNAME_ALREADY_EXISTS');
+    }
+    throw error;
+  }
+
+  if (!profile) {
+    const stillExists = await ChildProfile.exists({
+      _id: profileId,
+      active: true
+    });
+    if (!stillExists) throw createServiceError('PROFILE_NOT_FOUND');
+    throw createServiceError('PROFILE_UPDATE_CONFLICT');
+  }
+
+  return toPersonalizationDto(profile);
 }
 
 function validateTemporaryPin(temporaryPin, confirmationPin) {
@@ -228,7 +394,7 @@ async function updateChildProfile(
     _id: profileId,
     familyId,
     active: true
-  }).select('_id profileVersion').lean();
+  }).select('_id profileVersion avatarId equippedAccessoryId').lean();
 
   if (!existingProfile) {
     throw createServiceError('PROFILE_NOT_FOUND');
@@ -245,6 +411,14 @@ async function updateChildProfile(
   if (avatarId !== undefined) {
     validateAvatar(avatarId);
     updates.avatarId = avatarId.trim();
+  }
+
+  if (
+    avatarId !== undefined &&
+    avatarId.trim() !== existingProfile.avatarId &&
+    existingProfile.equippedAccessoryId
+  ) {
+    throw createServiceError('ACCESSORY_CATALOG_UNAVAILABLE');
   }
 
   if (Object.keys(updates).length === 0) {
@@ -385,6 +559,8 @@ module.exports = {
   listChildProfiles,
   createChildProfile,
   updateChildProfile,
+  getChildPersonalization,
+  updateChildPersonalization,
   resetChildProfilePin,
   deleteChildProfile
 };

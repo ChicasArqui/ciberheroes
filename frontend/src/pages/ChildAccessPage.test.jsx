@@ -8,6 +8,8 @@ import * as api from '../services/api.js';
 vi.mock('../services/api.js', () => ({
   getChildSession: vi.fn(),
   getChildLessons: vi.fn(),
+  getChildProfile: vi.fn(),
+  updateChildProfilePersonalization: vi.fn(),
   selectChildFamily: vi.fn(),
   loginChild: vi.fn(),
   changeChildPin: vi.fn()
@@ -22,6 +24,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.getChildSession.mockRejectedValue(unauthenticated());
   api.getChildLessons.mockResolvedValue([]);
+  api.getChildProfile.mockReset();
+  api.updateChildProfilePersonalization.mockReset();
 });
 
 afterEach(() => cleanup());
@@ -110,5 +114,36 @@ describe('acceso de CiberHéroe', () => {
     fireEvent.click(await screen.findByRole('button', { name: '← Volver a los roles' }));
 
     await waitFor(() => expect(onExit).toHaveBeenCalledOnce());
+  });
+
+  it('abre Mi héroe desde el espacio infantil y consulta la personalización', async () => {
+    const onExit = vi.fn();
+    api.getChildSession.mockResolvedValueOnce({
+      profile: {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        mustChangePin: false
+      }
+    });
+    api.getChildLessons.mockResolvedValueOnce([]);
+    api.getChildProfile.mockResolvedValueOnce({
+      profile: {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        scale: 1,
+        equippedAccessoryId: null
+      }
+    });
+
+    render(<ChildAccessPage onExit={onExit} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Mi héroe' }));
+
+    expect(await screen.findByRole('heading', { name: /Vestidor.*Personalización/ })).toBeTruthy();
+    expect(api.getChildProfile).toHaveBeenCalledOnce();
+    expect(screen.getAllByRole('button', { name: 'Cerrar sesión' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(onExit).toHaveBeenCalledOnce();
   });
 });

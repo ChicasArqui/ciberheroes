@@ -8,6 +8,7 @@ import {
   loginChild,
   selectChildFamily
 } from '../services/api.js';
+import ChildHeroPage from './ChildHeroPage.jsx';
 import './ChildAccessPage.css';
 
 export default function ChildAccessPage({ onExit }) {
@@ -22,6 +23,7 @@ export default function ChildAccessPage({ onExit }) {
   const [showNewPin, setShowNewPin] = useState(false);
   const [showConfirmationPin, setShowConfirmationPin] = useState(false);
   const [lessons, setLessons] = useState([]);
+  const [spaceTab, setSpaceTab] = useState('adventures');
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [checkAttempt, setCheckAttempt] = useState(0);
@@ -34,6 +36,7 @@ export default function ChildAccessPage({ onExit }) {
     setNewPin('');
     setConfirmationPin('');
     setLessons([]);
+    setSpaceTab('adventures');
   }, []);
 
   const showValidatedSession = useCallback(async (nextProfile) => {
@@ -47,6 +50,7 @@ export default function ChildAccessPage({ onExit }) {
     try {
       const result = await getChildLessons();
       setLessons(result);
+      setSpaceTab('adventures');
       setPhase('space');
       setMessage('');
     } catch (error) {
@@ -383,22 +387,47 @@ export default function ChildAccessPage({ onExit }) {
 
   return (
     <section className="guardian-register child-access-page">
-      <div className="child-space-heading">
-        <div>
-          <p className="eyebrow"><span /> ¡MISIÓN LISTA!</p>
-          <h1 className="form-title">¡Hola, {profile.nickname}!</h1>
-          <p className="guardian-hint">Elige una aventura para seguir aprendiendo.</p>
-        </div>
-        <button className="button button-secondary" type="button" onClick={onExit}>Cerrar sesión</button>
-      </div>
-      <div className="child-lesson-list" aria-label="Aventuras disponibles">
-        {lessons.map((lesson) => (
-          <article className="child-lesson-card" key={lesson.id}>
-            <span aria-hidden="true">⭐</span>
-            <div><h2>{lesson.title}</h2><p>{lesson.description}</p></div>
-          </article>
-        ))}
-      </div>
+      {spaceTab === 'hero' ? (
+        <ChildHeroPage
+          key={profile.id}
+          profile={profile}
+          onBack={() => setSpaceTab('adventures')}
+          onExit={onExit}
+        />
+      ) : (
+        <>
+          <div className="child-space-heading">
+            <div>
+              <p className="eyebrow"><span /> ¡MISIÓN LISTA!</p>
+              <h1 className="form-title">¡Hola, {profile.nickname}!</h1>
+              <p className="guardian-hint">Elige una aventura para seguir aprendiendo.</p>
+            </div>
+            <div className="child-space-actions">
+              <button className="button button-primary" type="button" aria-pressed="true">
+                Mis aventuras
+              </button>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => setSpaceTab('hero')}
+              >
+                Mi héroe
+              </button>
+              <button className="button button-secondary" type="button" onClick={onExit}>
+                Cerrar sesión
+              </button>
+            </div>
+          </div>
+          <div className="child-lesson-list" aria-label="Aventuras disponibles">
+            {lessons.map((lesson) => (
+              <article className="child-lesson-card" key={lesson.id}>
+                <span aria-hidden="true">⭐</span>
+                <div><h2>{lesson.title}</h2><p>{lesson.description}</p></div>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
       {message && <p className="guardian-error" role="alert">{message}</p>}
     </section>
   );

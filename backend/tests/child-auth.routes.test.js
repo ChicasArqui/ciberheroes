@@ -8,9 +8,22 @@ jest.mock('../src/modules/profiles/child-profile.model', () => ({
   findById: jest.fn()
 }));
 
+jest.mock('../src/modules/profiles/child-profile.service', () => {
+  const actual = jest.requireActual('../src/modules/profiles/child-profile.service');
+  return {
+    ...actual,
+    getChildPersonalization: jest.fn(),
+    updateChildPersonalization: jest.fn()
+  };
+});
+
 const request = require('./helpers/supertest');
 const baseApp = require('../src/app');
 const ChildProfile = require('../src/modules/profiles/child-profile.model');
+const {
+  getChildPersonalization,
+  updateChildPersonalization
+} = require('../src/modules/profiles/child-profile.service');
 const {
   getChildProfilesForFamily,
   authenticateChild
@@ -20,14 +33,18 @@ const FAMILY_ID = '507f191e810c19729de860ea';
 const PROFILE_ID = '507f1f77bcf86cd799439011';
 
 function sessionMiddleware(req, res, next) {
-  const isChildSession = req.originalUrl === '/api/child/session';
+  const isChildSession = (
+    req.originalUrl === '/api/child/session' ||
+    req.originalUrl.startsWith('/api/child/me/profile')
+  );
+  const mustChangePin = req.get('x-test-pin-change') === 'true';
   req.session = {
     sessionRole: isChildSession ? 'child' : 'child-selection',
     familySelectionId: isChildSession ? undefined : 'selection-1',
     familyId: FAMILY_ID,
     childProfileId: isChildSession ? PROFILE_ID : undefined,
     childPinVersion: isChildSession ? 2 : undefined,
-    mustChangePin: isChildSession ? false : undefined,
+    mustChangePin: isChildSession ? mustChangePin : undefined,
     flowExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     cookie: {},
     regenerate(callback) {
@@ -127,6 +144,108 @@ describe('rutas de acceso infantil', () => {
       }
     });
     expect(JSON.stringify(response.body)).not.toMatch(/pinVersion|authVersion|pinHash/);
+  });
+
+  test('lee la personalización desde el perfil vinculado a la sesión infantil', async () => {
+    ChildProfile.findById.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue({
+          _id: PROFILE_ID,
+          active: true,
+          pinVersion: 2,
+          mustChangePin: false
+        })
+      })
+    });
+    getChildPersonalization.mockResolvedValue({
+      id: PROFILE_ID,
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      scale: 1,
+      equippedAccessoryId: null
+    });
+
+    const response = await request(app)
+      .get('/api/child/me/profile')
+      .expect(200);
+
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body.profile).toEqual({
+      id: PROFILE_ID,
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      scale: 1,
+      equippedAccessoryId: null
+    });
+    expect(getChildPersonalization).toHaveBeenCalledWith(PROFILE_ID);
+  });
+
+  test('actualiza la personalización con identidad de sesión y no acepta PIN pendiente', async () => {
+    ChildProfile.findById.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue({
+          _id: PROFILE_ID,
+          active: true,
+          pinVersion: 2,
+          mustChangePin: false
+        })
+      })
+    });
+    updateChildPersonalization.mockResolvedValue({
+      id: PROFILE_ID,
+      nickname: 'Pipo Nuevo',
+      avatarId: 'gato',
+      scale: 1.2,
+      equippedAccessoryId: null
+    });
+
+    const response = await request(app)
+      .patch('/api/child/me/profile')
+      .send({ nickname: 'Pipo Nuevo', avatarId: 'gato', scale: 1.2 })
+      .expect(200);
+
+    expect(response.body.profile).toMatchObject({
+      id: PROFILE_ID,
+      nickname: 'Pipo Nuevo',
+      avatarId: 'gato',
+      scale: 1.2
+    });
+    expect(updateChildPersonalization).toHaveBeenCalledWith(PROFILE_ID, {
+      nickname: 'Pipo Nuevo',
+      avatarId: 'gato',
+      scale: 1.2
+    });
+
+    const deniedResponse = await request(app)
+      .patch('/api/child/me/profile')
+      .set('x-test-pin-change', 'true')
+      .send({ nickname: 'No pasa' })
+      .expect(403);
+    expect(deniedResponse.body).toEqual({ error: 'PIN_CHANGE_REQUIRED' });
+    expect(updateChildPersonalization).toHaveBeenCalledTimes(1);
+  });
+
+  test('devuelve 503 y no simula equipamiento sin el catálogo de accesorios', async () => {
+    ChildProfile.findById.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue({
+          _id: PROFILE_ID,
+          active: true,
+          pinVersion: 2,
+          mustChangePin: false
+        })
+      })
+    });
+    updateChildPersonalization.mockRejectedValue({
+      code: 'ACCESSORY_CATALOG_UNAVAILABLE'
+    });
+
+    const response = await request(app)
+      .patch('/api/child/me/profile')
+      .send({ equippedAccessoryId: 'sombrero_estrella' })
+      .expect(503);
+
+    expect(response.body).toEqual({ error: 'ACCESSORY_CATALOG_UNAVAILABLE' });
   });
 
   test('el login solo acepta perfiles de la familia guardada en la sesión', async () => {

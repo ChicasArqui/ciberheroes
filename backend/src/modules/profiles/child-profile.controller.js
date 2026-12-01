@@ -3,6 +3,8 @@ const {
   listChildProfiles,
   createChildProfile,
   updateChildProfile,
+  getChildPersonalization,
+  updateChildPersonalization,
   resetChildProfilePin,
   deleteChildProfile
 } = require('./child-profile.service');
@@ -82,6 +84,7 @@ async function updateChildProfileController(req, res) {
       INVALID_AVATAR: 400,
       NO_PROFILE_CHANGES: 400,
       NICKNAME_ALREADY_EXISTS: 409,
+      ACCESSORY_CATALOG_UNAVAILABLE: 503,
       PROFILE_UPDATE_CONFLICT: 409,
     };
 
@@ -90,6 +93,53 @@ async function updateChildProfileController(req, res) {
         ? error.code
         : 'INTERNAL_SERVER_ERROR'
     });
+  }
+}
+
+async function getChildPersonalizationController(req, res) {
+  try {
+    const profile = await getChildPersonalization(req.session.childProfileId);
+    return res.status(200).json({ profile });
+  } catch (error) {
+    const statusByCode = {
+      INVALID_PROFILE_ID: 401,
+      PROFILE_NOT_FOUND: 401
+    };
+    if (statusByCode[error.code]) {
+      return res.status(statusByCode[error.code]).json({
+        error: 'CHILD_AUTHENTICATION_REQUIRED'
+      });
+    }
+    return res.status(500).json({ error: 'INTERNAL_SERVER_ERROR' });
+  }
+}
+
+async function updateChildPersonalizationController(req, res) {
+  try {
+    const profile = await updateChildPersonalization(
+      req.session.childProfileId,
+      req.body
+    );
+    return res.status(200).json({ profile });
+  } catch (error) {
+    const statusByCode = {
+      INVALID_INPUT: 400,
+      NICKNAME_ALREADY_EXISTS: 409,
+      ACCESSORY_NOT_OWNED: 409,
+      INCOMPATIBLE_ACCESSORY: 409,
+      PROFILE_UPDATE_CONFLICT: 409,
+      ACCESSORY_CATALOG_UNAVAILABLE: 503,
+      INVALID_PROFILE_ID: 401,
+      PROFILE_NOT_FOUND: 401
+    };
+    if (statusByCode[error.code]) {
+      return res.status(statusByCode[error.code]).json({
+        error: error.code === 'INVALID_PROFILE_ID' || error.code === 'PROFILE_NOT_FOUND'
+          ? 'CHILD_AUTHENTICATION_REQUIRED'
+          : error.code
+      });
+    }
+    return res.status(500).json({ error: 'INTERNAL_SERVER_ERROR' });
   }
 }
 
@@ -142,6 +192,8 @@ module.exports = {
   listChildProfilesController,
   createChildProfileController,
   updateChildProfileController,
+  getChildPersonalizationController,
+  updateChildPersonalizationController,
   resetChildProfilePinController,
   deleteChildProfileController
 };

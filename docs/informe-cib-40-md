@@ -1,0 +1,46 @@
+# Informe de avance — CIB-40
+
+**Proyecto:** Ciberhéroes
+**Fecha:** 1 de diciembre de 2026
+**Estado:** Avance parcial; personalización básica integrada. Accesorios pendientes de CIB-39.
+
+## Alcance implementado
+
+### Frontend
+
+- Se agregó la vista **Mi héroe** al espacio infantil autenticado.
+- La pantalla permite previsualizar y seleccionar apodo, avatar y escala. Usa los nueve avatares locales admitidos (`zorro`, `gato`, `perro`, `conejo`, `pinguino`, `buho`, `mapache`, `koala`, `leon`) y las escalas `0.8`, `1` y `1.2`.
+- Se implementaron validación local del apodo, estado de carga, errores, guardado de campos modificados y descarte de cambios.
+- La interfaz consume `GET /api/child/me/profile` y `PATCH /api/child/me/profile`. Si el GET responde 404, permite una vista previa local, informa que no se guardará y deshabilita Guardar.
+
+### Backend
+
+- El modelo infantil incluye `scale` (predeterminado `1`, valores permitidos `0.8`, `1`, `1.2`) y `equippedAccessoryId` (predeterminado `null`). Los perfiles existentes reciben esos valores predeterminados en la respuesta.
+- Se añadieron los endpoints `GET` y `PATCH /api/child/me/profile`, protegidos por sesión infantil completa y cambio de PIN finalizado.
+- La identidad se obtiene de la sesión del servidor; el body no puede elegir el perfil.
+- El PATCH acepta únicamente `nickname`, `avatarId`, `scale` y `equippedAccessoryId`, valida todos los campos antes de persistir y modifica solo los campos enviados.
+- El apodo se recorta y normaliza con las reglas existentes. Se reutiliza el índice único de apodos activos por familia y se traduce la colisión concurrente a `409 NICKNAME_ALREADY_EXISTS`.
+- La actualización usa `profileVersion` para detectar modificaciones concurrentes y evitar sobrescribir cambios recientes.
+- También se impide cambiar el avatar desde la edición adulta cuando hay un accesorio equipado cuya compatibilidad no se puede comprobar.
+
+## Dependencia pendiente: accesorios
+
+No se encontró implementado el catálogo de accesorios ni `child_progress.ownedAccessoryIds` de CIB-39. Por ello no se inventó ni se duplicó inventario:
+
+- `equippedAccessoryId: null` permite desequipar; omitir el campo conserva el accesorio actual.
+- No se permite equipar un accesorio no verificable: la API responde `503 ACCESSORY_CATALOG_UNAVAILABLE`.
+- Si hay un accesorio equipado, cambiar el avatar también se rechaza mientras no se pueda validar su compatibilidad.
+- La comprobación de propiedad y compatibilidad y las respuestas `409 ACCESSORY_NOT_OWNED` / `409 INCOMPATIBLE_ACCESSORY` quedan pendientes de integrar con CIB-39. El `503` es una respuesta temporal por esa dependencia no disponible, no reemplaza esos casos de negocio.
+
+## Validación ejecutada
+
+- **Frontend:** `npm test` — 40 pruebas aprobadas; `npm run lint` y `npm run build` aprobados.
+- **Backend:** suite completa — 391 pruebas aprobadas y 28 omitidas; en la verificación final de CIB-40 — 60 pruebas aprobadas en modelo, servicio y rutas.
+- Las pruebas de rutas y servicio usan mocks; la integración de accesorios con persistencia real queda pendiente del catálogo CIB-39.
+
+## Pendiente para completar CIB-40
+
+1. Integrar la consulta de propiedad desde `child_progress.ownedAccessoryIds`.
+2. Consultar `compatibleAvatarIds` del catálogo CIB-39 al equipar un accesorio o cambiar de avatar.
+3. Habilitar el equipamiento de accesorios adquiridos y compatibles y devolver los errores de conflicto definidos por la especificación.
+4. Completar pruebas de integración con el catálogo y la persistencia conectados.

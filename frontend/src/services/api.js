@@ -175,6 +175,17 @@ export function getChildSession() {
   return apiRequest('/api/child/session');
 }
 
+export function getChildProfile() {
+  return apiRequest('/api/child/me/profile');
+}
+
+export function updateChildProfilePersonalization(updates) {
+  return apiRequest('/api/child/me/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(updates)
+  });
+}
+
 export function getChildLessons() {
   return apiRequest('/api/lecciones');
 }

@@ -21,6 +21,8 @@ const {
   listChildProfiles,
   createChildProfile,
   updateChildProfile,
+  getChildPersonalization,
+  updateChildPersonalization,
   resetChildProfilePin,
   deleteChildProfile
 } = require('../src/modules/profiles/child-profile.service');
@@ -315,6 +317,210 @@ describe('servicio de perfiles infantiles', () => {
       { new: true, runValidators: true }
     );
     expect(hashPassword).not.toHaveBeenCalled();
+  });
+
+  test('bloquea el cambio de avatar adulto si no puede validar el accesorio equipado', async () => {
+    mockExistingProfile({
+      _id: PROFILE_ID,
+      profileVersion: 0,
+      avatarId: 'zorro',
+      equippedAccessoryId: 'sombrero_estrella'
+    });
+
+    await expect(updateChildProfile('guardian-1', PROFILE_ID, {
+      avatarId: 'gato'
+    })).rejects.toMatchObject({ code: 'ACCESSORY_CATALOG_UNAVAILABLE' });
+    expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  test('lee la personalización y aplica los valores predeterminados a perfiles existentes', async () => {
+    mockExistingProfile({
+      _id: PROFILE_ID,
+      nickname: 'Pipo',
+      avatarId: 'zorro'
+    });
+
+    await expect(getChildPersonalization(PROFILE_ID)).resolves.toEqual({
+      id: PROFILE_ID,
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      scale: 1,
+      equippedAccessoryId: null
+    });
+    expect(ChildProfile.findOne).toHaveBeenCalledWith({
+      _id: PROFILE_ID,
+      active: true
+    });
+  });
+
+  test('actualiza campos de personalización de forma parcial usando la versión del perfil', async () => {
+    mockExistingProfile({
+      _id: PROFILE_ID,
+      profileVersion: 4,
+      avatarId: 'zorro',
+      equippedAccessoryId: null
+    });
+    mockProfileUpdate({
+      _id: PROFILE_ID,
+      nickname: 'Luna Nueva',
+      avatarId: 'gato',
+      scale: 1.2,
+      equippedAccessoryId: null
+    });
+
+    await expect(updateChildPersonalization(PROFILE_ID, {
+      nickname: ' Luna Nueva ',
+      avatarId: 'gato',
+      scale: 1.2
+    })).resolves.toEqual({
+      id: PROFILE_ID,
+      nickname: 'Luna Nueva',
+      avatarId: 'gato',
+      scale: 1.2,
+      equippedAccessoryId: null
+    });
+
+    expect(ChildProfile.findOneAndUpdate).toHaveBeenCalledWith(
+      {
+        _id: PROFILE_ID,
+        active: true,
+        profileVersion: 4
+      },
+      {
+        $set: {
+          nickname: 'Luna Nueva',
+          nicknameNormalized: 'luna nueva',
+          avatarId: 'gato',
+          scale: 1.2
+        },
+        $inc: { profileVersion: 1 }
+      },
+      { new: true, runValidators: true }
+    );
+  });
+
+  test.each([
+    ['body vacío', {}],
+    ['perfil elegido por el cliente', { profileId: PROFILE_ID }],
+    ['apodo corto', { nickname: 'A' }],
+    ['avatar desconocido', { avatarId: 'dragon' }],
+    ['escala no permitida', { scale: 1.1 }],
+    ['accesorio con tipo inválido', { equippedAccessoryId: 123 }],
+    ['accesorio con formato inválido', { equippedAccessoryId: 'sombrero estrella' }]
+  ])('rechaza %s sin consultar ni cambiar perfiles', async (_label, input) => {
+    await expect(updateChildPersonalization(PROFILE_ID, input))
+      .rejects.toMatchObject({ code: 'INVALID_INPUT' });
+
+    expect(ChildProfile.findOne).not.toHaveBeenCalled();
+    expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  test('convierte una colisión de apodo concurrente en NICKNAME_ALREADY_EXISTS', async () => {
+    mockExistingProfile({
+      _id: PROFILE_ID,
+      profileVersion: 0,
+      avatarId: 'zorro',
+      equippedAccessoryId: null
+    });
+    ChildProfile.findOneAndUpdate.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockRejectedValue(Object.assign(
+          new Error('duplicate key uniq_active_family_nickname_normalized'),
+          { code: 11000, keyPattern: { nicknameNormalized: 1 } }
+        ))
+      })
+    });
+
+    await expect(updateChildPersonalization(PROFILE_ID, {
+      nickname: 'Otra'
+    })).rejects.toMatchObject({ code: 'NICKNAME_ALREADY_EXISTS' });
+  });
+
+  test('conserva el accesorio confirmado cuando el PATCH omite ese campo', async () => {
+    mockExistingProfile({
+      _id: PROFILE_ID,
+      profileVersion: 3,
+      avatarId: 'zorro',
+      equippedAccessoryId: 'sombrero_estrella'
+    });
+    mockProfileUpdate({
+      _id: PROFILE_ID,
+      nickname: 'Pipo Nuevo',
+      avatarId: 'zorro',
+      scale: 1.2,
+      equippedAccessoryId: 'sombrero_estrella'
+    });
+
+    await expect(updateChildPersonalization(PROFILE_ID, {
+      nickname: 'Pipo Nuevo',
+      scale: 1.2
+    })).resolves.toMatchObject({
+      equippedAccessoryId: 'sombrero_estrella'
+    });
+    expect(ChildProfile.findOneAndUpdate.mock.calls[0][1].$set)
+      .toEqual({ nickname: 'Pipo Nuevo', nicknameNormalized: 'pipo nuevo', scale: 1.2 });
+  });
+
+  test('rechaza una actualización simultánea cuando cambió la versión del perfil', async () => {
+    mockExistingProfile({
+      _id: PROFILE_ID,
+      profileVersion: 3,
+      avatarId: 'zorro',
+      equippedAccessoryId: null
+    });
+    ChildProfile.findOneAndUpdate.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue(null)
+      })
+    });
+    ChildProfile.exists.mockResolvedValue(true);
+
+    await expect(updateChildPersonalization(PROFILE_ID, {
+      scale: 1.2
+    })).rejects.toMatchObject({ code: 'PROFILE_UPDATE_CONFLICT' });
+  });
+
+  test('permite desequipar explícitamente y rechaza equipar sin el catálogo CIB-39', async () => {
+    await expect(updateChildPersonalization(PROFILE_ID, {
+      equippedAccessoryId: 'sombrero_estrella'
+    })).rejects.toMatchObject({ code: 'ACCESSORY_CATALOG_UNAVAILABLE' });
+    expect(ChildProfile.findOne).not.toHaveBeenCalled();
+
+    mockExistingProfile({
+      _id: PROFILE_ID,
+      profileVersion: 0,
+      avatarId: 'zorro',
+      equippedAccessoryId: 'sombrero_estrella'
+    });
+    mockProfileUpdate({
+      _id: PROFILE_ID,
+      nickname: 'Pipo',
+      avatarId: 'gato',
+      scale: 1,
+      equippedAccessoryId: null
+    });
+
+    await expect(updateChildPersonalization(PROFILE_ID, {
+      avatarId: 'gato',
+      equippedAccessoryId: null
+    })).resolves.toMatchObject({
+      avatarId: 'gato',
+      equippedAccessoryId: null
+    });
+  });
+
+  test('no cambia de avatar mientras haya un accesorio y falte el catálogo de compatibilidad', async () => {
+    mockExistingProfile({
+      _id: PROFILE_ID,
+      profileVersion: 0,
+      avatarId: 'zorro',
+      equippedAccessoryId: 'sombrero_estrella'
+    });
+
+    await expect(updateChildPersonalization(PROFILE_ID, {
+      avatarId: 'gato'
+    })).rejects.toMatchObject({ code: 'ACCESSORY_CATALOG_UNAVAILABLE' });
+    expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   test('ignora campos de PIN enviados por PATCH en vez de renovar credenciales', async () => {
