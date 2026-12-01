@@ -8,6 +8,7 @@ const errorMessages = new Map([
   ['empty', 'Escribe el código de tu familia.'],
   ['not-found', 'No encontramos una familia con ese código. Revísalo con tu Guardián e inténtalo de nuevo.'],
   ['connection', 'No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo.'],
+  ['rate-limited', 'Has hecho demasiados intentos. Espera un momento antes de volver a buscar.'],
   ['server', 'La búsqueda no está disponible en este momento. Inténtalo de nuevo en un momento.'],
   ['malformed', 'Recibimos una respuesta inesperada al buscar tu equipo. Inténtalo de nuevo.']
 ]);

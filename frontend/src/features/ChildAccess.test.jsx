@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, test } from 'node:test';
+import { afterEach, beforeEach, test } from 'vitest';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import App from '../src/App.jsx';
-import ChildAccess from '../src/features/ChildAccess.jsx';
+import { fireEvent } from '@testing-library/react';
 
-const fixture = document.getElementById('fixture');
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+import { createRoot } from 'react-dom/client';
+import App from '../App.jsx';
+import ChildAccess from './ChildAccess.jsx';
+
+let fixture;
 const luna = { id: 'fixture-luna', nickname: 'Luna', avatarId: 'tortuga-01' };
 const sol = { id: 'fixture-sol', nickname: 'Sol', avatarId: 'zorro' };
 
@@ -14,9 +17,12 @@ let root;
 beforeEach(() => {
   window.history.replaceState(null, '', '#roles');
   globalThis.fetch = async path => {
+    if (path === '/api/guardian/family') return Response.json({}, { status: 401 });
     if (path !== '/health') throw new Error('Petición sin simular');
     return Response.json({ status: 'healthy', server: 'running', database: 'connected' });
   };
+  fixture = document.createElement('div');
+  document.body.append(fixture);
   root = createRoot(fixture);
 });
 
@@ -24,6 +30,7 @@ afterEach(async () => {
   try {
     await act(async () => root.unmount());
   } finally {
+    fixture.remove();
     globalThis.fetch = originalFetch;
   }
 });
@@ -56,11 +63,7 @@ async function click(element) {
 
 async function enterCode(value) {
   const input = codeInput();
-  const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-  await act(async () => {
-    setValue.call(input, value);
-    input.dispatchEvent(new window.Event('input', { bubbles: true }));
-  });
+  await act(async () => { fireEvent.change(input, { target: { value } }); });
 }
 
 async function search(value) {
@@ -85,12 +88,10 @@ test('Conserva la bienvenida, ambos roles y el indicador de salud', async () => 
   await click(button('Quiero empezar'));
   check(window.location.hash === '#roles', 'La bienvenida no abrió la selección de roles.');
   await click(button('Soy Guardián'));
-  check(fixture.querySelector('[role="status"]')?.textContent.includes('espacio de Guardián'),
-    'El rol Guardián no conservó su comportamiento.');
-  button('Soy CiberHéroe');
+  check(window.location.hash === '#guardian-register', 'El registro de Guardián no se abrió.');
 });
 
-test('Regresa a roles por el historial cuando la familia se abrió desde roles', { timeout: 5000 }, async () => {
+test('Regresa a roles por el historial cuando la familia se abrió desde roles', async () => {
   await render(<App />);
   await click(button('Soy CiberHéroe'));
   codeInput();
@@ -266,4 +267,17 @@ test('Muestra avatares del catálogo y conserva el icono por defecto para los de
     check(avatar.textContent === '🦸' && !avatar.querySelector('img'),
       'El avatar no reconocido debe usar el icono por defecto.');
   }
+});
+
+test.each([
+  [404, { code: 'FAMILY_NOT_FOUND' }, 'No encontramos una familia'],
+  [429, { code: 'FAMILY_LOOKUP_RATE_LIMITED' }, 'demasiados intentos'],
+  [503, { code: 'FAMILY_LOOKUP_UNAVAILABLE' }, 'La búsqueda no está disponible'],
+  [200, { profiles: null }, 'Recibimos una respuesta inesperada']
+])('Muestra un mensaje seguro y permite corregir o reintentar (%s)', async (status, payload, message) => {
+  globalThis.fetch = async () => Response.json(payload, { status });
+  await render(<ChildAccess />);
+  await search('equipo');
+  check(fixture.querySelector('[role="alert"]')?.textContent.includes(message), 'Falta el mensaje público.');
+  check(!codeInput().disabled, 'El formulario quedó bloqueado tras el error.');
 });

@@ -46,11 +46,12 @@ function parseProfiles(data) {
   });
 }
 
-export async function lookupFamily(familyCode) {
+async function requestFamilyProfiles(familyCode, endpoint, readErrorCode) {
   let response;
   try {
-    response = await fetch('/api/child/family/lookup', {
+    response = await fetch(endpoint, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ familyCode })
     });
@@ -61,9 +62,13 @@ export async function lookupFamily(familyCode) {
   if (response.status === 404) {
     // The Express fallback also returns 404 when the route is missing.
     const data = await readLookupJson(response);
-    if (data?.code === 'FAMILY_NOT_FOUND') {
+    if (readErrorCode(data) === 'FAMILY_NOT_FOUND') {
       throw new FamilyLookupError('not-found');
     }
+  }
+
+  if (response.status === 429) {
+    throw new FamilyLookupError('rate-limited');
   }
 
   if (!response.ok) {
@@ -71,4 +76,13 @@ export async function lookupFamily(familyCode) {
   }
 
   return parseProfiles(await readLookupJson(response));
+}
+
+export function lookupFamily(familyCode) {
+  return requestFamilyProfiles(familyCode, '/api/child/family/lookup', data => data?.code);
+}
+
+// Candidate contract from PR #24. Only use it once session ownership is agreed.
+export function selectFamily(familyCode) {
+  return requestFamilyProfiles(familyCode, '/api/child/family/select', data => data?.error);
 }

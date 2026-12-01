@@ -89,3 +89,27 @@ y definir una forma confiable de identificar el origen, añadir un presupuesto
 global compartido, acotar los tiempos de espera del almacén y ajustar cuotas
 para redes escolares. Los contadores no usan códigos familiares ni datos
 infantiles como claves.
+
+## Adaptación pendiente con el PR #24
+
+La aplicación sigue usando `/api/child/family/lookup` y el arranque sigue sin
+repositorio real. El cliente `selectFamily()` permite probar el contrato de
+`/api/child/family/select` de forma aislada. Usa las credenciales del mismo origen,
+reconoce el campo de error `error` y aplica la misma proyección de perfiles
+públicos. No hay intento automático en la otra ruta. El endpoint del PR #24
+crea una sesión de selección, por lo que alternar rutas podría cambiar el
+estado de sesión sin que la interfaz lo espere.
+
+Conservar de CIB-21 la presentación con Pipo, el indicador de pasos, el formulario
+accesible, las tarjetas con catálogo local y las pruebas de interacción.
+`ChildAccessPage` del PR #24 aporta la coordinación de la sesión, la verificación
+del PIN, el cambio obligatorio y el cierre. Antes de conectar la interfaz,
+acordar cuál pantalla gestiona el estado, el formato de ocho caracteres, los
+errores, el uso de `mustChangePin` tras autenticación y el comportamiento al
+cambiar de familia. Coordinar CIB-20, CIB-22 y CIB-32. El alcance de CIB-33 queda
+por confirmar.
+
+Usar una sola búsqueda real y un límite compartido para los intentos de
+selección antes del PIN. Mantener el control de origen y evitar almacenar
+códigos familiares o datos infantiles en logs. Probar el cambio de familia y
+la invalidez de una selección de otra familia antes de activar el flujo.
