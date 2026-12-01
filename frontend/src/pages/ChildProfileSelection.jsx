@@ -1,3 +1,4 @@
+import Brand from '../components/Brand.jsx';
 import pipo from '../assets/pipo.jpeg';
 import '../styles/ChildAccess.css';
 import './ChildProfileSelection.css';
@@ -23,18 +24,16 @@ export default function ChildProfileSelection({
 }) {
   return (
     <div className="child-access">
-      <header className="child-header">
-        <div className="child-brand">
-          🛡️ Ciber<span>Héroes</span>
-        </div>
-        <span>Para familias</span>
+      <header className="site-header child-header">
+        <Brand />
+        <span className="child-header-label">Para familias</span>
       </header>
 
       <div className="child-layout">
         <main className="child-content">
           <button
             type="button"
-            className="child-back-button"
+            className="back-button child-back-button"
             onClick={onBack}
           >
             ← Cambiar de familia
@@ -42,20 +41,20 @@ export default function ChildProfileSelection({
 
           <nav className="child-steps" aria-label="Progreso">
             <span>1. Tu familia</span>
-            <span>›</span>
-            <strong>2. Tu perfil</strong>
-            <span>›</span>
+            <span aria-hidden="true">›</span>
+            <strong aria-current="step">2. Tu perfil</strong>
+            <span aria-hidden="true">›</span>
             <span>3. Tu PIN</span>
           </nav>
 
-          <h1>¡Hola, CiberHéroe!<br />¿Cuál eres tú?</h1>
+          <h1 className="form-title">¡Hola, CiberHéroe!<br />¿Cuál eres tú?</h1>
 
-          <p className="child-description">
+          <p className="form-intro child-description">
             Busca tu apodo y elige tu perfil para continuar.
           </p>
 
           {profiles.length === 0 ? (
-            <p role="status">
+            <p className="child-profile-status" role="status">
               Todavía no hay perfiles disponibles.
             </p>
           ) : (
@@ -78,7 +77,7 @@ export default function ChildProfileSelection({
           )}
 
           {selectedProfile && (
-            <p role="status">
+            <p className="child-profile-status" role="status">
               Perfil seleccionado: {selectedProfile.nickname}. El paso de PIN se habilitará más adelante.
             </p>
           )}

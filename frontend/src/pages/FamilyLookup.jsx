@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FamilyLookupError, lookupFamily } from '../services/familyService';
+import Brand from '../components/Brand.jsx';
 import pipo from '../assets/pipo.jpeg';
 import '../styles/ChildAccess.css';
 
@@ -44,26 +45,26 @@ export default function FamilyLookup({ onSuccess, onChangeRole }) {
 
   return (
     <div className="child-access">
-      <header className="child-header">
-        <div className="child-brand">🛡️ Ciber<span>Héroes</span></div>
-        <span>Para familias</span>
+      <header className="site-header child-header">
+        <Brand />
+        <span className="child-header-label">Para familias</span>
       </header>
 
       <div className="child-layout">
         <main className="child-content">
-          <button type="button" className="child-back-button" onClick={onChangeRole}>← Cambiar de rol</button>
+          <button type="button" className="back-button child-back-button" onClick={onChangeRole}>← Cambiar de rol</button>
 
           <nav className="child-steps" aria-label="Progreso">
-            <strong>1. Tu familia</strong>
-            <span>›</span>
+            <strong aria-current="step">1. Tu familia</strong>
+            <span aria-hidden="true">›</span>
             <span>2. Tu perfil</span>
-            <span>›</span>
+            <span aria-hidden="true">›</span>
             <span>3. Tu PIN</span>
           </nav>
 
-          <h1>¡Busquemos<br />a tu equipo!</h1>
+          <h1 className="form-title">¡Busquemos<br />a tu equipo!</h1>
 
-          <p className="child-description">
+          <p className="form-intro child-description">
             Escribe el código de tu familia para encontrar
             tu perfil de CiberHéroe
           </p>
@@ -89,7 +90,7 @@ export default function FamilyLookup({ onSuccess, onChangeRole }) {
               </p>
             )}
 
-            <button type="submit" disabled={loading}>
+            <button className="button button-primary" type="submit" disabled={loading}>
               {loading ? 'Buscando...' : 'Encontrar mi perfil →'}
             </button>
           </form>
