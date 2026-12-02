@@ -10,7 +10,7 @@ const {
   logoutChild,
   logoutGuardian,
   getChildSession,
-  getChildLessons,
+  getChildLearningMap,
   selectChildFamily,
   loginChild,
   changeChildPin
@@ -20,7 +20,7 @@ const {
   logoutChild: vi.fn(),
   logoutGuardian: vi.fn(),
   getChildSession: vi.fn(),
-  getChildLessons: vi.fn(),
+  getChildLearningMap: vi.fn(),
   selectChildFamily: vi.fn(),
   loginChild: vi.fn(),
   changeChildPin: vi.fn()
@@ -33,7 +33,7 @@ vi.mock('./services/api.js', async (importOriginal) => ({
   logoutChild,
   logoutGuardian,
   getChildSession,
-  getChildLessons,
+  getChildLearningMap,
   selectChildFamily,
   loginChild,
   changeChildPin
@@ -53,8 +53,8 @@ beforeEach(() => {
     code: 'CHILD_AUTHENTICATION_REQUIRED',
     status: 401
   }));
-  getChildLessons.mockReset();
-  getChildLessons.mockResolvedValue([]);
+  getChildLearningMap.mockReset();
+  getChildLearningMap.mockResolvedValue({ catalogVersion: 'mapa-demo-1', modules: [] });
   selectChildFamily.mockReset();
   loginChild.mockReset();
   changeChildPin.mockReset();

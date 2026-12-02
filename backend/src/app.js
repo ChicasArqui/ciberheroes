@@ -3,6 +3,7 @@ const path = require('node:path');
 const { getDatabaseStatus } = require('./config/database');
 const { requireAllowedOrigin } = require('./config/origin');
 const learningRoutes = require('./modules/learning/learning.routes');
+const childLearningRoutes = require('./modules/learning/child-learning.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const { createAuthRateLimiters } = require('./modules/auth/auth-rate-limit');
 const createGuardianRoutes = require('./modules/profiles/guardian.routes');
@@ -67,6 +68,7 @@ function createApp({
   }
 
   app.use('/api/lecciones', learningRoutes);
+  app.use('/api/child/learning', childLearningRoutes);
   app.use('/api/auth', authRoutes(authRateLimiters));
   app.use('/api/guardian', createGuardianRoutes(guardianProfileRateLimiters));
   app.use(

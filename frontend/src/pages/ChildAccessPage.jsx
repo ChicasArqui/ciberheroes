@@ -3,7 +3,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import {
   changeChildPin,
   getApiErrorMessage,
-  getChildLessons,
+  getChildLearningMap,
   getChildSession,
   loginChild,
   logoutChild,
@@ -11,6 +11,12 @@ import {
 } from '../services/api.js';
 import { findChildAvatar } from '../services/childAvatars.js';
 import './ChildAccessPage.css';
+
+const levelStateLabels = {
+  AVAILABLE: 'Disponible',
+  LOCKED: 'Bloqueado',
+  COMPLETED: 'Completado'
+};
 
 export default function ChildAccessPage({ onExit }) {
   const [phase, setPhase] = useState('checking');
@@ -113,9 +119,9 @@ export default function ChildAccessPage({ onExit }) {
     setLessonsError('');
 
     try {
-      const result = await getChildLessons();
-      setLessons(result);
-      setLessonsStatus(result.length ? 'success' : 'empty');
+      const { modules } = await getChildLearningMap();
+      setLessons(modules);
+      setLessonsStatus(modules.length ? 'success' : 'empty');
     } catch (error) {
       if (error.status === 403 && error.code === 'PIN_CHANGE_REQUIRED') {
         try {
@@ -732,11 +738,19 @@ export default function ChildAccessPage({ onExit }) {
         {lessonsStatus === 'empty' && (
           <p className="guardian-hint" role="status">Todavía no hay aventuras disponibles. Vuelve pronto.</p>
         )}
-        {lessonsStatus === 'success' && lessons.map((lesson) => (
-          <article className="child-lesson-card" key={lesson.id}>
-            <span aria-hidden="true">⭐</span>
-            <div><h2>{lesson.title}</h2><p>{lesson.description}</p></div>
-          </article>
+        {lessonsStatus === 'success' && lessons.map((module) => (
+          <section className="child-lesson-card" key={module.id}>
+            <div>
+              <h2>{module.title}</h2>
+              <ol>
+                {module.levels.map((level) => (
+                  <li key={level.id}>
+                    <span>{level.title}</span> — <span>{levelStateLabels[level.state]}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
         ))}
       </div>
       {message && <p className="guardian-error" role="alert">{message}</p>}

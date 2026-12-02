@@ -196,3 +196,8 @@ export function changeChildPin({ newPin, confirmationPin }) {
     body: JSON.stringify({ newPin, confirmationPin })
   });
 }
+
+
+export function getChildLearningMap() {
+  return apiRequest('/api/child/learning/modules');
+}

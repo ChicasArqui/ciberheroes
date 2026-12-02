@@ -9,12 +9,29 @@ import * as api from '../services/api.js';
 vi.mock('../services/api.js', async (importOriginal) => ({
   ...await importOriginal(),
   getChildSession: vi.fn(),
-  getChildLessons: vi.fn(),
+  getChildLearningMap: vi.fn(),
   selectChildFamily: vi.fn(),
   loginChild: vi.fn(),
   changeChildPin: vi.fn(),
   logoutChild: vi.fn()
 }));
+
+function learningMap(...levels) {
+  return {
+    catalogVersion: 'mapa-demo-1',
+    modules: levels.length ? [{
+      id: 'mapa',
+      title: 'Mapa de prueba',
+      order: 1,
+      levels: levels.map(({ id, title }, index) => ({
+        id: String(id),
+        title,
+        order: index + 1,
+        state: 'AVAILABLE'
+      }))
+    }] : []
+  };
+}
 
 const unauthenticated = () => Object.assign(
   new Error('CHILD_AUTHENTICATION_REQUIRED'),
@@ -117,7 +134,7 @@ describe('CIB-22 observation contracts', () => {
           { name: 'Reintentar' }
         );
 
-        expect(api.getChildLessons).not.toHaveBeenCalled();
+        expect(api.getChildLearningMap).not.toHaveBeenCalled();
 
         await user.click(retry);
       }
@@ -139,7 +156,7 @@ describe('CIB-22 observation contracts', () => {
         failures + (source === 'pin-change' ? 3 : 2)
       );
 
-      expect(api.getChildLessons).not.toHaveBeenCalled();
+      expect(api.getChildLearningMap).not.toHaveBeenCalled();
 
       await user.click(
         screen.getByRole('button', {
@@ -148,7 +165,7 @@ describe('CIB-22 observation contracts', () => {
       );
 
       await waitFor(() => {
-        expect(api.getChildLessons).toHaveBeenCalledTimes(1);
+        expect(api.getChildLearningMap).toHaveBeenCalledTimes(1);
       });
     }
   );
@@ -206,7 +223,7 @@ describe('CIB-22 observation contracts', () => {
           }
         });
 
-        api.getChildLessons.mockRejectedValueOnce(forbidden);
+        api.getChildLearningMap.mockRejectedValueOnce(forbidden);
       }
 
       api.logoutChild
@@ -227,7 +244,7 @@ describe('CIB-22 observation contracts', () => {
 
       expect(api.logoutChild).toHaveBeenCalledTimes(2);
 
-      expect(api.getChildLessons).toHaveBeenCalledTimes(
+      expect(api.getChildLearningMap).toHaveBeenCalledTimes(
         source === 'initial' ? 0 : 1
       );
     }
@@ -292,7 +309,7 @@ describe('CIB-22 observation contracts', () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('restricted'), {
+    api.getChildLearningMap.mockRejectedValueOnce(Object.assign(new Error('restricted'), {
       status: 403,
       code: 'PIN_CHANGE_REQUIRED'
     }));
@@ -311,7 +328,7 @@ describe('CIB-22 observation contracts', () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('forbidden'), {
+    api.getChildLearningMap.mockRejectedValueOnce(Object.assign(new Error('forbidden'), {
       status: 403,
       code: 'OTHER_FORBIDDEN'
     }));
@@ -321,13 +338,13 @@ describe('CIB-22 observation contracts', () => {
 
     render(<ChildAccessPage onExit={vi.fn()} />);
     expect((await screen.findByRole('alert')).textContent).toMatch(/No se pudo cerrar/);
-    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    expect(api.getChildLearningMap).toHaveBeenCalledOnce();
     expect(api.logoutChild).toHaveBeenCalledOnce();
 
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
 
     expect(api.logoutChild).toHaveBeenCalledTimes(2);
-    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    expect(api.getChildLearningMap).toHaveBeenCalledOnce();
     expect(await screen.findByLabelText(/C.digo familiar/)).toBeTruthy();
   });
 });
@@ -335,7 +352,7 @@ describe('CIB-22 observation contracts', () => {
 beforeEach(() => {
   vi.resetAllMocks();
   api.getChildSession.mockRejectedValue(unauthenticated());
-  api.getChildLessons.mockResolvedValue([]);
+  api.getChildLearningMap.mockResolvedValue(learningMap());
   api.logoutChild.mockResolvedValue({ message: 'SesiÃ³n cerrada' });
 });
 
@@ -367,9 +384,9 @@ describe('restauración de sesión infantil', () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    api.getChildLessons.mockResolvedValueOnce([
+    api.getChildLearningMap.mockResolvedValueOnce(learningMap(
       { id: 1, title: 'Aventura del perfil', description: 'Lista.' }
-    ]);
+    ));
     render(<ChildAccessPage onExit={onExit} />);
     await screen.findByText('Aventura del perfil');
 
@@ -409,16 +426,16 @@ describe('restauración de sesión infantil', () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    api.getChildLessons.mockResolvedValueOnce([
+    api.getChildLearningMap.mockResolvedValueOnce(learningMap(
       { id: 1, title: 'Aventura restaurada', description: 'Lista.' }
-    ]);
+    ));
 
     render(<ChildAccessPage onExit={vi.fn()} />);
 
     expect(await screen.findByRole('heading', { name: /Hola, Pipo/ })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
     expect(await screen.findByText('Aventura restaurada')).toBeTruthy();
-    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    expect(api.getChildLearningMap).toHaveBeenCalledOnce();
   });
 
   it('mantiene el cambio obligatorio al restaurar una sesión restringida', async () => {
@@ -430,7 +447,7 @@ describe('restauración de sesión infantil', () => {
 
     expect(await screen.findByRole('heading', { name: 'Crea tu PIN personal' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
-    expect(api.getChildLessons).not.toHaveBeenCalled();
+    expect(api.getChildLearningMap).not.toHaveBeenCalled();
   });
 });
 
@@ -449,9 +466,9 @@ describe('acceso de CiberHéroe', () => {
       .mockResolvedValueOnce({
         profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
       });
-    api.getChildLessons.mockResolvedValue([
+    api.getChildLearningMap.mockResolvedValue(learningMap(
       { id: 1, title: 'Contraseñas seguras', description: 'Protege tus cuentas.' }
-    ]);
+    ));
 
     render(<ChildAccessPage onExit={vi.fn()} />);
 
@@ -498,7 +515,7 @@ describe('acceso de CiberHéroe', () => {
       newPin: '654321',
       confirmationPin: '654321'
     });
-    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    expect(api.getChildLearningMap).toHaveBeenCalledOnce();
   });
 
   it('no muestra el espacio infantil si falla la comprobación de sesión', async () => {
@@ -583,7 +600,7 @@ describe('búsqueda y selección familiar', () => {
     expect(first.querySelector('img').getAttribute('src')).toBe('/assets/avatars/zorro.png');
     expect(second.querySelector('img')).toBeNull();
     expect(api.loginChild).not.toHaveBeenCalled();
-    expect(api.getChildLessons).not.toHaveBeenCalled();
+    expect(api.getChildLearningMap).not.toHaveBeenCalled();
   });
 
   it('muestra la lista vacía y limpia el código al buscar otra familia', async () => {
@@ -638,7 +655,7 @@ describe('búsqueda y selección familiar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
     expect((await screen.findByRole('alert')).textContent).toContain('El PIN no es correcto');
     expect(api.loginChild).toHaveBeenCalledExactlyOnceWith({ profileId: sol.id, pin: '654321' });
-    expect(api.getChildLessons).not.toHaveBeenCalled();
+    expect(api.getChildLearningMap).not.toHaveBeenCalled();
   });
 });
 
@@ -653,9 +670,9 @@ describe('verificación final de CIB-22', () => {
       .mockResolvedValueOnce({
         profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
       });
-    api.getChildLessons.mockResolvedValue([
+    api.getChildLearningMap.mockResolvedValue(learningMap(
       { id: 1, title: 'Aventura segura', description: 'Aprende a protegerte.' }
-    ]);
+    ));
 
     render(<ChildAccessPage onExit={vi.fn()} />);
     fireEvent.change(await screen.findByLabelText('Código familiar'), {
@@ -688,7 +705,7 @@ describe('verificación final de CIB-22', () => {
       .mockResolvedValueOnce({
         profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
       });
-    api.getChildLessons.mockRejectedValue(new Error('LEARNING_SERVICE_UNAVAILABLE'));
+    api.getChildLearningMap.mockRejectedValue(new Error('LEARNING_SERVICE_UNAVAILABLE'));
 
     render(<ChildAccessPage onExit={vi.fn()} />);
     const familyCode = await screen.findByLabelText('Código familiar');
@@ -897,7 +914,7 @@ describe('verificación final de CIB-22', () => {
     api.getChildSession
       .mockRejectedValueOnce(unauthenticated())
       .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
-    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('lesson error'), {
+    api.getChildLearningMap.mockRejectedValueOnce(Object.assign(new Error('lesson error'), {
       status,
       code: status === 401 ? 'SESSION_EXPIRED' : 'FAMILY_SELECTION_REQUIRED'
     }));
@@ -917,16 +934,16 @@ describe('verificación final de CIB-22', () => {
     api.getChildSession
       .mockRejectedValueOnce(unauthenticated())
       .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
-    api.getChildLessons
+    api.getChildLearningMap
       .mockRejectedValueOnce(Object.assign(failure, status ? { status } : {}))
-      .mockResolvedValueOnce([{ id: 2, title: 'Aventura recuperada', description: 'Lista.' }]);
+      .mockResolvedValueOnce(learningMap({ id: 2, title: 'Aventura recuperada' }));
 
     const user = await reachConfirmedAccess();
     await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('No pudimos cargar tus aventuras');
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByText('Aventura recuperada')).toBeTruthy();
-    expect(api.getChildLessons).toHaveBeenCalledTimes(2);
+    expect(api.getChildLearningMap).toHaveBeenCalledTimes(2);
     expect(api.logoutChild).not.toHaveBeenCalled();
   });
 
@@ -937,12 +954,12 @@ describe('verificación final de CIB-22', () => {
       .mockRejectedValueOnce(unauthenticated())
       .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
     let resolveLessons;
-    api.getChildLessons.mockImplementationOnce(() => new Promise((resolve) => { resolveLessons = resolve; }));
+    api.getChildLearningMap.mockImplementationOnce(() => new Promise((resolve) => { resolveLessons = resolve; }));
 
     const user = await reachConfirmedAccess();
     await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
     expect(screen.getByRole('status').textContent).toContain('Cargando tus aventuras');
-    resolveLessons([]);
+    resolveLessons(learningMap());
     await waitFor(() => {
       expect(screen.getByRole('status').textContent).toContain('Todavía no hay aventuras');
     });
