@@ -81,13 +81,33 @@ git diff --check
 
 La suite MongoDB usa la base exclusiva de pruebas `ciberheroes_ci` en loopback, un conjunto de réplicas temporal y un secreto de sesión efímero. La suite verifica el host y el nombre de la base antes de limpiar. El fallo controlado utiliza un validador en esa base y lo retira en `finally`.
 
+## Recorrido manual en Chrome para el PR #9
+
+Ejecución del 2 de diciembre de 2026 sobre el SHA `0bd0deb0bfcb81c05cac48780cf617218a83013d`, en `http://127.0.0.1:3001` con Express, React y MongoDB temporal. Resultados reportados por la persona que ejecutó el recorrido. Las diez capturas ya están incorporadas al árbol de trabajo del repositorio CIB-23 en `docs/evidencias-cib-23/` y se enlazan desde este plan.
+
+| Paso | Solicitud | Resultado observado | Evidencia y alcance de la captura |
+| --- | --- | --- | --- |
+| Estado del entorno | GET /health | 200, SHA esperado y MongoDB conectado | [CIB23-00-health.png](evidencias-cib-23/CIB23-00-health.png) muestra el cuerpo con el SHA completo y database: connected. El código 200 fue reportado. |
+| Registro del Guardián (TC-01) | POST /api/auth/register | 201 | [CIB23-01-registro-guardian.png](evidencias-cib-23/CIB23-01-registro-guardian.png) muestra 201 Created en Network. |
+| Cierre de sesión del Guardián | POST /api/auth/logout | 200 | [CIB23-02-login.png](evidencias-cib-23/CIB23-02-login.png) muestra 200 OK para logout. |
+| Inicio de sesión del Guardián (TC-03) | POST /api/auth/login | 200 | [CIB23-02-login.png](evidencias-cib-23/CIB23-02-login.png) lista la solicitud login, pero el detalle seleccionado es logout. El código de login fue reportado y no tiene captura directa en el conjunto. |
+| Creación del perfil | POST /api/guardian/profiles | 201 | [CIB23-03-perfil.png](evidencias-cib-23/CIB23-03-perfil.png) muestra 201 Created y la confirmación de la interfaz. |
+| Selección familiar | POST /api/child/family/lookup | 200 | [CIB23-04-familia-perfil.png](evidencias-cib-23/CIB23-04-familia-perfil.png) muestra 200 OK y la selección de perfil. |
+| Verificación del PIN temporal (PIN-01) | POST /api/child/pin/verify | 200 | [CIB23-05-pin-obligatorio.png](evidencias-cib-23/CIB23-05-pin-obligatorio.png) muestra 200 OK y el formulario de cambio obligatorio. |
+| Lecciones antes del cambio (PIN-03) | GET /api/lecciones | 403 | [CIB23-06-bloqueo-pin.png](evidencias-cib-23/CIB23-06-bloqueo-pin.png) muestra 403 en la consola de Chrome. |
+| Cambio de PIN (PIN-06) | POST /api/child/pin/change | 200 | [CIB23-07-confirmacion.png](evidencias-cib-23/CIB23-07-confirmacion.png) muestra 200 OK para el cambio. |
+| Lecciones después del cambio (PIN-03, PIN-06) | GET /api/lecciones | 200 | [CIB23-08-acceso-aventuras.png](evidencias-cib-23/CIB23-08-acceso-aventuras.png) muestra 200 OK y las aventuras en pantalla. |
+| Rechazo del PIN temporal anterior (PIN-07) | POST /api/child/pin/verify | 401 | [CIB23-09-pin-temporal-rechazado.png](evidencias-cib-23/CIB23-09-pin-temporal-rechazado.png) muestra 401 y el mensaje de PIN incorrecto con el valor enmascarado. El uso del PIN anterior fue reportado por quien ejecutó la prueba. |
+
+Este recorrido acredita los pasos de la tabla para el SHA indicado. La prueba automatizada del mismo SHA se registra por separado en [GitHub Actions](https://github.com/ChicasArqui/ciberheroes/actions/runs/46935209467). La ejecución manual no incluyó una nueva medición de cuotas por IP en Render, ni una recarga completa de sesión. Esas evidencias se conservan como históricas abajo.
+
 ## Evidencia manual anterior
 
 - TC-10 en Render (Dev), 2 de diciembre de 2026. Bloqueo, independencia entre dos IP públicas y expiración. El detalle se conserva abajo.
 - TC-12 en Dev. Recarga con la misma familia y perfil infantil y HTTP 200 en family y profiles.
 - PIN-03 en Dev. HTTP 403 PIN_CHANGE_REQUIRED antes del cambio de PIN y HTTP 200 después en aprendizaje.
 
-El SHA desplegado no consta para esas ejecuciones manuales. Queda repetirlas sobre un entorno con el SHA del candidato si se requiere evidencia manual actual. Las pruebas temporales con mocks de CIB-40 sí identifican sus commits abajo.
+El SHA desplegado no consta para esas ejecuciones manuales. El recorrido local del SHA final se registra en la sección anterior y tiene el alcance allí descrito. Las pruebas temporales con mocks de CIB-40 sí identifican sus commits abajo.
 
 [child-mongo]: ../backend/tests/child-auth.integration.test.js
 [child-service]: ../backend/tests/child-auth.service.test.js
