@@ -78,6 +78,9 @@ describe('requestGuardianPasswordReset', () => {
     const [{ tokenHash, guardianId, expiresAt }] = PasswordResetToken.create.mock.calls[0];
     const [sentEmail, sentToken] = sendPasswordResetEmail.mock.calls[0];
     expect(guardianId).toBe('guardian-1');
+    expect(sentToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(Buffer.from(sentToken, 'base64url')).toHaveLength(32);
+    expect(tokenHash).toMatch(/^[0-9a-f]{64}$/);
     expect(tokenHash).toBe(hashResetToken(sentToken));
     expect(tokenHash).not.toBe(sentToken);
     expect(sentEmail).toBe(validEmail);

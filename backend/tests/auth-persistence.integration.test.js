@@ -7,6 +7,7 @@ const { createSessionMiddleware } = require('../src/config/session');
 const Guardian = require('../src/modules/auth/guardian.model');
 const Family = require('../src/modules/profiles/family.model');
 const { createAuthRateLimiters } = require('../src/modules/auth/auth-rate-limit');
+const { createRouteRateLimiters, ROUTE_RATE_LIMITS } = require('../src/config/route-rate-limit');
 const { ensureAuthIndexes } = require('../src/modules/auth/auth-indexes');
 
 // Activación explícita: una URI de desarrollo existente no debe activar limpieza.
@@ -343,5 +344,38 @@ describeWithMongo('integración real: registro, MongoDB y sesión', () => {
     const counters = await mongoose.connection.db.collection('auth_login_identity').find().toArray();
     expect(counters).toHaveLength(1);
     expect(counters[0].points).toBe(5);
+  });
+
+  test('shares the guardian read limit across two Express instances using MongoDB', async () => {
+    const createLimits = () => createRouteRateLimiters({
+      storeClient: mongoose.connection.getClient(),
+      dbName: mongoose.connection.name,
+      secret: process.env.SESSION_SECRET,
+      policies: { ...ROUTE_RATE_LIMITS, guardianRead: { points: 1, duration: 60 } },
+      renderIngress: true
+    });
+    const collection = mongoose.connection.db.collection('route_guardianRead');
+    await collection.deleteMany({});
+    try {
+      const first = createLimits();
+      const second = createLimits();
+      await Promise.all([first.ready, second.ready]);
+      const one = baseApp.createApp({ routeRateLimiters: first });
+      const two = baseApp.createApp({ routeRateLimiters: second });
+
+      await request(one).get('/api/guardian/family')
+        .set('CF-Connecting-IP', '::ffff:192.0.2.83').expect(401);
+      const blocked = await request(two).get('/api/guardian/profiles')
+        .set('CF-Connecting-IP', '192.0.2.83').expect(429);
+      expect(blocked.body.error).toBe('TOO_MANY_REQUESTS');
+      expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+      await request(two).get('/api/guardian/profiles')
+        .set('CF-Connecting-IP', '192.0.2.84').expect(401);
+      const entries = await collection.find().toArray();
+      expect(entries).toHaveLength(2);
+      for (const entry of entries) expect(entry.key).toMatch(/^route_guardianRead:[0-9a-f]{64}$/);
+    } finally {
+      await collection.deleteMany({});
+    }
   });
 });

@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "reviews": [
+    {
+      "alert": 2,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/auth/auth.routes.js",
+        "line": 19
+      },
+      "fingerprint": null,
+      "justification": "El login consume cuota por IP antes del controlador.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/2"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 3,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/auth/auth.routes.js",
+        "line": 19
+      },
+      "fingerprint": null,
+      "justification": "El login conserva cuotas por identidad y cuenta y el desafío Turnstile.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/3"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 16,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/auth/auth.routes.js",
+        "line": 46
+      },
+      "fingerprint": null,
+      "justification": "El inicio OAuth ejecuta su propio limitador antes de Passport.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/16"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 17,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/auth/auth.routes.js",
+        "line": 52
+      },
+      "fingerprint": null,
+      "justification": "El callback OAuth tiene cuota independiente antes de Passport.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/17"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 18,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/profiles/child-auth.routes.js",
+        "line": 51
+      },
+      "fingerprint": null,
+      "justification": "La lectura de sesión se limita antes de consultar el perfil.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/18"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 7,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/profiles/child-auth.routes.js",
+        "line": 56
+      },
+      "fingerprint": null,
+      "justification": "El login infantil tiene un límite de ruta y conserva la cuota de PIN.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/7"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 8,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/profiles/child-auth.routes.js",
+        "line": 63
+      },
+      "fingerprint": null,
+      "justification": "El cambio de PIN se limita antes de consultar la sesión.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/8"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 19,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/profiles/guardian.routes.js",
+        "line": 31
+      },
+      "fingerprint": null,
+      "justification": "La lectura de familia aplica la cuota compartida antes de validar la sesión.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/19"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 20,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/profiles/guardian.routes.js",
+        "line": 32
+      },
+      "fingerprint": null,
+      "justification": "El listado aplica la cuota compartida antes de validar la sesión.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/20"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 11,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/profiles/guardian.routes.js",
+        "line": 37
+      },
+      "fingerprint": null,
+      "justification": "El alta aplica la cuota de escritura antes de la sesión.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/11"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 12,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/profiles/guardian.routes.js",
+        "line": 45
+      },
+      "fingerprint": null,
+      "justification": "La edición aplica la cuota de escritura antes de la sesión.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/12"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 13,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/profiles/guardian.routes.js",
+        "line": 52
+      },
+      "fingerprint": null,
+      "justification": "El restablecimiento aplica cuotas por ruta y por operación.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/13"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 14,
+      "ruleId": "js/missing-rate-limiting",
+      "location": {
+        "path": "backend/src/modules/profiles/guardian.routes.js",
+        "line": 60
+      },
+      "fingerprint": null,
+      "justification": "La baja aplica la cuota de escritura antes de la sesión.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/14"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    },
+    {
+      "alert": 15,
+      "ruleId": "js/insufficient-password-hash",
+      "location": {
+        "path": "backend/src/modules/auth/password-reset.service.js",
+        "line": 21
+      },
+      "fingerprint": null,
+      "justification": "SHA-256 indexa un token aleatorio de 32 bytes. La contraseña utiliza scrypt.",
+      "evidence": [
+        "https://github.com/ChicasArqui/ciberheroes/security/code-scanning/15"
+      ],
+      "responsible": null,
+      "reviewer": null,
+      "reviewedAt": null,
+      "status": "PENDING_REVIEW"
+    }
+  ]
+}

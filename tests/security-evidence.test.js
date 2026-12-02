@@ -147,6 +147,78 @@ test('rejects blocking CodeQL findings', () => {
   expect(run().status).toBe(1);
 });
 
+test.each(['high', 'critical', 'unknown', 'unexpected'])(
+  'blocks CodeQL %s even when the summary says unblocked',
+  severity => {
+    write('sast-codeql', 'codeql-sanitized.json', {
+      blocked: false,
+      findings: [{ ruleId: 'js/test', severity }]
+    });
+    expect(run().status).toBe(1);
+    expect(manifest().checks).toContainEqual(
+      expect.objectContaining({ name: 'CodeQL SAST', status: 'FAIL' })
+    );
+  }
+);
+
+test('does not trust an approval claimed by the sanitizer without a verifiable registry entry', () => {
+  write('sast-codeql', 'codeql-sanitized.json', {
+    blocked: false,
+    reviewSubjectDigest: 'b'.repeat(64),
+    findings: [{
+      ruleId: 'js/missing-rate-limiting',
+      severity: 'high',
+      securityScore: 7.5,
+      location: { path: 'backend/src/modules/auth/auth.routes.js', line: 19 },
+      identifiers: { primaryLocationLineHash: 'abcdef0123456789:1' },
+      review: { alert: 2, reviewer: 'test-reviewer', reviewedAt: '2025-01-01T00:00:00.000Z' }
+    }]
+  });
+  expect(run().status).toBe(1);
+  expect(manifest().checks).toContainEqual(
+    expect.objectContaining({ name: 'CodeQL SAST', status: 'FAIL' })
+  );
+});
+
+test('preserves optional sanitized CodeQL details without changing the findings contract', () => {
+  write('sast-codeql', 'codeql-sanitized.json', {
+    blocked: true,
+    findings: [{
+      ruleId: 'js/missing-rate-limiting',
+      severity: 'high',
+      location: { path: 'backend/src/modules/auth/auth.routes.js', line: 19 },
+      identifiers: { primaryLocationLineHash: 'abcdef0123456789:1', arbitrary: 'fake-secret' }
+    }, {
+      ruleId: 'js/old-result',
+      severity: 'low',
+      location: { path: 'C:/outside/fake-secret.js', line: 1 }
+    }]
+  });
+  expect(run().status).toBe(1);
+  // Reads synthetic evidence from the test directory.
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
+  const raw = fs.readFileSync(path.join(output, 'findings.json'), 'utf8');
+  expect(raw).not.toContain('fake-secret');
+  expect(JSON.parse(raw).findings).toEqual([
+    {
+      check: 'CodeQL SAST',
+      reference: 'js/missing-rate-limiting',
+      impact: 'high',
+      decision: 'BLOCK',
+      evidenceUrl: expect.any(String),
+      location: { path: 'backend/src/modules/auth/auth.routes.js', line: 19 },
+      identifiers: { primaryLocationLineHash: 'abcdef0123456789:1' }
+    },
+    {
+      check: 'CodeQL SAST',
+      reference: 'js/old-result',
+      impact: 'low',
+      decision: 'REVIEW_REQUIRED',
+      evidenceUrl: expect.any(String)
+    }
+  ]);
+});
+
 test('rejects high risk ZAP findings', () => {
   write('dast-zap-isolated', 'zap-sanitized.json', {
     findings: [{ ruleId: 10001, riskCode: 3 }]

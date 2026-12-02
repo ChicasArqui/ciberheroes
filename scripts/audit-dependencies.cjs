@@ -29,7 +29,7 @@ for (const [project, directory] of projects) {
     const npmCli = process.env.npm_execpath;
 
     if (!npmCli || !fs.existsSync(npmCli)) {
-      throw new Error('Run this script through npm exec.');
+      throw new Error('Set npm_execpath to the npm CLI for the selected Node.js runtime.');
     }
 
     const result = spawnSync(process.execPath, [npmCli, ...args], {

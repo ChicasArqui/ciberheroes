@@ -1,5 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { safeFindingDetails } = require('./codeql-finding-details.cjs');
+const { loadReviewContext, reviewDecisions } = require('./codeql-review-policy.cjs');
 
 const input = process.argv[2];
 const output = process.argv[3];
@@ -63,13 +65,14 @@ function readEvidence(name, artifact, filename, evaluate) {
   }
 }
 
-function addFinding(check, reference, impact, decision) {
+function addFinding(check, reference, impact, decision, details = {}) {
   findings.push({
     check,
     reference: String(reference),
     impact,
     decision,
-    evidenceUrl: reportUrl
+    evidenceUrl: reportUrl,
+    ...details
   });
 }
 
@@ -83,19 +86,26 @@ readEvidence(
       throw new Error('Invalid SAST evidence.');
     }
 
-    addCheck('CodeQL SAST', report.blocked ? 'FAIL' : 'PASS');
-
-    for (const finding of report.findings) {
-      const blocking = ['high', 'critical', 'unknown']
-        .includes(finding.severity);
-
+    let blockingFindings = report.blocked;
+    const context = loadReviewContext();
+    const reviews = reviewDecisions(report.findings, context);
+    for (const [index, finding] of report.findings.entries()) {
+      const review = report.reviewSubjectDigest === context.subjectDigest ? reviews[index] : null;
+      const severity = ['low', 'medium', 'high', 'critical', 'unknown'].includes(finding.severity)
+        ? finding.severity : 'unknown';
+      const blocking = ['high', 'critical', 'unknown'].includes(severity) && !review;
+      const ruleId = typeof finding.ruleId === 'string' && /^[a-zA-Z0-9_./-]+$/.test(finding.ruleId)
+        ? finding.ruleId : 'unknown';
+      blockingFindings ||= blocking || ruleId === 'unknown';
       addFinding(
         'CodeQL SAST',
-        finding.ruleId,
-        finding.severity,
-        blocking ? 'BLOCK' : 'REVIEW_REQUIRED'
+        ruleId,
+        ruleId === 'unknown' ? 'unknown' : severity,
+        blocking || ruleId === 'unknown' ? 'BLOCK' : review ? 'APPROVED_EXCEPTION' : 'REVIEW_REQUIRED',
+        { ...safeFindingDetails(finding), ...(review ? { review } : {}) }
       );
     }
+    addCheck('CodeQL SAST', blockingFindings ? 'FAIL' : 'PASS');
   }
 );
 

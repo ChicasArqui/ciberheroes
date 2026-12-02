@@ -64,7 +64,7 @@ jobs:
         id: dependency-audit
         env:
           AUDIT_OUTPUT_DIR: ${{ runner.temp }}/security-evidence/dependencies
-        run: npm exec -- node scripts/audit-dependencies.cjs
+        run: npm_execpath="$(command -v npm)" node scripts/audit-dependencies.cjs
 
       - name: Upload dependency audit evidence
         if: ${{ always() && (steps.dependency-audit.outcome == 'success' || steps.dependency-audit.outcome == 'failure') }}
@@ -144,14 +144,17 @@ jobs:
 
           trap 'docker logs "$container"; docker rm -f "$container"' EXIT
 
+          ready=false
           for i in $(seq 1 10); do
             if EXPECTED_COMMIT="$GITHUB_SHA" node scripts/verify-deployment.cjs http://127.0.0.1:8080 --require-database; then
-              exit 0
+              ready=true
+              break
             fi
             sleep 2
           done
 
-          exit 1
+          [[ "$ready" == true ]]
+          EXPECTED_COMMIT="$GITHUB_SHA" node scripts/smoke-authenticated.cjs
 
       - name: Generate Docker smoke evidence
         if: always()
@@ -289,6 +292,8 @@ jobs:
         id: manifest
         if: always()
         env:
+          CODEQL_REVIEW_TRUSTED_KEYS: ${{ vars.CODEQL_REVIEW_TRUSTED_KEYS }}
+          CODEQL_CANDIDATE_AUTHOR: ${{ github.event.pull_request.user.login || github.actor }}
           SAST_RESULT: ${{ needs.sast.result }}
           DAST_RESULT: ${{ needs.dast-isolated.result }}
           TEST_RESULT: ${{ needs.test-build.result }}

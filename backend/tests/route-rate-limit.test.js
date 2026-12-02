@@ -157,3 +157,74 @@ describe('Route rate limiting', () => {
     await request(app).post('/api/child/login').send({}).expect(429);
   });
 });
+
+
+describe('Security route coverage', () => {
+  function sendRequest(app, method, url) {
+    const agent = request(app);
+
+    switch (method) {
+      case 'get':
+        return agent.get(url);
+      case 'post':
+        return agent.post(url);
+      case 'patch':
+        return agent.patch(url);
+      case 'delete':
+        return agent.delete(url);
+      default:
+        throw new Error('Unsupported test method');
+    }
+  }
+  function createProtectedApp() {
+    const policies = Object.fromEntries(
+      Object.entries(ROUTE_RATE_LIMITS).map(([name]) => [
+        name,
+        { points: 2, duration: 60 }
+      ])
+    );
+
+    return baseApp.createApp({
+      routeRateLimiters: createRouteRateLimiters({
+        policies,
+        renderIngress: false
+      })
+    });
+  }
+
+  test.each([
+    ['get', '/api/child/session'],
+    ['post', '/api/child/change-pin'],
+    ['post', '/api/guardian/profiles'],
+    ['patch', '/api/guardian/profiles/test-profile'],
+    ['post', '/api/guardian/profiles/test-profile/pin/reset'],
+    ['delete', '/api/guardian/profiles/test-profile']
+  ])('rate limits %s %s before authentication', async (method, url) => {
+    const app = createProtectedApp();
+
+    await sendRequest(app, method, url).expect(401);
+    await sendRequest(app, method, url).expect(401);
+
+    const response = await sendRequest(app, method, url).expect(429);
+
+    expect(response.body.error).toBe('TOO_MANY_REQUESTS');
+    expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  test.each(['google', 'facebook'])('OAuth start and callback enforce independent quotas for %s', async provider => {
+    const app = createProtectedApp();
+
+    for (const url of [
+      `/api/auth/${provider}`,
+      `/api/auth/${provider}/callback`
+    ]) {
+      for (let i = 0; i < 2; i++) {
+        const response = await request(app).get(url);
+        expect(response.status).not.toBe(429);
+      }
+
+      const blocked = await request(app).get(url).expect(429);
+      expect(blocked.body.error).toBe('TOO_MANY_REQUESTS');
+    }
+  });
+});

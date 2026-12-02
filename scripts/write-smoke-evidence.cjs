@@ -36,7 +36,8 @@ const evidence = {
     'Application health',
     'MongoDB connection',
     'Candidate commit SHA',
-    'Five protected routes'
+    'Five protected routes',
+    ...(scope === 'docker' ? ['Authenticated guardian fixture and revocation'] : [])
   ].map(name => ({
     name,
     status: outcome === 'success' ? 'PASS' : 'UNVERIFIED'
