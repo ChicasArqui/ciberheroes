@@ -2,6 +2,7 @@ const path = require('node:path');
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 const app = require('./app');
+const { createRouteRateLimiters } = require('./config/route-rate-limit');
 const { connectDB } = require('./config/database');
 const { createSessionMiddleware } = require('./config/session');
 const { isValidOrigin } = require('./config/origin');
@@ -65,7 +66,14 @@ async function startServer() {
     secret
   });
 
+  const routeRateLimiters = createRouteRateLimiters({
+    storeClient,
+    dbName,
+    secret
+  });
+
   await Promise.all([
+    routeRateLimiters.ready,
     authRateLimiters.ready,
     childPinRateLimiter.ready,
     childFamilySelectionRateLimiter.ready,
@@ -74,6 +82,7 @@ async function startServer() {
 
   const serverApp = app.createApp({
     sessionMiddleware,
+    routeRateLimiters,
     authRateLimiters,
     childPinRateLimiter,
     childFamilySelectionRateLimiter,

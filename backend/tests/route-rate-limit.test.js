@@ -1,0 +1,159 @@
+const express = require('express');
+const request = require('./helpers/supertest');
+const { RateLimiterMemory } = require('rate-limiter-flexible');
+
+const {
+  createRouteRateLimiters,
+  ROUTE_RATE_LIMITS
+} = require('../src/config/route-rate-limit');
+
+const baseApp = require('../src/app');
+
+function createTestLimits(options = {}) {
+  return createRouteRateLimiters({
+    policies: {
+      ...ROUTE_RATE_LIMITS,
+      oauthStart: { points: 2, duration: 60 },
+      guardianRead: { points: 2, duration: 60 },
+      childLogin: { points: 2, duration: 60 }
+    },
+    renderIngress: false,
+    ...options
+  });
+}
+
+function createTestApp(options = {}) {
+  const app = express();
+  const limits = createTestLimits(options);
+
+  app.set('trust proxy', 1);
+
+  app.get('/first', limits.oauthStart, (req, res) => {
+    res.sendStatus(200);
+  });
+
+  app.get('/second', limits.guardianRead, (req, res) => {
+    res.sendStatus(200);
+  });
+
+  return app;
+}
+
+afterEach(() => jest.restoreAllMocks());
+
+describe('Route rate limiting', () => {
+  test('blocks requests exceeding the configured quota', async () => {
+    const app = createTestApp();
+
+    await request(app).get('/first').expect(200);
+    await request(app).get('/first').expect(200);
+
+    const response = await request(app).get('/first').expect(429);
+
+    expect(response.body.error).toBe('TOO_MANY_REQUESTS');
+    expect(response.body.retryAfter).toBeGreaterThan(0);
+    expect(response.headers['retry-after'])
+      .toBe(String(response.body.retryAfter));
+  });
+
+  test('maintains independent counters by IP', async () => {
+    const app = createTestApp();
+
+    for (let i = 0; i < 3; i++) {
+      await request(app).get('/first')
+        .set('X-Forwarded-For', '192.0.2.1')
+        .expect(i < 2 ? 200 : 429);
+    }
+
+    await request(app).get('/first')
+      .set('X-Forwarded-For', '192.0.2.2')
+      .expect(200);
+  });
+
+  test('maintains independent counters by operation', async () => {
+    const app = createTestApp();
+
+    await request(app).get('/first').expect(200);
+    await request(app).get('/first').expect(200);
+    await request(app).get('/first').expect(429);
+
+    await request(app).get('/second').expect(200);
+  });
+
+  test('normalizes equivalent IP addresses', async () => {
+    const app = createTestApp();
+
+    await request(app).get('/first')
+      .set('X-Forwarded-For', '2001:db8::1').expect(200);
+
+    await request(app).get('/first')
+      .set('X-Forwarded-For', '2001:0db8:0:0:0:0:0:1')
+      .expect(200);
+
+    await request(app).get('/first')
+      .set('X-Forwarded-For', '2001:db8::1').expect(429);
+  });
+
+  test('ignores Cloudflare headers outside Render', async () => {
+    const app = createTestApp();
+
+    for (let i = 0; i < 3; i++) {
+      await request(app).get('/first')
+        .set('CF-Connecting-IP', `192.0.2.${i + 1}`)
+        .expect(i < 2 ? 200 : 429);
+    }
+  });
+
+  test('rejects missing visitor IP on Render', async () => {
+    const app = createTestApp({ renderIngress: true });
+
+    await request(app).get('/first').expect(503);
+  });
+
+  test('fails closed when the store is unavailable', async () => {
+    const app = createTestApp();
+
+    jest.spyOn(RateLimiterMemory.prototype, 'consume')
+      .mockRejectedValue(new Error('private store error'));
+
+    const response = await request(app).get('/first').expect(503);
+
+    expect(response.body).toEqual({
+      error: 'AUTH_SERVICE_UNAVAILABLE'
+    });
+  });
+
+  test('restores access after the quota window expires', async () => {
+    const app = createTestApp();
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+
+    await request(app).get('/first').expect(200);
+    await request(app).get('/first').expect(200);
+    await request(app).get('/first').expect(429);
+
+    clock.mockReturnValue(now + 61000);
+
+    await request(app).get('/first').expect(200);
+  });
+
+  test('protects guardian routes without removing authentication', async () => {
+    const app = baseApp.createApp({
+      routeRateLimiters: createTestLimits()
+    });
+
+    await request(app).get('/api/guardian/family').expect(401);
+    await request(app).get('/api/guardian/profiles').expect(401);
+    await request(app).get('/api/guardian/family').expect(429);
+  });
+
+  test('protects child login before session validation', async () => {
+    const app = baseApp.createApp({
+      routeRateLimiters: createTestLimits()
+    });
+
+    await request(app).post('/api/child/login').send({}).expect(401);
+    await request(app).post('/api/child/login').send({}).expect(401);
+    await request(app).post('/api/child/login').send({}).expect(429);
+  });
+});

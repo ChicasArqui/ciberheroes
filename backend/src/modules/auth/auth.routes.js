@@ -1,4 +1,5 @@
 const express = require('express');
+const { createRouteRateLimiters } = require('../../config/route-rate-limit');
 const {
   registerGuardianController,
   loginGuardianController,
@@ -9,7 +10,7 @@ const {
 const { getPasswordResetMailConfig } = require('./password-reset-mail.service');
 const { createSocialAuth } = require('./social-auth');
 
-function createAuthRoutes(rateLimiters) {
+function createAuthRoutes(rateLimiters, routeLimits = createRouteRateLimiters()) {
   const router = express.Router();
   const { passport, providers, frontendUrl } = createSocialAuth();
   router.use(passport.initialize());
@@ -42,13 +43,13 @@ function createAuthRoutes(rateLimiters) {
   ];
 
   for (const { name: provider, config, scope } of socialProviders) {
-    router.get(`/${provider}`, (req, res, next) => {
+    router.get(`/${provider}`, routeLimits.oauthStart, (req, res, next) => {
       if (!config) {
         return res.status(503).json({ error: 'SOCIAL_AUTH_UNAVAILABLE' });
       }
       return passport.authenticate(provider, { scope })(req, res, next);
     });
-    router.get(`/${provider}/callback`, (req, res, next) => {
+    router.get(`/${provider}/callback`, routeLimits.oauthCallback, (req, res, next) => {
       if (!config) {
         return res.status(503).json({ error: 'SOCIAL_AUTH_UNAVAILABLE' });
       }

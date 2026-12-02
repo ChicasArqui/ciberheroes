@@ -16,7 +16,21 @@ function isValidGuardianEmail(email) {
   if (typeof email !== 'string') return false;
 
   const normalizedEmail = email.trim();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail);
+  if (/\s/.test(normalizedEmail)) return false;
+
+  const atIndex = normalizedEmail.indexOf('@');
+
+  if (
+    atIndex <= 0 ||
+    atIndex !== normalizedEmail.lastIndexOf('@')
+  ) {
+    return false;
+  }
+
+  const domain = normalizedEmail.slice(atIndex + 1);
+  const dotIndex = domain.lastIndexOf('.', domain.length - 2);
+
+  return dotIndex > 0 && dotIndex < domain.length - 1;
 }
 
 module.exports = {

@@ -1,4 +1,5 @@
 const express = require('express');
+const { createRouteRateLimiters } = require('../../config/route-rate-limit');
 
 const {
   selectChildFamilyController,
@@ -37,7 +38,8 @@ function familySelectionRateLimit(rateLimiter) {
 
 function createChildAuthRoutes(
   childPinRateLimiter,
-  childFamilySelectionRateLimiter
+  childFamilySelectionRateLimiter,
+  routeLimits = createRouteRateLimiters()
 ) {
   const router = express.Router();
 
@@ -46,9 +48,9 @@ function createChildAuthRoutes(
     familySelectionRateLimit(childFamilySelectionRateLimiter),
     selectChildFamilyController
   );
-  router.get('/session', requireChildSession, getChildSessionController);
+  router.get('/session', routeLimits.childSession, requireChildSession, getChildSessionController);
 
-  router.post('/login', (req, res, next) => {
+  router.post('/login', routeLimits.childLogin, (req, res, next) => {
     res.locals.childPinRateLimiter = childPinRateLimiter;
     next();
   }, requireFamilySelection, loginChildController);
@@ -57,6 +59,7 @@ function createChildAuthRoutes(
 
   router.post(
     '/change-pin',
+    routeLimits.childPinChange,
     requireChildSession,
     requireChildPinChange,
     changeChildPinController

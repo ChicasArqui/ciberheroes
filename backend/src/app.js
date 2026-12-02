@@ -1,4 +1,5 @@
 const express = require('express');
+const { createRouteRateLimiters } = require('./config/route-rate-limit');
 const path = require('node:path');
 const { getDatabaseStatus } = require('./config/database');
 const { requireAllowedOrigin } = require('./config/origin');
@@ -32,6 +33,7 @@ const contentSecurityPolicy = [
 
 function createApp({
   sessionMiddleware,
+  routeRateLimiters = createRouteRateLimiters(),
   authRateLimiters = createAuthRateLimiters(),
   childPinRateLimiter,
   childFamilySelectionRateLimiter = createChildFamilySelectionRateLimiter(),
@@ -66,11 +68,15 @@ function createApp({
   }
 
   app.use('/api/lecciones', learningRoutes);
-  app.use('/api/auth', authRoutes(authRateLimiters));
-  app.use('/api/guardian', createGuardianRoutes(guardianProfileRateLimiters));
+  app.use('/api/auth', authRoutes(authRateLimiters, routeRateLimiters));
+  app.use('/api/guardian', createGuardianRoutes(guardianProfileRateLimiters, routeRateLimiters));
   app.use(
     '/api/child',
-    createChildAuthRoutes(childPinRateLimiter, childFamilySelectionRateLimiter)
+    createChildAuthRoutes(
+      childPinRateLimiter,
+      childFamilySelectionRateLimiter,
+      routeRateLimiters
+    )
   );
 
   app.get('/health', (req, res) => {
