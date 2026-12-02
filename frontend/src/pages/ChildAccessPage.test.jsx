@@ -22,6 +22,86 @@ const unauthenticated = () => Object.assign(
 );
 
 describe('CIB-22 observation contracts', () => {
+
+  it.each([
+    new TypeError('Network failure'),
+    Object.assign(new Error('Server failure'), { status: 500 })
+  ])('retries session verification after a failure', async (error) => {
+    const user = userEvent.setup();
+
+    api.getChildSession
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce({
+        profile: {
+          id: 'profile-1',
+          nickname: 'Pipo',
+          mustChangePin: false
+        }
+      });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    await screen.findByRole('alert');
+    await user.click(
+      screen.getByRole('button', { name: 'Reintentar' })
+    );
+
+    expect(await screen.findByRole('heading', {
+      name: /Hola, Pipo/
+    })).toBeTruthy();
+
+    expect(api.getChildSession).toHaveBeenCalledTimes(2);
+    expect(api.logoutChild).not.toHaveBeenCalled();
+  });
+
+  it.each(['initial', 'lessons'])(
+    'returns to family after unauthenticated logout retry (%s)',
+    async (source) => {
+      const user = userEvent.setup();
+
+      const forbidden = Object.assign(
+        new Error('Forbidden'),
+        { status: 403 }
+      );
+
+      if (source === 'initial') {
+        api.getChildSession.mockRejectedValueOnce(forbidden);
+      } else {
+        api.getChildSession.mockResolvedValueOnce({
+          profile: {
+            id: 'profile-1',
+            nickname: 'Pipo',
+            mustChangePin: false
+          }
+        });
+
+        api.getChildLessons.mockRejectedValueOnce(forbidden);
+      }
+
+      api.logoutChild
+        .mockRejectedValueOnce(new Error('Network failure'))
+        .mockRejectedValueOnce(unauthenticated());
+
+      render(<ChildAccessPage onExit={vi.fn()} />);
+
+      await screen.findByRole('alert');
+
+      await user.click(
+        screen.getByRole('button', { name: 'Reintentar' })
+      );
+
+      expect(await screen.findByLabelText(
+        /C.digo familiar/
+      )).toBeTruthy();
+
+      expect(api.logoutChild).toHaveBeenCalledTimes(2);
+
+      expect(api.getChildLessons).toHaveBeenCalledTimes(
+        source === 'initial' ? 0 : 1
+      );
+    }
+  );
+
   it('treats the first unauthenticated visit as a normal family form state', async () => {
     render(<ChildAccessPage onExit={vi.fn()} />);
     const familyCode = await screen.findByLabelText(/C.digo familiar/);

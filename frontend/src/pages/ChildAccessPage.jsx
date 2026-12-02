@@ -32,6 +32,7 @@ export default function ChildAccessPage({ onExit }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
   const [recoveryAction, setRecoveryAction] = useState(null);
+  const [checkAttempt, setCheckAttempt] = useState(0);
   const confirmationHeadingRef = useRef(null);
   const logoutInFlightRef = useRef(false);
 
@@ -70,7 +71,16 @@ export default function ChildAccessPage({ onExit }) {
     setIsRetrying(true);
 
     try {
-      await logoutChild();
+      try {
+        await logoutChild();
+      } catch (error) {
+        if (
+          error.status !== 401 ||
+          error.code !== 'CHILD_AUTHENTICATION_REQUIRED'
+        ) {
+          throw error;
+        }
+      }
       clearChildData();
       setFamilyCode('');
       setFamilyCodeInvalid(false);
@@ -177,6 +187,13 @@ export default function ChildAccessPage({ onExit }) {
   const handleRecoveryRetry = useCallback(() => {
     if (isRetrying) return;
 
+    if (recoveryAction === 'session') {
+      setPhase('checking');
+      setRecoveryAction(null);
+      setCheckAttempt((attempt) => attempt + 1);
+      return;
+    }
+
     if (recoveryAction === 'logout-initial') {
       void returnToFamilyAfterLogout('initial');
       return;
@@ -246,6 +263,7 @@ export default function ChildAccessPage({ onExit }) {
           return;
         }
         setMessage('No pudimos comprobar tu sesión. Reintenta en un momento.');
+        setRecoveryAction('session');
         setPhase('session-error');
       }
     }
@@ -254,7 +272,7 @@ export default function ChildAccessPage({ onExit }) {
     return () => {
       active = false;
     };
-  }, [clearChildData, loadLessons, returnToFamilyAfterLogout, showValidatedSession]);
+  }, [checkAttempt, clearChildData, loadLessons, returnToFamilyAfterLogout, showValidatedSession]);
 
   useEffect(() => {
     if (phase === 'confirmed') {
@@ -329,6 +347,7 @@ export default function ChildAccessPage({ onExit }) {
         setMessage(getApiErrorMessage(error, 'No tienes permiso para continuar. Ingresa nuevamente.'));
       } else if (!error.status || error.status >= 500) {
         setMessage('No pudimos comprobar tu acceso. Reintenta en un momento.');
+        setRecoveryAction('session');
         setPhase('session-error');
       } else {
         setMessage(getApiErrorMessage(
@@ -368,6 +387,7 @@ export default function ChildAccessPage({ onExit }) {
         ));
       } else if (!error.status || error.status >= 500) {
         setMessage('No pudimos comprobar tu acceso. Reintenta en un momento.');
+        setRecoveryAction('session');
         setPhase('session-error');
       } else {
         setMessage(getApiErrorMessage(
