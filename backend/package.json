@@ -12,9 +12,9 @@
     "dotenv": "^18.0.10",
     "express": "^4.21.2",
     "express-session": "^1.19.0",
+    "google-auth-library": "^11.3.4",
     "ipaddr.js": "2.5.0",
     "mongoose": "^9.12.2",
-    "nodemailer": "^10.6.1",
     "passport": "^0.7.0",
     "passport-facebook": "^3.0.0",
     "passport-google-oauth20": "^2.0.0",
@@ -23,5 +23,8 @@
   "devDependencies": {
     "jest": "^29.7.0",
     "supertest": "^7.0.0"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.0"
   }
 }

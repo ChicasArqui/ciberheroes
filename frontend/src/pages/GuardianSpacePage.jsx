@@ -1,21 +1,11 @@
+import { AVATARS, findChildAvatar } from '../services/childAvatars.js';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Check, Copy, Eye, EyeOff, LogOut, Plus, RefreshCw, ShieldCheck, UsersRound, Pencil, LockKeyhole, Sparkles, Trash2 } from 'lucide-react';
 import { createChildProfile, getChildProfiles, getGuardianFamily, logoutGuardian, updateChildProfile, resetChildProfilePin, deleteChildProfile } from '../services/api.js';
 import FamilyCodeDisplay from '../components/FamilyCodeDisplay.jsx';
 import './GuardianSpacePage.css';
 
-const AVATARS = [
-  { id: 'zorro', label: 'Zorro', image: '/assets/avatars/zorro.png', tone: 'lilac' },
-  { id: 'gato', label: 'Gato', image: '/assets/avatars/gato.png', tone: 'pink' },
-  { id: 'perro', label: 'Perro', image: '/assets/avatars/perro.png', tone: 'blue' },
-  { id: 'conejo', label: 'Conejo', image: '/assets/avatars/conejo.png', tone: 'mint' },
-  { id: 'pinguino', label: 'Pingüino', image: '/assets/avatars/pinguino.png', tone: 'blue' },
-  { id: 'buho', label: 'Búho', image: '/assets/avatars/buho.png', tone: 'yellow' },
-  { id: 'mapache', label: 'Mapache', image: '/assets/avatars/mapache.png', tone: 'lilac' },
-  { id: 'koala', label: 'Koala', image: '/assets/avatars/koala.png', tone: 'mint' },
-  { id: 'leon', label: 'León', image: '/assets/avatars/leon.png', tone: 'yellow' },
-];
-const avatarFor = (id) => AVATARS.find((avatar) => avatar.id === id) || AVATARS[0];
+const avatarFor = (id) => findChildAvatar(id) || AVATARS[0];
 
 function generateTemporaryPin() {
   const range = 1_000_000;
