@@ -5,6 +5,7 @@ const { MongoStore } = require('connect-mongo');
 const request = require('./helpers/supertest');
 
 const baseApp = require('../src/app');
+const { createRouteRateLimiters } = require('../src/config/route-rate-limit');
 const { createSessionMiddleware } = require('../src/config/session');
 
 const Guardian = require('../src/modules/auth/guardian.model');
@@ -45,7 +46,14 @@ const OWNED_COLLECTIONS = [
   'child_pin_ip',
   'child_family_select_ip',
   'guardian_profile_create',
-  'guardian_profile_reset'
+  'guardian_profile_reset',
+  'route_oauthStart',
+  'route_oauthCallback',
+  'route_childLogin',
+  'route_childSession',
+  'route_childPinChange',
+  'route_guardianRead',
+  'route_guardianWrite'
 ];
 
 describeWithMongo('integración real: perfiles y autenticación infantil', () => {
@@ -127,7 +135,14 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       secret
     });
 
+    const routeRateLimiters = createRouteRateLimiters({
+      storeClient,
+      dbName,
+      secret
+    });
+
     await Promise.all([
+      routeRateLimiters.ready,
       authRateLimiters.ready,
       childPinRateLimiter.ready,
       childFamilySelectionRateLimiter.ready,
@@ -136,6 +151,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     app = baseApp.createApp({
       sessionMiddleware,
+      routeRateLimiters,
       authRateLimiters,
       childPinRateLimiter,
       childFamilySelectionRateLimiter,
