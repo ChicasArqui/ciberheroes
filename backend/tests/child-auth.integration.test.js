@@ -56,6 +56,7 @@ const OWNED_COLLECTIONS = [
 describeWithMongo('integración real: perfiles y autenticación infantil', () => {
   let app;
   let sessionStore;
+  let childPinRateLimiter;
 
   const previousAutoIndex = mongoose.get('autoIndex');
 
@@ -116,7 +117,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       secret
     });
 
-    const childPinRateLimiter = createChildPinRateLimiter({
+    childPinRateLimiter = createChildPinRateLimiter({
       storeClient,
       dbName,
       secret
@@ -263,6 +264,76 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     });
     await expect(current.refund()).resolves.toBe(true);
   });
+
+  test('al vencer la cuota, mantiene ambas reservas y registra el fallo en la nueva ventana', async () => {
+    const id = new mongoose.Types.ObjectId().toHexString();
+    const collection = mongoose.connection.db.collection('child_pin_profile');
+    const initial = await childPinRateLimiter.consumeProfile(id);
+    await initial.refund();
+    const { key } = await collection.findOne({});
+    const endsSoon = new Date(Date.now() + 10_000);
+    await collection.updateOne({ key }, { $set: { points: 3, windowEndsAt: endsSoon, expire: endsSoon } });
+
+    const correct = await childPinRateLimiter.consumeProfile(id);
+    const incorrect = await childPinRateLimiter.consumeProfile(id);
+    expect(correct.allowed && incorrect.allowed).toBe(true);
+    const admitted = await collection.findOne({ key });
+    expect(admitted.windowEndsAt.getTime()).toBe(endsSoon.getTime());
+    for (const attempt of admitted.pending) {
+      expect(attempt.expiresAt.getTime()).toBeGreaterThan(endsSoon.getTime());
+      expect(admitted.expire.getTime()).toBeGreaterThanOrEqual(attempt.expiresAt.getTime());
+    }
+
+    // Simula el paso de la ventana sin cambiar el plazo de las reservas ni esperar un temporizador.
+    await collection.updateOne({ key }, { $set: { windowEndsAt: new Date(0) } });
+    await expect(correct.refund()).resolves.toBe(true);
+    expect(await collection.findOne({ key })).toMatchObject({ points: 3 });
+    await incorrect.recordFailure();
+    expect(await collection.findOne({ key })).toMatchObject({
+      points: 1,
+      pending: [],
+      windowEndsAt: expect.any(Date)
+    });
+  });
+
+  test('un PIN personal correcto crea sesión plena si la cuota vence después de admitirlo', async () => {
+    const guardian = await registerGuardian('quota-window@example.com');
+    const profile = await createChildProfile(guardian);
+    const child = request.agent(app);
+    await loginChild(child, profile.id, '123456');
+    await child.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' })
+      .expect(200);
+    await child.post('/api/auth/logout').set('X-Logout-Scope', 'child').expect(200);
+    await selectChildFamily(child, profile.id);
+
+    const collection = mongoose.connection.db.collection('child_pin_profile');
+    const { key } = await collection.findOne({});
+    const endsSoon = new Date(Date.now() + 10_000);
+    await collection.updateOne({ key }, { $set: { points: 0, windowEndsAt: endsSoon, expire: endsSoon } });
+    const reserve = childPinRateLimiter.consumeProfile;
+    const interceptedReserve = jest.spyOn(childPinRateLimiter, 'consumeProfile')
+      .mockImplementationOnce(async id => {
+        const admitted = await reserve(id);
+        expect(admitted.allowed).toBe(true);
+        await collection.updateOne({ key }, { $set: { windowEndsAt: new Date(0) } });
+        const nextWindow = await reserve(id);
+        expect(nextWindow.allowed).toBe(true);
+        await nextWindow.recordFailure();
+        return admitted;
+      });
+
+    try {
+      const response = await child.post('/api/child/pin/verify')
+        .send({ profileId: profile.id, pin: '654321' })
+        .expect(200);
+      expect(response.body).toMatchObject({ status: 'VERIFIED', profile: { mustChangePin: false } });
+      await child.get('/api/child/session').expect(200);
+      expect(await collection.findOne({ key })).toMatchObject({ points: 1, pending: [] });
+    } finally {
+      interceptedReserve.mockRestore();
+    }
+  }, 30000);
 
   async function registerGuardian(email) {
     const guardianAgent = request.agent(app);

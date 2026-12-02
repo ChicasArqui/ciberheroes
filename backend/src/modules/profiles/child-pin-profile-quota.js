@@ -10,38 +10,65 @@ function createChildPinProfileQuota(collection, policy) {
     await collection.createIndex({ key: 1 }, { unique: true });
   }
 
+  function afterNow(milliseconds) {
+    return { $dateAdd: { startDate: '$$NOW', unit: 'millisecond', amount: milliseconds } };
+  }
+
+  function liveReservations() {
+    return {
+      $filter: {
+        input: { $ifNull: ['$pending', []] },
+        as: 'attempt',
+        cond: { $gt: ['$$attempt.expiresAt', '$$NOW'] }
+      }
+    };
+  }
+
+  function refreshFailureWindow() {
+    // En los documentos existentes, expire era también el fin de la ventana.
+    const previousEnd = { $ifNull: ['$windowEndsAt', '$expire', EPOCH] };
+    const activeWindow = { $gt: [previousEnd, '$$NOW'] };
+    return {
+      $set: {
+        points: { $cond: [activeWindow, { $ifNull: ['$points', 0] }, 0] },
+        windowEndsAt: { $cond: [activeWindow, previousEnd, afterNow(policy.duration * 1000)] },
+        pending: liveReservations()
+      }
+    };
+  }
+
+  function refreshTtl() {
+    // El TTL conserva el documento hasta que venza la última reserva vigente.
+    return {
+      $set: {
+        expire: {
+          $reduce: {
+            input: '$pending',
+            initialValue: '$windowEndsAt',
+            in: { $max: ['$$value', '$$this.expiresAt'] }
+          }
+        }
+      }
+    };
+  }
+
   async function reserve(key) {
     const id = randomUUID();
-    const now = new Date();
-    const windowEnd = new Date(now.getTime() + policy.duration * 1000);
-    const reservationEnd = new Date(now.getTime() + RESERVATION_MS);
-    const activeWindow = { $gt: [{ $ifNull: ['$expire', EPOCH] }, now] };
 
     // Las verificaciones en curso ocupan un cupo, pero solo se cuentan al fallar.
     const reserveSlot = [
-      { $set: {
-        points: { $cond: [activeWindow, { $ifNull: ['$points', 0] }, 0] },
-        expire: { $cond: [activeWindow, '$expire', windowEnd] },
-        pending: { $cond: [
-          activeWindow,
-          { $filter: {
-            input: { $ifNull: ['$pending', []] },
-            as: 'attempt',
-            cond: { $gt: ['$$attempt.expiresAt', now] }
-          } },
-          []
-        ] }
-      } },
+      refreshFailureWindow(),
       { $set: {
         pending: { $cond: [
           { $lt: [{ $add: ['$points', { $size: '$pending' }] }, policy.points] },
           { $concatArrays: [
             '$pending',
-            [{ id, expiresAt: { $min: ['$expire', reservationEnd] } }]
+            [{ id, expiresAt: afterNow(RESERVATION_MS) }]
           ] },
           '$pending'
         ] }
-      } }
+      } },
+      refreshTtl()
     ];
 
     const update = () => collection.findOneAndUpdate({ key }, reserveSlot, {
@@ -60,47 +87,53 @@ function createChildPinProfileQuota(collection, policy) {
     if (window.points >= policy.points) {
       return {
         allowed: false,
-        retryAfter: Math.max(1, Math.ceil((window.expire.getTime() - Date.now()) / 1000))
+        retryAfter: Math.max(1, Math.ceil((window.windowEndsAt.getTime() - Date.now()) / 1000))
       };
     }
     if (!window.pending.some(attempt => attempt.id === id)) {
       return { allowed: false, retryAfter: 1 };
     }
 
-    function activeReservation(now) {
-      return {
-        key,
-        expire: { $gt: now },
-        pending: { $elemMatch: { id, expiresAt: { $gt: now } } }
-      };
-    }
+    const matchReservation = {
+      key,
+      $expr: {
+        $in: [id, { $map: { input: liveReservations(), as: 'attempt', in: '$$attempt.id' } }]
+      }
+    };
+    const removeReservation = {
+      $filter: {
+        input: liveReservations(),
+        as: 'attempt',
+        cond: { $ne: ['$$attempt.id', id] }
+      }
+    };
 
     return {
       allowed: true,
       async refund() {
         const result = await collection.updateOne(
-          activeReservation(new Date()),
-          { $pull: { pending: { id } } }
+          matchReservation,
+          [{ $set: { pending: removeReservation } }, refreshTtl()]
         );
         return result.modifiedCount === 1;
       },
       async recordFailure() {
-        const now = new Date();
-        const blockedUntil = new Date(now.getTime() + policy.blockDuration * 1000);
         await collection.updateOne(
-          activeReservation(now),
+          matchReservation,
           [
+            refreshFailureWindow(),
             { $set: {
               points: { $add: ['$points', 1] },
-              pending: { $filter: {
-                input: '$pending',
-                as: 'attempt',
-                cond: { $ne: ['$$attempt.id', id] }
-              } }
+              pending: removeReservation
             } },
             { $set: {
-              expire: { $cond: [{ $eq: ['$points', policy.points] }, blockedUntil, '$expire'] }
-            } }
+              windowEndsAt: { $cond: [
+                { $eq: ['$points', policy.points] },
+                afterNow(policy.blockDuration * 1000),
+                '$windowEndsAt'
+              ] }
+            } },
+            refreshTtl()
           ]
         );
       }
