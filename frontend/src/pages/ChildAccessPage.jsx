@@ -8,6 +8,7 @@ import {
   loginChild,
   selectChildFamily
 } from '../services/api.js';
+import { findChildAvatar } from '../services/childAvatars.js';
 import './ChildAccessPage.css';
 
 export default function ChildAccessPage({ onExit }) {
@@ -92,13 +93,33 @@ export default function ChildAccessPage({ onExit }) {
     };
   }, [checkAttempt, clearChildData, showValidatedSession]);
 
+  function returnToFamily() {
+    clearChildData();
+    setFamilyCode('');
+    setMessage('');
+    setPhase('family');
+  }
+
+  function returnToProfiles() {
+    setSelectedProfile(null);
+    setPin('');
+    setMessage('');
+    setPhase('profiles');
+  }
+
   async function handleFamilySubmit(event) {
     event.preventDefault();
+    const normalizedCode = familyCode.trim().toUpperCase();
+
+    if (!/^[A-Z0-9]{8}$/.test(normalizedCode)) {
+      setMessage('Ingresa un código familiar de ocho letras o números.');
+      return;
+    }
     setIsSubmitting(true);
     setMessage('');
 
     try {
-      const result = await selectChildFamily({ familyCode });
+      const result = await selectChildFamily({ familyCode: normalizedCode });
       setProfiles(result.profiles);
       setSelectedProfile(null);
       setPhase(result.profiles.length ? 'profiles' : 'empty');
@@ -210,7 +231,7 @@ export default function ChildAccessPage({ onExit }) {
         <p className="eyebrow"><span /> ACCESO CIBERHÉROE</p>
         <h1 className="form-title">¡Vamos a la aventura!</h1>
         <p className="guardian-hint">Escribe el código familiar que te compartió tu Guardián.</p>
-        <form className="guardian-form" onSubmit={handleFamilySubmit}>
+        <form className="guardian-form" onSubmit={handleFamilySubmit} aria-busy={isSubmitting}>
           <div className="guardian-field">
             <label htmlFor="child-family-code">Código familiar</label>
             <input
@@ -218,7 +239,6 @@ export default function ChildAccessPage({ onExit }) {
               id="child-family-code"
               name="familyCode"
               autoComplete="off"
-              maxLength={8}
               value={familyCode}
               onChange={(event) => setFamilyCode(event.target.value.toUpperCase())}
               disabled={isSubmitting}
@@ -237,31 +257,36 @@ export default function ChildAccessPage({ onExit }) {
   if (phase === 'profiles' || phase === 'empty') {
     return (
       <section className="guardian-register child-access-page">
-        <button className="back-button" type="button" onClick={() => setPhase('family')}>← Cambiar código</button>
+        <button className="back-button" type="button" onClick={returnToFamily}>← Cambiar código</button>
         <p className="eyebrow"><span /> ELIGE TU PERFIL</p>
         <h1 className="form-title">¿Quién eres?</h1>
         {phase === 'empty' ? (
           <div className="guardian-form">
-            <p className="guardian-hint">Todavía no hay perfiles activos en esta familia. Pide ayuda a tu Guardián.</p>
+            <p className="guardian-hint" role="status">Todavía no hay perfiles activos en esta familia. Pide ayuda a tu Guardián.</p>
             <button className="button button-secondary" type="button" onClick={onExit}>Volver a los roles</button>
           </div>
         ) : (
           <div className="child-profile-options" role="group" aria-label="Perfiles infantiles">
-            {profiles.map((item) => (
-              <button
-                className="role-card hero"
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setSelectedProfile(item);
-                  setMessage('');
-                  setPhase('pin');
-                }}
-              >
-                <span className="role-art" aria-hidden="true">🛡️</span>
-                <span className="role-copy"><strong>{item.nickname}</strong><span>Este es mi perfil</span></span>
-              </button>
-            ))}
+            {profiles.map((item) => {
+              const avatar = findChildAvatar(item.avatarId);
+              return (
+                <button
+                  className="role-card hero"
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedProfile(item);
+                    setMessage('');
+                    setPhase('pin');
+                  }}
+                >
+                  <span className="role-art" aria-hidden="true">
+                    {avatar ? <img src={avatar.image} alt="" /> : '🛡️'}
+                  </span>
+                  <span className="role-copy"><strong>{item.nickname}</strong><span>Este es mi perfil</span></span>
+                </button>
+              );
+            })}
           </div>
         )}
         {message && <p className="guardian-error" role="alert">{message}</p>}
@@ -272,7 +297,7 @@ export default function ChildAccessPage({ onExit }) {
   if (phase === 'pin') {
     return (
       <section className="guardian-register child-access-page">
-        <button className="back-button" type="button" onClick={() => setPhase('profiles')}>← Elegir otro perfil</button>
+        <button className="back-button" type="button" onClick={returnToProfiles} disabled={isSubmitting}>← Elegir otro perfil</button>
         <p className="eyebrow"><span /> HOLA, {selectedProfile.nickname.toUpperCase()}</p>
         <h1 className="form-title">Ingresa tu PIN</h1>
         <form className="guardian-form" onSubmit={handleLogin}>

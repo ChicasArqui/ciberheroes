@@ -5,7 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import ChildAccessPage from './ChildAccessPage.jsx';
 import * as api from '../services/api.js';
 
-vi.mock('../services/api.js', () => ({
+vi.mock('../services/api.js', async (importOriginal) => ({
+  ...await importOriginal(),
   getChildSession: vi.fn(),
   getChildLessons: vi.fn(),
   selectChildFamily: vi.fn(),
@@ -110,5 +111,100 @@ describe('acceso de CiberHéroe', () => {
     fireEvent.click(await screen.findByRole('button', { name: '← Volver a los roles' }));
 
     await waitFor(() => expect(onExit).toHaveBeenCalledOnce());
+  });
+});
+
+describe('búsqueda y selección familiar', () => {
+  const luna = { id: 'profile-1', nickname: 'Luna', avatarId: 'zorro' };
+  const sol = { id: 'profile-2', nickname: 'Sol', avatarId: 'https://example.test/unsafe.png' };
+
+  async function submitCode(value) {
+    const input = await screen.findByLabelText('Código familiar');
+    fireEvent.change(input, { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    return input;
+  }
+
+  it.each(['  ', 'ABC-1234', 'ABC123'])('rechaza el código inválido %s sin consultar la API', async (code) => {
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await submitCode(code);
+    expect((await screen.findByRole('alert')).textContent).toContain('ocho letras o números');
+    expect(api.selectChildFamily).not.toHaveBeenCalled();
+  });
+
+  it('normaliza el código, indica la carga y muestra solo avatares locales', async () => {
+    let resolveLookup;
+    api.selectChildFamily.mockImplementation(() => new Promise((resolve) => { resolveLookup = resolve; }));
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    const input = await submitCode(' ab23cd45 ');
+    const loading = screen.getByRole('button', { name: 'Buscando…' });
+    expect(input.disabled).toBe(true);
+    expect(loading.disabled).toBe(true);
+    expect(loading.closest('form').getAttribute('aria-busy')).toBe('true');
+    expect(api.selectChildFamily).toHaveBeenCalledExactlyOnceWith({ familyCode: 'AB23CD45' });
+
+    resolveLookup({ profiles: [luna, sol] });
+    const first = await screen.findByRole('button', { name: /Luna/ });
+    const second = screen.getByRole('button', { name: /Sol/ });
+    expect(first.querySelector('img').getAttribute('src')).toBe('/assets/avatars/zorro.png');
+    expect(second.querySelector('img')).toBeNull();
+    expect(api.loginChild).not.toHaveBeenCalled();
+    expect(api.getChildLessons).not.toHaveBeenCalled();
+  });
+
+  it('muestra la lista vacía y limpia el código al buscar otra familia', async () => {
+    api.selectChildFamily.mockResolvedValue({ profiles: [] });
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await submitCode('AB23CD45');
+
+    expect((await screen.findByRole('status')).textContent).toContain('no hay perfiles activos');
+    expect(screen.queryByRole('group', { name: 'Perfiles infantiles' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Cambiar código/ }));
+    expect(screen.getByLabelText('Código familiar').value).toBe('');
+  });
+
+  it.each([
+    [404, 'FAMILY_NOT_FOUND', undefined, 'No encontramos esa familia'],
+    [429, 'TOO_MANY_REQUESTS', 91, '2 min.'],
+    [503, 'AUTH_SERVICE_UNAVAILABLE', undefined, 'No pudimos comprobar ese código'],
+    [undefined, undefined, undefined, 'No pudimos comprobar ese código']
+  ])('permite reintentar tras un error de búsqueda (%s)', async (status, code, retryAfter, message) => {
+    api.selectChildFamily
+      .mockRejectedValueOnce(Object.assign(new Error('detalle privado simulado'), { status, code, retryAfter }))
+      .mockResolvedValueOnce({ profiles: [luna] });
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const input = await submitCode('AB23CD45');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(message);
+    expect(alert.textContent).not.toContain('detalle privado simulado');
+    expect(input.disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(await screen.findByRole('button', { name: /Luna/ })).toBeTruthy();
+    expect(api.selectChildFamily).toHaveBeenCalledTimes(2);
+  });
+
+  it('descarta el PIN y la selección anterior al cambiar de perfil', async () => {
+    api.selectChildFamily.mockResolvedValue({ profiles: [luna, sol] });
+    api.loginChild.mockRejectedValue(Object.assign(new Error('PIN incorrecto'), {
+      code: 'INVALID_CREDENTIALS', status: 401
+    }));
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await submitCode('AB23CD45');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Luna/ }));
+    fireEvent.change(screen.getByLabelText('PIN de seis dígitos'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: /Elegir otro perfil/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Sol/ }));
+    const pinField = screen.getByLabelText('PIN de seis dígitos');
+    expect(pinField.value).toBe('');
+    expect(api.loginChild).not.toHaveBeenCalled();
+
+    fireEvent.change(pinField, { target: { value: '654321' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('El PIN no es correcto');
+    expect(api.loginChild).toHaveBeenCalledExactlyOnceWith({ profileId: sol.id, pin: '654321' });
+    expect(api.getChildLessons).not.toHaveBeenCalled();
   });
 });
