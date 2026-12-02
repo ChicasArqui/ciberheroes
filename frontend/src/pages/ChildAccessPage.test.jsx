@@ -12,7 +12,8 @@ vi.mock('../services/api.js', async (importOriginal) => ({
   getChildLessons: vi.fn(),
   selectChildFamily: vi.fn(),
   loginChild: vi.fn(),
-  changeChildPin: vi.fn()
+  changeChildPin: vi.fn(),
+  logoutChild: vi.fn()
 }));
 
 const unauthenticated = () => Object.assign(
@@ -20,10 +21,55 @@ const unauthenticated = () => Object.assign(
   { code: 'CHILD_AUTHENTICATION_REQUIRED', status: 401 }
 );
 
+describe('CIB-22 observation contracts', () => {
+  it('treats the first unauthenticated visit as a normal family form state', async () => {
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const familyCode = await screen.findByLabelText(/C.digo familiar/);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(familyCode.getAttribute('aria-invalid')).toBe('false');
+    expect(familyCode.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('keeps a valid restricted session and shows only the required PIN change', async () => {
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('restricted'), {
+      status: 403,
+      code: 'PIN_CHANGE_REQUIRED'
+    }));
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: true }
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    expect(await screen.findByRole('heading', { name: 'Crea tu PIN personal' })).toBeTruthy();
+    expect(screen.queryByText(/Elige una aventura/)).toBeNull();
+    expect(api.logoutChild).not.toHaveBeenCalled();
+  });
+
+  it('keeps the access state when the real logout fails and exposes retry', async () => {
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('forbidden'), {
+      status: 403,
+      code: 'OTHER_FORBIDDEN'
+    }));
+    api.logoutChild.mockRejectedValueOnce(new Error('logout unavailable'));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/No se pudo cerrar/);
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
+    expect(api.logoutChild).toHaveBeenCalledOnce();
+  });
+});
+
 beforeEach(() => {
   vi.resetAllMocks();
   api.getChildSession.mockRejectedValue(unauthenticated());
   api.getChildLessons.mockResolvedValue([]);
+  api.logoutChild.mockResolvedValue({ message: 'SesiÃ³n cerrada' });
 });
 
 afterEach(() => cleanup());
@@ -127,7 +173,9 @@ describe('acceso de CiberHéroe', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar PIN' }));
 
-    expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
+    const confirmationHeading = await screen.findByRole('heading', { name: '¡Acceso confirmado!' });
+    expect(confirmationHeading).toBeTruthy();
+    expect(document.activeElement).toBe(confirmationHeading);
     fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
     expect(await screen.findByText('Contraseñas seguras')).toBeTruthy();
     expect(api.changeChildPin).toHaveBeenCalledWith({
@@ -410,6 +458,33 @@ describe('verificación final de CIB-22', () => {
 
     expect(pin.value).toBe('123456');
     expect(api.loginChild).not.toHaveBeenCalled();
+  });
+
+  it('permite mostrar u ocultar el PIN temporal mientras se escribe', async () => {
+    const user = userEvent.setup();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    const toggle = screen.getByRole('button', { name: 'Mostrar PIN temporal' });
+
+    expect(pin.type).toBe('password');
+    await user.type(pin, '135790');
+    await user.click(toggle);
+
+    expect(pin.type).toBe('text');
+    expect(screen.getByRole('button', { name: 'Ocultar PIN temporal' })
+      .getAttribute('aria-pressed')).toBe('true');
+
+    await user.click(screen.getByRole('button', { name: 'Ocultar PIN temporal' }));
+    expect(pin.type).toBe('password');
   });
 
   it('permite reintentar con éxito después de un PIN incorrecto', async () => {

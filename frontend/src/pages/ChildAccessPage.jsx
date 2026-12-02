@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import {
   changeChildPin,
@@ -6,6 +6,7 @@ import {
   getChildLessons,
   getChildSession,
   loginChild,
+  logoutChild,
   selectChildFamily
 } from '../services/api.js';
 import { findChildAvatar } from '../services/childAvatars.js';
@@ -20,20 +21,24 @@ export default function ChildAccessPage({ onExit }) {
   const [pin, setPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmationPin, setConfirmationPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
   const [showNewPin, setShowNewPin] = useState(false);
   const [showConfirmationPin, setShowConfirmationPin] = useState(false);
   const [lessons, setLessons] = useState([]);
   const [lessonsStatus, setLessonsStatus] = useState('idle');
   const [lessonsError, setLessonsError] = useState('');
   const [message, setMessage] = useState('');
+  const [familyCodeInvalid, setFamilyCodeInvalid] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [checkAttempt, setCheckAttempt] = useState(0);
+  const confirmationHeadingRef = useRef(null);
 
   const clearChildData = useCallback(() => {
     setProfile(null);
     setProfiles([]);
     setSelectedProfile(null);
     setPin('');
+    setShowPin(false);
     setNewPin('');
     setConfirmationPin('');
     setLessons([]);
@@ -56,6 +61,20 @@ export default function ChildAccessPage({ onExit }) {
     setPhase(showConfirmation ? 'confirmed' : 'space');
   }, []);
 
+  const returnToFamilyAfterLogout = useCallback(async (fallbackMessage) => {
+    try {
+      await logoutChild();
+      clearChildData();
+      setFamilyCode('');
+      setFamilyCodeInvalid(false);
+      setPhase('family');
+      setMessage(fallbackMessage);
+    } catch {
+      setLessonsError('No se pudo cerrar la sesión. Reintenta para volver al acceso familiar.');
+      setLessonsStatus('error');
+    }
+  }, [clearChildData]);
+
   const loadLessons = useCallback(async () => {
     setLessonsStatus('loading');
     setLessonsError('');
@@ -65,6 +84,55 @@ export default function ChildAccessPage({ onExit }) {
       setLessons(result);
       setLessonsStatus(result.length ? 'success' : 'empty');
     } catch (error) {
+      if (error.status === 403 && error.code === 'PIN_CHANGE_REQUIRED') {
+        try {
+          const session = await getChildSession();
+          if (session.profile.mustChangePin) {
+            setProfile(session.profile);
+            setLessons([]);
+            setLessonsStatus('idle');
+            setLessonsError('');
+            setMessage('Por seguridad, cambia tu PIN temporal antes de entrar a tus aventuras.');
+            setPhase('change-pin');
+            return;
+          }
+        } catch (sessionError) {
+          if (sessionError.status === 401 && sessionError.code === 'SESSION_EXPIRED') {
+            clearChildData();
+            setFamilyCode('');
+            setFamilyCodeInvalid(false);
+            setPhase('family');
+            setMessage(getApiErrorMessage(sessionError, 'Tu sesión venció. Ingresa de nuevo con tu código familiar.'));
+            return;
+          }
+        }
+      }
+
+      if (error.status === 401 && error.code === 'CHILD_AUTHENTICATION_REQUIRED') {
+        clearChildData();
+        setFamilyCode('');
+        setFamilyCodeInvalid(false);
+        setPhase('family');
+        setMessage('');
+        return;
+      }
+
+      if (error.status === 401 && error.code === 'SESSION_EXPIRED') {
+        clearChildData();
+        setFamilyCode('');
+        setFamilyCodeInvalid(false);
+        setPhase('family');
+        setMessage(getApiErrorMessage(error, 'Tu sesión venció. Ingresa de nuevo con tu código familiar.'));
+        return;
+      }
+
+      if (error.status === 403) {
+        await returnToFamilyAfterLogout(
+          getApiErrorMessage(error, 'No tienes permiso para acceder a estas aventuras. Ingresa nuevamente.')
+        );
+        return;
+      }
+
       if (error.status === 401 || error.status === 403) {
         clearChildData();
         setFamilyCode('');
@@ -85,7 +153,7 @@ export default function ChildAccessPage({ onExit }) {
       );
       setLessonsStatus('error');
     }
-  }, [clearChildData]);
+  }, [clearChildData, returnToFamilyAfterLogout]);
 
   useEffect(() => {
     let active = true;
@@ -100,6 +168,31 @@ export default function ChildAccessPage({ onExit }) {
         }
       } catch (error) {
         if (!active) return;
+        if (error.status === 401 && error.code === 'CHILD_AUTHENTICATION_REQUIRED') {
+          clearChildData();
+          setFamilyCode('');
+          setFamilyCodeInvalid(false);
+          setPhase('family');
+          setMessage('');
+          return;
+        }
+        if (error.status === 401 && error.code === 'SESSION_EXPIRED') {
+          clearChildData();
+          setFamilyCode('');
+          setFamilyCodeInvalid(false);
+          setPhase('family');
+          setMessage(getApiErrorMessage(error, 'Tu sesión venció. Ingresa de nuevo con tu código familiar.'));
+          return;
+        }
+        if (error.status === 403 && error.code === 'PIN_CHANGE_REQUIRED') {
+          setMessage('Por seguridad, cambia tu PIN temporal antes de entrar a tus aventuras.');
+          setPhase('change-pin');
+          return;
+        }
+        if (error.status === 403) {
+          await returnToFamilyAfterLogout('No tienes permiso para continuar. Ingresa nuevamente.');
+          return;
+        }
         if (error.status === 401 || error.status === 403) {
           clearChildData();
           setFamilyCode('');
@@ -121,11 +214,18 @@ export default function ChildAccessPage({ onExit }) {
     return () => {
       active = false;
     };
-  }, [checkAttempt, clearChildData, loadLessons, showValidatedSession]);
+  }, [checkAttempt, clearChildData, loadLessons, returnToFamilyAfterLogout, showValidatedSession]);
+
+  useEffect(() => {
+    if (phase === 'confirmed') {
+      confirmationHeadingRef.current?.focus();
+    }
+  }, [phase]);
 
   function returnToFamily() {
     clearChildData();
     setFamilyCode('');
+    setFamilyCodeInvalid(false);
     setMessage('');
     setPhase('family');
   }
@@ -133,6 +233,7 @@ export default function ChildAccessPage({ onExit }) {
   function returnToProfiles() {
     setSelectedProfile(null);
     setPin('');
+    setShowPin(false);
     setMessage('');
     setPhase('profiles');
   }
@@ -142,10 +243,12 @@ export default function ChildAccessPage({ onExit }) {
     const normalizedCode = familyCode.trim().toUpperCase();
 
     if (!/^[A-Z0-9]{8}$/.test(normalizedCode)) {
+      setFamilyCodeInvalid(true);
       setMessage('Ingresa un código familiar de ocho letras o números.');
       return;
     }
     setIsSubmitting(true);
+    setFamilyCodeInvalid(false);
     setMessage('');
 
     try {
@@ -154,6 +257,7 @@ export default function ChildAccessPage({ onExit }) {
       setSelectedProfile(null);
       setPhase(result.profiles.length ? 'profiles' : 'empty');
     } catch (error) {
+      setFamilyCodeInvalid(true);
       setMessage(getApiErrorMessage(
         error,
         'No pudimos comprobar ese código. Inténtalo más tarde.'
@@ -285,8 +389,8 @@ export default function ChildAccessPage({ onExit }) {
               autoFocus
               value={familyCode}
               onChange={(event) => setFamilyCode(event.target.value.toUpperCase())}
-              aria-invalid={Boolean(message)}
-              aria-describedby={message ? 'child-family-code-error' : undefined}
+              aria-invalid={familyCodeInvalid}
+              aria-describedby={familyCodeInvalid ? 'child-family-code-error' : undefined}
               disabled={isSubmitting}
               required
             />
@@ -349,24 +453,36 @@ export default function ChildAccessPage({ onExit }) {
         <form className="guardian-form" onSubmit={handleLogin}>
           <div className="guardian-field">
             <label htmlFor="child-pin">PIN de seis dígitos</label>
-            <input
-              className="guardian-input"
-              id="child-pin"
-              name="pin"
-              type="password"
-              inputMode="numeric"
-              enterKeyHint="done"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              autoComplete="current-password"
-              autoFocus
-              value={pin}
-              onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
-              aria-invalid={Boolean(message)}
-              aria-describedby={message ? 'child-pin-error' : undefined}
-              disabled={isSubmitting}
-              required
-            />
+            <div className="child-pin-control">
+              <input
+                className="guardian-input"
+                id="child-pin"
+                name="pin"
+                type={showPin ? 'text' : 'password'}
+                inputMode="numeric"
+                enterKeyHint="done"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                autoComplete="current-password"
+                autoFocus
+                value={pin}
+                onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))}
+                aria-invalid={Boolean(message)}
+                aria-describedby={message ? 'child-pin-error' : undefined}
+                disabled={isSubmitting}
+                required
+              />
+              <button
+                className="child-pin-visibility"
+                type="button"
+                onClick={() => setShowPin((visible) => !visible)}
+                aria-label={showPin ? 'Ocultar PIN temporal' : 'Mostrar PIN temporal'}
+                aria-pressed={showPin}
+                disabled={isSubmitting}
+              >
+                {showPin ? <EyeOff aria-hidden="true" size={20} /> : <Eye aria-hidden="true" size={20} />}
+              </button>
+            </div>
           </div>
           <button className="button button-primary guardian-submit" type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Entrando…' : 'Entrar a mi aventura'}
@@ -468,7 +584,13 @@ export default function ChildAccessPage({ onExit }) {
       <section className="guardian-register child-access-page guardian-registration-success" aria-live="polite">
         <div className="guardian-success-icon" aria-hidden="true">✓</div>
         <p className="eyebrow"><span /> ACCESO VERIFICADO</p>
-        <h1 className="form-title">¡Acceso confirmado!</h1>
+        <h1
+          ref={confirmationHeadingRef}
+          className="form-title"
+          tabIndex="-1"
+        >
+          ¡Acceso confirmado!
+        </h1>
         <p className="guardian-intro">Identidad verificada correctamente, {profile.nickname}.</p>
         <div className="child-access-actions">
           <button className="button button-primary guardian-submit" type="button" onClick={continueToLessons}>
