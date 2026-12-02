@@ -35,8 +35,10 @@ export default function ChildAccessPage({ onExit }) {
   const [checkAttempt, setCheckAttempt] = useState(0);
   const confirmationHeadingRef = useRef(null);
   const logoutInFlightRef = useRef(false);
+  const pendingConfirmationRef = useRef(false);
 
   const clearChildData = useCallback(() => {
+    pendingConfirmationRef.current = false;
     setProfile(null);
     setProfiles([]);
     setSelectedProfile(null);
@@ -50,6 +52,8 @@ export default function ChildAccessPage({ onExit }) {
   }, []);
 
   const showValidatedSession = useCallback((nextProfile, { showConfirmation = true } = {}) => {
+    pendingConfirmationRef.current = false;
+    setMessage('');
     setProfile(nextProfile);
     setLessons([]);
     setLessonsStatus('idle');
@@ -216,8 +220,9 @@ export default function ChildAccessPage({ onExit }) {
       try {
         const result = await getChildSession();
         if (!active) return;
-        await showValidatedSession(result.profile, { showConfirmation: false });
-        if (!result.profile.mustChangePin) {
+        const showConfirmation = pendingConfirmationRef.current;
+        await showValidatedSession(result.profile, { showConfirmation });
+        if (!result.profile.mustChangePin && !showConfirmation) {
           void loadLessons();
         }
       } catch (error) {
@@ -331,7 +336,9 @@ export default function ChildAccessPage({ onExit }) {
     setMessage('');
 
     try {
+      pendingConfirmationRef.current = false;
       await loginChild({ profileId: selectedProfile.id, pin });
+      pendingConfirmationRef.current = true;
       setPin('');
       const result = await getChildSession();
       await showValidatedSession(result.profile);
@@ -366,7 +373,9 @@ export default function ChildAccessPage({ onExit }) {
     setMessage('');
 
     try {
+      pendingConfirmationRef.current = false;
       await changeChildPin({ newPin, confirmationPin });
+      pendingConfirmationRef.current = true;
       setNewPin('');
       setConfirmationPin('');
       const result = await getChildSession();

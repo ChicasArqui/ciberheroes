@@ -24,6 +24,137 @@ const unauthenticated = () => Object.assign(
 describe('CIB-22 observation contracts', () => {
 
   it.each([
+    ['login', 1],
+    ['login', 2],
+    ['pin-change', 1],
+    ['pin-change', 2]
+  ])(
+    'preserves confirmation after %s with %s session failures',
+    async (source, failures) => {
+      const user = userEvent.setup();
+      const profile = {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        mustChangePin: false
+      };
+
+      api.selectChildFamily.mockResolvedValue({
+        profiles: [profile]
+      });
+
+      api.loginChild.mockResolvedValue({});
+      api.changeChildPin.mockResolvedValue({});
+
+      api.getChildSession.mockRejectedValueOnce(
+        unauthenticated()
+      );
+
+      if (source === 'pin-change') {
+        api.getChildSession.mockResolvedValueOnce({
+          profile: {
+            ...profile,
+            mustChangePin: true
+          }
+        });
+      }
+
+      for (let i = 0; i < failures; i++) {
+        api.getChildSession.mockRejectedValueOnce(
+          new TypeError('Network failure')
+        );
+      }
+
+      api.getChildSession.mockResolvedValueOnce({
+        profile
+      });
+
+      render(<ChildAccessPage onExit={vi.fn()} />);
+
+      await user.type(
+        await screen.findByLabelText(/C.digo familiar/),
+        'AB23CD45'
+      );
+
+      await user.click(
+        screen.getByRole('button', { name: 'Continuar' })
+      );
+
+      await user.click(
+        await screen.findByRole('button', { name: /Pipo/ })
+      );
+
+      await user.type(
+        screen.getByLabelText(/^PIN de seis/),
+        source === 'login' ? '654321' : '123456'
+      );
+
+      await user.click(
+        screen.getByRole('button', {
+          name: 'Entrar a mi aventura'
+        })
+      );
+
+      if (source === 'pin-change') {
+        await user.type(
+          await screen.findByLabelText(/Nuevo PIN de seis/),
+          '654321'
+        );
+
+        await user.type(
+          screen.getByLabelText(/Repite tu nuevo PIN/),
+          '654321'
+        );
+
+        await user.click(
+          screen.getByRole('button', { name: 'Guardar PIN' })
+        );
+      }
+
+      for (let i = 0; i < failures; i++) {
+        const retry = await screen.findByRole(
+          'button',
+          { name: 'Reintentar' }
+        );
+
+        expect(api.getChildLessons).not.toHaveBeenCalled();
+
+        await user.click(retry);
+      }
+
+      const heading = await screen.findByRole('heading', {
+        name: /Acceso confirmado/
+      });
+
+      expect(heading).toBeTruthy();
+      expect(document.activeElement).toBe(heading);
+
+      expect(api.loginChild).toHaveBeenCalledTimes(1);
+
+      expect(api.changeChildPin).toHaveBeenCalledTimes(
+        source === 'pin-change' ? 1 : 0
+      );
+
+      expect(api.getChildSession).toHaveBeenCalledTimes(
+        failures + (source === 'pin-change' ? 3 : 2)
+      );
+
+      expect(api.getChildLessons).not.toHaveBeenCalled();
+
+      await user.click(
+        screen.getByRole('button', {
+          name: 'Ver mis aventuras'
+        })
+      );
+
+      await waitFor(() => {
+        expect(api.getChildLessons).toHaveBeenCalledTimes(1);
+      });
+    }
+  );
+
+
+  it.each([
     new TypeError('Network failure'),
     Object.assign(new Error('Server failure'), { status: 500 })
   ])('retries session verification after a failure', async (error) => {
