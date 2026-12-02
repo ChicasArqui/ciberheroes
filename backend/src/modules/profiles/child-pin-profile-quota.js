@@ -118,7 +118,7 @@ function createChildPinProfileQuota(collection, policy) {
         return result.modifiedCount === 1;
       },
       async recordFailure() {
-        await collection.updateOne(
+        const result = await collection.updateOne(
           matchReservation,
           [
             refreshFailureWindow(),
@@ -136,6 +136,7 @@ function createChildPinProfileQuota(collection, policy) {
             refreshTtl()
           ]
         );
+        return result.modifiedCount === 1;
       }
     };
   }

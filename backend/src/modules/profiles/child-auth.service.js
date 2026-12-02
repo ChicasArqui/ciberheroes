@@ -112,9 +112,8 @@ async function authenticateChild(
   }
 
   try {
-    if (!verified) {
-      await limit.recordFailure();
-    } else if (!await limit.refund()) {
+    const settled = verified ? await limit.refund() : await limit.recordFailure();
+    if (!settled) {
       throw createAuthError('CHILD_RATE_LIMITER_UNAVAILABLE');
     }
   } catch (error) {

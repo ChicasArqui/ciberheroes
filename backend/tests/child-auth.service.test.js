@@ -45,7 +45,7 @@ function mockAuthProfile(profile) {
 
 function createRateLimiter(overrides = {}) {
   const refund = jest.fn().mockResolvedValue(true);
-  const recordFailure = jest.fn().mockResolvedValue(undefined);
+  const recordFailure = jest.fn().mockResolvedValue(true);
   return {
     consume: jest.fn().mockResolvedValue({ allowed: true, refund, recordFailure }),
     refund,
@@ -253,6 +253,23 @@ describe('Child authentication service', () => {
         authenticateChild(PROFILE_ID, '123456', limiter, IP)
       ).resolves.toMatchObject({ mustChangePin: false });
       expect(limiter.refund).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+      ['correcto', true],
+      ['incorrecto', false]
+    ])('trata como recuperable un PIN %s resuelto después de vencer su reserva', async (_description, correct) => {
+      const limiter = createRateLimiter();
+      const settle = correct ? limiter.refund : limiter.recordFailure;
+      const other = correct ? limiter.recordFailure : limiter.refund;
+      settle.mockResolvedValueOnce(false);
+      mockAuthProfile(createProfile({ mustChangePin: false }));
+      verifyPassword.mockResolvedValue(correct);
+
+      await expect(authenticateChild(PROFILE_ID, '123456', limiter))
+        .rejects.toMatchObject({ code: 'CHILD_RATE_LIMITER_UNAVAILABLE' });
+      expect(settle).toHaveBeenCalledTimes(1);
+      expect(other).not.toHaveBeenCalled();
     });
 
     test('bloquea cuando se supera el límite de intentos', async () => {

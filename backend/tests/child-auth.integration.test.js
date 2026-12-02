@@ -213,8 +213,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       allowed: false,
       retryAfter: 1
     });
-    await simultaneous[0].recordFailure();
-    await simultaneous[0].recordFailure();
+    await expect(simultaneous[0].recordFailure()).resolves.toBe(true);
+    await expect(simultaneous[0].recordFailure()).resolves.toBe(false);
     const releases = await Promise.all(simultaneous.slice(1).map(slot => slot.refund()));
     expect(releases).toEqual([true, true, true, true]);
     await expect(simultaneous[1].refund()).resolves.toBe(false);
@@ -257,7 +257,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const current = await limiter.consumeProfile(profileId);
     expect(current.allowed).toBe(true);
     await expect(old.refund()).resolves.toBe(false);
-    await old.recordFailure();
+    await expect(old.recordFailure()).resolves.toBe(false);
     expect(await collection.findOne({ key: window.key })).toMatchObject({
       points: 0,
       pending: [expect.objectContaining({ id: expect.any(String) })]
@@ -288,7 +288,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await collection.updateOne({ key }, { $set: { windowEndsAt: new Date(0) } });
     await expect(correct.refund()).resolves.toBe(true);
     expect(await collection.findOne({ key })).toMatchObject({ points: 3 });
-    await incorrect.recordFailure();
+    await expect(incorrect.recordFailure()).resolves.toBe(true);
     expect(await collection.findOne({ key })).toMatchObject({
       points: 1,
       pending: [],
@@ -333,6 +333,45 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     } finally {
       interceptedReserve.mockRestore();
     }
+  }, 30000);
+
+  test('las verificaciones concurrentes de PIN solo registran fallos confirmados', async () => {
+    const guardian = await registerGuardian('quota-parallel@example.com');
+    const profile = await createChildProfile(guardian);
+    const setup = request.agent(app);
+    await loginChild(setup, profile.id, '123456');
+    await setup.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' })
+      .expect(200);
+    await setup.post('/api/auth/logout').set('X-Logout-Scope', 'child').expect(200);
+
+    const attempts = [
+      { pin: '654321', expectedStatus: 200 },
+      { pin: '234567', expectedStatus: 401 },
+      { pin: '654321', expectedStatus: 200 },
+      { pin: '345678', expectedStatus: 401 },
+      { pin: '456789', expectedStatus: 401 }
+    ].map(attempt => ({ ...attempt, child: request.agent(app) }));
+    for (const { child } of attempts) {
+      await selectChildFamily(child, profile.id);
+    }
+
+    const responses = await Promise.all(attempts.map(async ({ child, pin, expectedStatus }) => {
+      const response = await child.post('/api/child/pin/verify').send({ profileId: profile.id, pin });
+      return { child, expectedStatus, response };
+    }));
+    for (const { child, expectedStatus, response } of responses) {
+      expect(response.status).toBe(expectedStatus);
+      if (expectedStatus === 200) {
+        expect(response.body).toMatchObject({ status: 'VERIFIED', profile: { mustChangePin: false } });
+        await child.get('/api/child/session').expect(200);
+      } else {
+        expect(response.body).toEqual({ error: 'INVALID_CREDENTIALS' });
+      }
+    }
+
+    const collection = mongoose.connection.db.collection('child_pin_profile');
+    expect(await collection.findOne({})).toMatchObject({ points: 3, pending: [] });
   }, 30000);
 
   async function registerGuardian(email) {
