@@ -111,7 +111,7 @@ async function authenticateChild(
   }
 
   try {
-    await rateLimiter.reward(normalizedProfileId);
+    await limit.refund();
   } catch (error) {
     error.code = 'CHILD_RATE_LIMITER_UNAVAILABLE';
     throw error;

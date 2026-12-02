@@ -339,7 +339,10 @@ beforeEach(() => {
   api.logoutChild.mockResolvedValue({ message: 'SesiÃ³n cerrada' });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 async function reachConfirmedAccess() {
   const user = userEvent.setup();
@@ -356,6 +359,52 @@ async function reachConfirmedAccess() {
 }
 
 describe('restauración de sesión infantil', () => {
+  it('permite cancelar el cambio de perfil y vuelve al código familiar al confirmarlo', async () => {
+    const confirm = vi.spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    const onExit = vi.fn();
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.getChildLessons.mockResolvedValueOnce([
+      { id: 1, title: 'Aventura del perfil', description: 'Lista.' }
+    ]);
+    render(<ChildAccessPage onExit={onExit} />);
+    await screen.findByText('Aventura del perfil');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    expect(api.logoutChild).not.toHaveBeenCalled();
+    expect(screen.getByText('Aventura del perfil')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    const familyCode = await screen.findByLabelText('Código familiar');
+    expect(familyCode.value).toBe('');
+    expect(screen.queryByText('Aventura del perfil')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Hola, Pipo/ })).toBeNull();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(api.logoutChild).toHaveBeenCalledOnce();
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it('permite reintentar el cambio de perfil si falla el cierre', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.logoutChild.mockRejectedValueOnce(new Error('network failure'));
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await screen.findByText(/Todavía no hay aventuras disponibles/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('No se pudo cerrar la sesión');
+    expect(screen.queryByLabelText('Código familiar')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(await screen.findByLabelText('Código familiar')).toBeTruthy();
+    expect(api.logoutChild).toHaveBeenCalledTimes(2);
+  });
+
   it('entra directamente al espacio sin mostrar confirmación al restaurar una sesión válida', async () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }

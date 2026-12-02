@@ -15,6 +15,15 @@ const CHILD_PIN_IP_POLICY = {
   blockDuration: 15 * 60
 };
 
+class ProfileRateLimiterMongo extends RateLimiterMongo {
+  _getRateLimiterRes(key, changedPoints, stored) {
+    const result = super._getRateLimiterRes(key, changedPoints, stored);
+    // Keep the exact window from the atomic charge for a later conditional refund.
+    result.expiresAt = (stored.value ?? stored).expire;
+    return result;
+  }
+}
+
 function createChildPinRateLimiter({
   storeClient,
   dbName,
@@ -26,7 +35,7 @@ function createChildPinRateLimiter({
 
   const indexes = [];
 
-  function createLimiter(name, policy) {
+  function createLimiter(name, policy, Limiter = RateLimiterMongo) {
     const options = {
       ...policy,
       keyPrefix: `child_pin_${name}`
@@ -36,7 +45,7 @@ function createChildPinRateLimiter({
       return null;
     }
 
-    const limiter = new RateLimiterMongo({
+    const limiter = new Limiter({
       ...options,
       storeClient,
       dbName,
@@ -50,7 +59,8 @@ function createChildPinRateLimiter({
 
   const profileLimiter = createLimiter(
     'profile',
-    CHILD_PIN_POLICY
+    CHILD_PIN_POLICY,
+    ProfileRateLimiterMongo
   );
 
   const ipLimiter = createLimiter(
@@ -98,9 +108,29 @@ function createChildPinRateLimiter({
   async function consumeProfile(profileId) {
     if (!profileLimiter) throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
     const normalizedProfileId = normalizeProfileId(profileId);
+    const key = hashKey('profile', normalizedProfileId);
     try {
-      await profileLimiter.consume(hashKey('profile', normalizedProfileId));
-      return { allowed: true };
+      const { expiresAt } = await profileLimiter.consume(key);
+      let refunded = false;
+      return {
+        allowed: true,
+        async refund() {
+          if (refunded) return;
+          refunded = true;
+          const db = typeof storeClient.db === 'function'
+            ? storeClient.db(profileLimiter.dbName)
+            : storeClient;
+          // The same window must still be open. Never create or reset a counter.
+          await db.collection(profileLimiter.tableName).updateOne(
+            {
+              key: profileLimiter.getKey(key),
+              expire: { $eq: expiresAt, $gt: new Date() },
+              points: { $gt: 0 }
+            },
+            { $inc: { points: -1 } }
+          );
+        }
+      };
     } catch (error) {
       if (error instanceof RateLimiterRes) {
         return {
@@ -118,30 +148,11 @@ function createChildPinRateLimiter({
     return consumeProfile(profileId);
   }
 
-  async function reward(profileId) {
-    if (!profileLimiter) {
-      throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
-    }
-
-    if (!profileId) {
-      throw new Error('CHILD_PIN_LIMITER_INVALID_PROFILE');
-    }
-
-    const normalizedProfileId = normalizeProfileId(profileId);
-
-    // El éxito reinicia el contador del perfil,
-    // pero no elimina el historial de la dirección IP.
-    await profileLimiter.delete(
-      hashKey('profile', normalizedProfileId)
-    );
-  }
-
   return {
     ready: Promise.all(indexes),
     consume,
     consumeIp,
-    consumeProfile,
-    reward
+    consumeProfile
   };
 }
 

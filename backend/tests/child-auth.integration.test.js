@@ -191,6 +191,32 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     mongoose.set('autoIndex', previousAutoIndex);
   }, 30000);
 
+  test('devuelve una reserva de PIN sin borrar el contador ni afectar otra ventana', async () => {
+    const limiter = createChildPinRateLimiter({
+      storeClient: mongoose.connection.getClient(),
+      dbName: mongoose.connection.name,
+      secret: process.env.SESSION_SECRET
+    });
+    await limiter.ready;
+    const profileId = new mongoose.Types.ObjectId().toHexString();
+    const collection = mongoose.connection.db.collection('child_pin_profile');
+
+    const first = await limiter.consumeProfile(profileId);
+    const second = await limiter.consumeProfile(profileId);
+    const charged = await collection.findOne({});
+    expect(charged.points).toBe(2);
+    await Promise.all([second.refund(), second.refund()]);
+    expect(await collection.findOne({ key: charged.key })).toMatchObject({
+      points: 1,
+      expire: charged.expire
+    });
+
+    await collection.updateOne({ key: charged.key }, { $set: { expire: new Date(0) } });
+    await limiter.consumeProfile(profileId);
+    await first.refund();
+    expect(await collection.findOne({ key: charged.key })).toMatchObject({ points: 1 });
+  });
+
   async function registerGuardian(email) {
     const guardianAgent = request.agent(app);
 

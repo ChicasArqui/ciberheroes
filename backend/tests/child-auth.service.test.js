@@ -44,9 +44,10 @@ function mockAuthProfile(profile) {
 }
 
 function createRateLimiter(overrides = {}) {
+  const refund = jest.fn().mockResolvedValue(undefined);
   return {
-    consume: jest.fn().mockResolvedValue({ allowed: true }),
-    reward: jest.fn().mockResolvedValue(undefined),
+    consume: jest.fn().mockResolvedValue({ allowed: true, refund }),
+    refund,
     ...overrides
   };
 }
@@ -183,7 +184,7 @@ describe('Child authentication service', () => {
         '123456',
         'hashed-dummy-pin'
       );
-      expect(limiter.reward).not.toHaveBeenCalled();
+      expect(limiter.refund).not.toHaveBeenCalled();
     });
 
     test('adapta la versión de una sesión heredada al versionado nuevo', async () => {
@@ -215,7 +216,7 @@ describe('Child authentication service', () => {
         '123456',
         'hashed-temporary-pin'
       );
-      expect(limiter.reward).not.toHaveBeenCalled();
+      expect(limiter.refund).not.toHaveBeenCalled();
     });
 
     test('rechaza un PIN temporal vencido con respuesta genérica y sin recompensar', async () => {
@@ -234,7 +235,7 @@ describe('Child authentication service', () => {
         '123456',
         'hashed-temporary-pin'
       );
-      expect(limiter.reward).not.toHaveBeenCalled();
+      expect(limiter.refund).not.toHaveBeenCalled();
     });
 
     test('un PIN definitivo no caduca por temporaryPinExpiresAt', async () => {
@@ -248,7 +249,7 @@ describe('Child authentication service', () => {
       await expect(
         authenticateChild(PROFILE_ID, '123456', limiter, IP)
       ).resolves.toMatchObject({ mustChangePin: false });
-      expect(limiter.reward).toHaveBeenCalledWith(PROFILE_ID);
+      expect(limiter.refund).toHaveBeenCalledTimes(1);
     });
 
     test('bloquea cuando se supera el límite de intentos', async () => {
@@ -292,7 +293,7 @@ describe('Child authentication service', () => {
         familyId: FAMILY_ID,
         active: true
       });
-      expect(limiter.reward).toHaveBeenCalledWith(PROFILE_ID);
+      expect(limiter.refund).toHaveBeenCalledTimes(1);
 
       expect(result).toMatchObject({
         nickname: 'Pipo',

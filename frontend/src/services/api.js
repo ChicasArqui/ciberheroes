@@ -110,7 +110,8 @@ export function logoutGuardian() {
 
 export function logoutChild() {
   return apiRequest('/api/auth/logout', {
-    method: 'POST'
+    method: 'POST',
+    headers: { 'X-Logout-Scope': 'child' }
   });
 }
 

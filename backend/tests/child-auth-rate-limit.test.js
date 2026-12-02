@@ -26,19 +26,21 @@ const SECOND_PROFILE_ID = new mongoose.Types.ObjectId().toHexString();
 describe('limitador de intentos del PIN infantil', () => {
   let profileLimiterMock;
   let ipLimiterMock;
+  let expiresAt;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    expiresAt = new Date(Date.now() + 900000);
 
     profileLimiterMock = {
-      consume: jest.fn(),
-      delete: jest.fn(),
+      consume: jest.fn().mockResolvedValue({ expiresAt }),
+      tableName: 'child_pin_profile',
+      getKey: key => `child_pin_profile:${key}`,
       createIndexes: jest.fn().mockResolvedValue(undefined)
     };
 
     ipLimiterMock = {
       consume: jest.fn(),
-      delete: jest.fn(),
       createIndexes: jest.fn().mockResolvedValue(undefined)
     };
 
@@ -112,7 +114,6 @@ describe('limitador de intentos del PIN infantil', () => {
 
   test('permite un intento cuando no se supera ningún límite', async () => {
     ipLimiterMock.consume.mockResolvedValue(undefined);
-    profileLimiterMock.consume.mockResolvedValue(undefined);
 
     const rateLimiter = createChildPinRateLimiter({
       storeClient: {},
@@ -122,7 +123,7 @@ describe('limitador de intentos del PIN infantil', () => {
 
     await expect(
       rateLimiter.consume(PROFILE_ID, '192.0.2.1')
-    ).resolves.toEqual({ allowed: true });
+    ).resolves.toEqual({ allowed: true, refund: expect.any(Function) });
 
     expect(ipLimiterMock.consume).toHaveBeenCalledTimes(1);
     expect(profileLimiterMock.consume).toHaveBeenCalledTimes(1);
@@ -167,25 +168,32 @@ describe('limitador de intentos del PIN infantil', () => {
     );
   });
 
-  test('consume y reward usan la misma clave de perfil normalizada', async () => {
+  test('devuelve una sola reserva en la misma ventana del perfil', async () => {
+    const updateOne = jest.fn().mockResolvedValue({ modifiedCount: 1 });
+    const collection = jest.fn().mockReturnValue({ updateOne });
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient: { collection },
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
-    const profileId = new mongoose.Types.ObjectId();
-    const lowerCaseId = profileId.toHexString();
-    const upperCaseId = lowerCaseId.toUpperCase();
+    const result = await rateLimiter.consume(PROFILE_ID.toUpperCase(), '192.0.2.1');
+    await Promise.all([result.refund(), result.refund()]);
 
-    await rateLimiter.consume(lowerCaseId, '192.0.2.1');
-    await rateLimiter.reward(upperCaseId);
-
-    expect(profileLimiterMock.consume.mock.calls[0][0]).toBe(
-      profileLimiterMock.delete.mock.calls[0][0]
+    const key = profileLimiterMock.consume.mock.calls[0][0];
+    expect(key).toMatch(/^[a-f0-9]{64}$/);
+    expect(collection).toHaveBeenCalledWith('child_pin_profile');
+    expect(updateOne).toHaveBeenCalledTimes(1);
+    expect(updateOne).toHaveBeenCalledWith(
+      {
+        key: `child_pin_profile:${key}`,
+        expire: { $eq: expiresAt, $gt: expect.any(Date) },
+        points: { $gt: 0 }
+      },
+      { $inc: { points: -1 } }
     );
   });
 
-  test('rechaza ObjectId inválidos en consume y reward', async () => {
+  test('rechaza ObjectId inválidos antes de reservar un punto del perfil', async () => {
     const rateLimiter = createChildPinRateLimiter({
       storeClient: {},
       dbName: 'ciberheroes',
@@ -200,13 +208,6 @@ describe('limitador de intentos del PIN infantil', () => {
 
     expect(profileLimiterMock.consume).not.toHaveBeenCalled();
 
-    await expect(
-      rateLimiter.reward('invalid-profile-id')
-    ).rejects.toMatchObject({
-      code: 'CHILD_PIN_LIMITER_INVALID_PROFILE'
-    });
-
-    expect(profileLimiterMock.delete).not.toHaveBeenCalled();
   });
 
   test('rechaza una IP inválida antes de consumir contadores', async () => {
@@ -277,22 +278,6 @@ describe('limitador de intentos del PIN infantil', () => {
     await expect(
       rateLimiter.consume(PROFILE_ID, '192.0.2.1')
     ).rejects.toThrow('MongoDB unavailable');
-  });
-
-  test('reinicia el contador del perfil después de autenticarse', async () => {
-    const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
-      dbName: 'ciberheroes',
-      secret: 'test-secret-with-at-least-32-characters'
-    });
-
-    await rateLimiter.reward(PROFILE_ID);
-
-    const deletedKey = profileLimiterMock.delete.mock.calls[0][0];
-
-    expect(deletedKey).toMatch(/^[a-f0-9]{64}$/);
-    expect(deletedKey).not.toBe(PROFILE_ID);
-    expect(ipLimiterMock.delete).not.toHaveBeenCalled();
   });
 
   test.each([
