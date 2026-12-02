@@ -20,6 +20,9 @@ const {
   createChildFamilySelectionRateLimiter
 } = require('../src/modules/profiles/child-family-select-rate-limit');
 const {
+  createChildPinChangeRateLimiter
+} = require('../src/modules/profiles/child-pin-change-rate-limit');
+const {
   createGuardianProfileRateLimiters
 } = require('../src/modules/profiles/guardian-profile-rate-limit');
 const {
@@ -44,6 +47,8 @@ const OWNED_COLLECTIONS = [
   'child_pin_profile',
   'child_pin_ip',
   'child_family_select_ip',
+  'child_family_select_global',
+  'child_pin_change_profile',
   'guardian_profile_create',
   'guardian_profile_reset'
 ];
@@ -51,6 +56,7 @@ const OWNED_COLLECTIONS = [
 describeWithMongo('integración real: perfiles y autenticación infantil', () => {
   let app;
   let sessionStore;
+  let childPinRateLimiter;
 
   const previousAutoIndex = mongoose.get('autoIndex');
 
@@ -111,12 +117,17 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       secret
     });
 
-    const childPinRateLimiter = createChildPinRateLimiter({
+    childPinRateLimiter = createChildPinRateLimiter({
       storeClient,
       dbName,
       secret
     });
     const childFamilySelectionRateLimiter = createChildFamilySelectionRateLimiter({
+      storeClient,
+      dbName,
+      secret
+    });
+    const childPinChangeRateLimiter = createChildPinChangeRateLimiter({
       storeClient,
       dbName,
       secret
@@ -131,6 +142,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       authRateLimiters.ready,
       childPinRateLimiter.ready,
       childFamilySelectionRateLimiter.ready,
+      childPinChangeRateLimiter.ready,
       guardianProfileRateLimiters.ready
     ]);
 
@@ -139,6 +151,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       authRateLimiters,
       childPinRateLimiter,
       childFamilySelectionRateLimiter,
+      childPinChangeRateLimiter,
       guardianProfileRateLimiters
     });
   }, 30000);
@@ -177,6 +190,188 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     }
 
     mongoose.set('autoIndex', previousAutoIndex);
+  }, 30000);
+
+  test('distingue reservas simultáneas de fallos y solo fija el bloqueo al quinto fallo', async () => {
+    const limiter = createChildPinRateLimiter({
+      storeClient: mongoose.connection.getClient(),
+      dbName: mongoose.connection.name,
+      secret: process.env.SESSION_SECRET
+    });
+    await limiter.ready;
+    const profileId = new mongoose.Types.ObjectId().toHexString();
+    const collection = mongoose.connection.db.collection('child_pin_profile');
+
+    const simultaneous = await Promise.all(
+      Array.from({ length: 5 }, () => limiter.consumeProfile(profileId))
+    );
+    expect(simultaneous.every(reservation => reservation.allowed)).toBe(true);
+    const window = await collection.findOne({});
+    expect(window.points).toBe(0);
+    expect(window.pending).toHaveLength(5);
+    await expect(limiter.consumeProfile(profileId)).resolves.toEqual({
+      allowed: false,
+      retryAfter: 1
+    });
+    await expect(simultaneous[0].recordFailure()).resolves.toBe(true);
+    await expect(simultaneous[0].recordFailure()).resolves.toBe(false);
+    const releases = await Promise.all(simultaneous.slice(1).map(slot => slot.refund()));
+    expect(releases).toEqual([true, true, true, true]);
+    await expect(simultaneous[1].refund()).resolves.toBe(false);
+    expect(await collection.findOne({ key: window.key })).toMatchObject({
+      points: 1,
+      pending: [],
+      expire: window.expire
+    });
+
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const reservation = await limiter.consumeProfile(profileId);
+      expect(reservation.allowed).toBe(true);
+      await reservation.recordFailure();
+    }
+    const locked = await collection.findOne({ key: window.key });
+    expect(locked.points).toBe(5);
+    expect(locked.pending).toEqual([]);
+    await expect(limiter.consumeProfile(profileId)).resolves.toEqual({
+      allowed: false,
+      retryAfter: expect.any(Number)
+    });
+    const rejected = await limiter.consumeProfile(profileId);
+    expect(rejected.retryAfter).toBeGreaterThan(1);
+    expect(await collection.findOne({ key: window.key })).toEqual(locked);
+  });
+
+  test('recupera un cupo abandonado y descarta el resultado de la reserva vencida', async () => {
+    const limiter = createChildPinRateLimiter({
+      storeClient: mongoose.connection.getClient(),
+      dbName: mongoose.connection.name,
+      secret: process.env.SESSION_SECRET
+    });
+    await limiter.ready;
+    const profileId = new mongoose.Types.ObjectId().toHexString();
+    const collection = mongoose.connection.db.collection('child_pin_profile');
+    const old = await limiter.consumeProfile(profileId);
+    const window = await collection.findOne({});
+
+    await collection.updateOne({ key: window.key }, { $set: { 'pending.0.expiresAt': new Date(0) } });
+    const current = await limiter.consumeProfile(profileId);
+    expect(current.allowed).toBe(true);
+    await expect(old.refund()).resolves.toBe(false);
+    await expect(old.recordFailure()).resolves.toBe(false);
+    expect(await collection.findOne({ key: window.key })).toMatchObject({
+      points: 0,
+      pending: [expect.objectContaining({ id: expect.any(String) })]
+    });
+    await expect(current.refund()).resolves.toBe(true);
+  });
+
+  test('al vencer la cuota, mantiene ambas reservas y registra el fallo en la nueva ventana', async () => {
+    const id = new mongoose.Types.ObjectId().toHexString();
+    const collection = mongoose.connection.db.collection('child_pin_profile');
+    const initial = await childPinRateLimiter.consumeProfile(id);
+    await initial.refund();
+    const { key } = await collection.findOne({});
+    const endsSoon = new Date(Date.now() + 10_000);
+    await collection.updateOne({ key }, { $set: { points: 3, windowEndsAt: endsSoon, expire: endsSoon } });
+
+    const correct = await childPinRateLimiter.consumeProfile(id);
+    const incorrect = await childPinRateLimiter.consumeProfile(id);
+    expect(correct.allowed && incorrect.allowed).toBe(true);
+    const admitted = await collection.findOne({ key });
+    expect(admitted.windowEndsAt.getTime()).toBe(endsSoon.getTime());
+    for (const attempt of admitted.pending) {
+      expect(attempt.expiresAt.getTime()).toBeGreaterThan(endsSoon.getTime());
+      expect(admitted.expire.getTime()).toBeGreaterThanOrEqual(attempt.expiresAt.getTime());
+    }
+
+    // Simula el paso de la ventana sin cambiar el plazo de las reservas ni esperar un temporizador.
+    await collection.updateOne({ key }, { $set: { windowEndsAt: new Date(0) } });
+    await expect(correct.refund()).resolves.toBe(true);
+    expect(await collection.findOne({ key })).toMatchObject({ points: 3 });
+    await expect(incorrect.recordFailure()).resolves.toBe(true);
+    expect(await collection.findOne({ key })).toMatchObject({
+      points: 1,
+      pending: [],
+      windowEndsAt: expect.any(Date)
+    });
+  });
+
+  test('un PIN personal correcto crea sesión plena si la cuota vence después de admitirlo', async () => {
+    const guardian = await registerGuardian('quota-window@example.com');
+    const profile = await createChildProfile(guardian);
+    const child = request.agent(app);
+    await loginChild(child, profile.id, '123456');
+    await child.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' })
+      .expect(200);
+    await child.post('/api/auth/logout').set('X-Logout-Scope', 'child').expect(200);
+    await selectChildFamily(child, profile.id);
+
+    const collection = mongoose.connection.db.collection('child_pin_profile');
+    const { key } = await collection.findOne({});
+    const endsSoon = new Date(Date.now() + 10_000);
+    await collection.updateOne({ key }, { $set: { points: 0, windowEndsAt: endsSoon, expire: endsSoon } });
+    const reserve = childPinRateLimiter.consumeProfile;
+    const interceptedReserve = jest.spyOn(childPinRateLimiter, 'consumeProfile')
+      .mockImplementationOnce(async id => {
+        const admitted = await reserve(id);
+        expect(admitted.allowed).toBe(true);
+        await collection.updateOne({ key }, { $set: { windowEndsAt: new Date(0) } });
+        const nextWindow = await reserve(id);
+        expect(nextWindow.allowed).toBe(true);
+        await nextWindow.recordFailure();
+        return admitted;
+      });
+
+    try {
+      const response = await child.post('/api/child/pin/verify')
+        .send({ profileId: profile.id, pin: '654321' })
+        .expect(200);
+      expect(response.body).toMatchObject({ status: 'VERIFIED', profile: { mustChangePin: false } });
+      await child.get('/api/child/session').expect(200);
+      expect(await collection.findOne({ key })).toMatchObject({ points: 1, pending: [] });
+    } finally {
+      interceptedReserve.mockRestore();
+    }
+  }, 30000);
+
+  test('las verificaciones concurrentes de PIN solo registran fallos confirmados', async () => {
+    const guardian = await registerGuardian('quota-parallel@example.com');
+    const profile = await createChildProfile(guardian);
+    const setup = request.agent(app);
+    await loginChild(setup, profile.id, '123456');
+    await setup.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' })
+      .expect(200);
+    await setup.post('/api/auth/logout').set('X-Logout-Scope', 'child').expect(200);
+
+    const attempts = [
+      { pin: '654321', expectedStatus: 200 },
+      { pin: '234567', expectedStatus: 401 },
+      { pin: '654321', expectedStatus: 200 },
+      { pin: '345678', expectedStatus: 401 },
+      { pin: '456789', expectedStatus: 401 }
+    ].map(attempt => ({ ...attempt, child: request.agent(app) }));
+    for (const { child } of attempts) {
+      await selectChildFamily(child, profile.id);
+    }
+
+    const responses = await Promise.all(attempts.map(async ({ child, pin, expectedStatus }) => {
+      const response = await child.post('/api/child/pin/verify').send({ profileId: profile.id, pin });
+      return { child, expectedStatus, response };
+    }));
+    for (const { child, expectedStatus, response } of responses) {
+      expect(response.status).toBe(expectedStatus);
+      if (expectedStatus === 200) {
+        expect(response.body).toMatchObject({ status: 'VERIFIED', profile: { mustChangePin: false } });
+        await child.get('/api/child/session').expect(200);
+      } else {
+        expect(response.body).toEqual({ error: 'INVALID_CREDENTIALS' });
+      }
+    }
+
+    const collection = mongoose.connection.db.collection('child_pin_profile');
+    expect(await collection.findOne({})).toMatchObject({ points: 3, pending: [] });
   }, 30000);
 
   async function registerGuardian(email) {
@@ -399,7 +594,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     }`;
     const childAgent = request.agent(app);
 
-    for (let attempt = 0; attempt < 12; attempt += 1) {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
       await childAgent.post('/api/child/family/select')
         .send({ familyCode: invalidCode })
         .expect(404, { error: 'FAMILY_NOT_FOUND' });
@@ -411,7 +606,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .expect(429);
 
     expect(blockedSelection.body).toEqual({
-      error: 'TOO_MANY_REQUESTS',
+      error: 'FAMILY_LOOKUP_RATE_LIMITED',
       retryAfter: expect.any(Number)
     });
     expect(blockedSelection.headers['retry-after']).toBeTruthy();
@@ -435,13 +630,19 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(unchangedProfile.nickname).toBe('Pipo');
   });
 
-  test('la selección familiar reemplaza la sesión adulta y mantiene un único rol', async () => {
+  test('la búsqueda no reemplaza una sesión adulta y exige cerrar sesión para cambiar de rol', async () => {
     const guardianAgent = await registerGuardian('guardian-role-switch@example.com');
     const profile = await createChildProfile(guardianAgent);
     const family = await guardianAgent.get('/api/guardian/family').expect(200);
     const oldGuardianCookie = guardianAgent.initialSessionCookie;
 
-    const selection = await guardianAgent.post('/api/child/family/select')
+    await guardianAgent.post('/api/child/family/lookup')
+      .send({ familyCode: family.body.familyCode })
+      .expect(403, { error: 'INVALID_SESSION_STATE' });
+    await guardianAgent.get('/api/guardian/family').expect(200);
+
+    await guardianAgent.post('/api/auth/logout').expect(200);
+    const selection = await guardianAgent.post('/api/child/family/lookup')
       .send({ familyCode: family.body.familyCode })
       .expect(200);
     const selectedSessionCookie = selection.headers['set-cookie']
@@ -458,7 +659,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
         .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
     }
 
-    const login = await guardianAgent.post('/api/child/login')
+    const login = await guardianAgent.post('/api/child/pin/verify')
       .send({ profileId: profile.id, pin: '123456' })
       .expect(200);
     const childSessionCookie = login.headers['set-cookie']
@@ -568,6 +769,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     });
   });
 
+  // Incluye registro y dos accesos con scrypt sobre Mongo real.
   test('logout destruye la sesión infantil y un perfil eliminado pierde acceso', async () => {
     const guardianAgent = await registerGuardian('guardian-logout@example.com');
     const profile = await createChildProfile(guardianAgent);
@@ -591,7 +793,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await guardianAgent.delete(`/api/guardian/profiles/${profile.id}`).expect(200);
     await activeChildAgent.get('/api/lecciones')
       .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
-  });
+  }, 30000);
 
   test('logout común cierra selección familiar y sesión de cambio de PIN', async () => {
     const guardianAgent = await registerGuardian('guardian-child-logout-states@example.com');

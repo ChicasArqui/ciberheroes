@@ -28,11 +28,17 @@ function setSessionFlow(session, duration) {
 function regenerateSession(req, initializeSession) {
   return new Promise((resolve, reject) => {
     req.session.regenerate((error) => {
-      if (error) return reject(error);
+      if (error) {
+        error.code = 'SESSION_UPDATE_FAILED';
+        return reject(error);
+      }
 
       initializeSession(req.session);
 
-      saveSession(req).then(resolve).catch(reject);
+      saveSession(req).then(resolve).catch((saveError) => {
+        saveError.code = 'SESSION_UPDATE_FAILED';
+        reject(saveError);
+      });
     });
   });
 }
@@ -83,7 +89,11 @@ async function selectChildFamilyController(req, res) {
       return res.status(404).json({ error: 'FAMILY_NOT_FOUND' });
     }
 
-    return res.status(500).json({ error: 'INTERNAL_SERVER_ERROR' });
+    if (error.code === 'SESSION_UPDATE_FAILED') {
+      return res.status(503).json({ error: 'FAMILY_LOOKUP_UNAVAILABLE' });
+    }
+
+    return res.status(500).json({ error: 'FAMILY_LOOKUP_FAILED' });
   }
 }
 
@@ -102,9 +112,23 @@ async function loginChildController(req, res) {
     await regenerateChildSession(req, profile);
 
     return res.status(200).json({
+      status: profile.mustChangePin ? 'PIN_CHANGE_REQUIRED' : 'VERIFIED',
       profile: toChildProfileDto(profile)
     });
   } catch (error) {
+    if (error.code === 'SESSION_UPDATE_FAILED') {
+      try {
+        await destroyChildSession(req, res);
+      } catch {
+        // La cookie se limpia aunque el almacén de sesiones no responda.
+      }
+      return res.status(503).json({ error: 'SESSION_UPDATE_FAILED' });
+    }
+
+    if (error.code === 'INVALID_INPUT') {
+      return res.status(400).json({ error: 'INVALID_INPUT' });
+    }
+
     if (error.code === 'TOO_MANY_REQUESTS') {
       res.set('Retry-After', String(error.retryAfter));
       return res.status(429).json({
@@ -123,6 +147,10 @@ async function loginChildController(req, res) {
       return res.status(503).json({
         error: 'AUTH_SERVICE_UNAVAILABLE'
       });
+    }
+
+    if (error.code === 'CHILD_RATE_LIMITER_UNAVAILABLE') {
+      return res.status(503).json({ error: 'AUTH_SERVICE_UNAVAILABLE' });
     }
 
     return res.status(500).json({
@@ -148,7 +176,10 @@ async function changeChildPinController(req, res) {
     pinWasChanged = true;
     await regenerateChildSession(req, profile);
 
-    return res.status(200).json({ profile: toChildProfileDto(profile) });
+    return res.status(200).json({
+      status: 'PIN_CHANGED',
+      profile: toChildProfileDto(profile)
+    });
   } catch (error) {
     if (pinWasChanged) {
       // El PIN definitivo ya está guardado en MongoDB.

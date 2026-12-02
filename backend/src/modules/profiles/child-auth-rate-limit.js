@@ -2,6 +2,7 @@ const { createHmac } = require('node:crypto');
 const { RateLimiterMongo, RateLimiterRes } = require('rate-limiter-flexible');
 const { normalizeIp } = require('../../config/client-ip');
 const mongoose = require('mongoose');
+const { COLLECTION, createChildPinProfileQuota } = require('./child-pin-profile-quota');
 
 const CHILD_PIN_POLICY = {
   points: 5,
@@ -26,37 +27,22 @@ function createChildPinRateLimiter({
 
   const indexes = [];
 
-  function createLimiter(name, policy) {
-    const options = {
-      ...policy,
-      keyPrefix: `child_pin_${name}`
-    };
-
-    if (!storeClient) {
-      return null;
-    }
-
-    const limiter = new RateLimiterMongo({
-      ...options,
+  let profileQuota;
+  let ipLimiter;
+  if (storeClient) {
+    const db = typeof storeClient.db === 'function'
+      ? storeClient.db(dbName ?? RateLimiterMongo.getDbName())
+      : storeClient;
+    profileQuota = createChildPinProfileQuota(db.collection(COLLECTION), CHILD_PIN_POLICY);
+    ipLimiter = new RateLimiterMongo({
+      ...CHILD_PIN_IP_POLICY,
+      keyPrefix: 'child_pin_ip',
       storeClient,
       dbName,
       disableIndexesCreation: true
     });
-
-    indexes.push(limiter.createIndexes());
-
-    return limiter;
+    indexes.push(profileQuota.createIndexes(), ipLimiter.createIndexes());
   }
-
-  const profileLimiter = createLimiter(
-    'profile',
-    CHILD_PIN_POLICY
-  );
-
-  const ipLimiter = createLimiter(
-    'ip',
-    CHILD_PIN_IP_POLICY
-  );
 
   function hashKey(type, value) {
     return createHmac('sha256', secret)
@@ -74,23 +60,11 @@ function createChildPinRateLimiter({
     return new mongoose.Types.ObjectId(profileId).toHexString();
   }
 
-  async function consume(profileId, ip) {
-    if (!profileLimiter || !ipLimiter) {
-      throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
-    }
-
-    if (!profileId || !ip) {
-      throw new Error('CHILD_PIN_LIMITER_INVALID_KEY');
-    }
-
-    const normalizedProfileId = normalizeProfileId(profileId);
-
+  async function consumeIp(ip) {
+    if (!ipLimiter) throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
+    if (!ip) throw new Error('CHILD_PIN_LIMITER_INVALID_KEY');
     try {
       await ipLimiter.consume(hashKey('ip', normalizeIp(ip)));
-      await profileLimiter.consume(
-        hashKey('profile', normalizedProfileId)
-      );
-
       return { allowed: true };
     } catch (error) {
       if (error instanceof RateLimiterRes) {
@@ -107,28 +81,23 @@ function createChildPinRateLimiter({
     }
   }
 
-  async function reward(profileId) {
-    if (!profileLimiter) {
-      throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
-    }
-
-    if (!profileId) {
-      throw new Error('CHILD_PIN_LIMITER_INVALID_PROFILE');
-    }
-
+  async function consumeProfile(profileId) {
+    if (!profileQuota) throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
     const normalizedProfileId = normalizeProfileId(profileId);
+    return profileQuota.reserve(`${COLLECTION}:${hashKey('profile', normalizedProfileId)}`);
+  }
 
-    // El éxito reinicia el contador del perfil,
-    // pero no elimina el historial de la dirección IP.
-    await profileLimiter.delete(
-      hashKey('profile', normalizedProfileId)
-    );
+  async function consume(profileId, ip) {
+    const ipResult = await consumeIp(ip);
+    if (!ipResult.allowed) return ipResult;
+    return consumeProfile(profileId);
   }
 
   return {
     ready: Promise.all(indexes),
     consume,
-    reward
+    consumeIp,
+    consumeProfile
   };
 }
 
