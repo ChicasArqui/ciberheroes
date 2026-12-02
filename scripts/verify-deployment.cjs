@@ -1,26 +1,36 @@
 const assert = require('node:assert/strict');
 
-async function get(baseUrl, path, contentType) {
-  const response = await fetch(new URL(path, baseUrl), {
-    signal: AbortSignal.timeout(10000)
-  });
-  assert.equal(response.status, 200, path);
-  assert.match(response.headers.get('content-type') || '', contentType, path);
-  return response;
-}
+async function verify(baseUrl, { requireDatabase = false, requireHttps = false } = {}) {
+  const origin = new URL(baseUrl);
+  if (requireHttps) {
+    assert.equal(origin.protocol, 'https:', 'Deployment URL must use HTTPS');
+  }
 
-async function verify(baseUrl, { requireDatabase = false } = {}) {
-  const home = await get(baseUrl, '/', /text\/html/);
+  function request(path) {
+    return fetch(new URL(path, origin), {
+      redirect: requireHttps ? 'error' : 'follow',
+      signal: AbortSignal.timeout(10000)
+    });
+  }
+
+  async function get(path, contentType) {
+    const response = await request(path);
+    assert.equal(response.status, 200, path);
+    assert.match(response.headers.get('content-type') || '', contentType, path);
+    return response;
+  }
+
+  const home = await get('/', /text\/html/);
   const html = await home.text();
   assert.match(html, /<div id="root"><\/div>/);
   const entryPoint = html.match(/src="(\/assets\/[^"]+\.js)"/);
   assert.ok(entryPoint, 'React JavaScript entry point is missing');
-  await get(baseUrl, entryPoint[1], /javascript/);
+  await get(entryPoint[1], /javascript/);
   const stylesheet = html.match(/href="(\/assets\/[^"]+\.css)"/);
   assert.ok(stylesheet, 'React stylesheet is missing');
-  await get(baseUrl, stylesheet[1], /text\/css/);
+  await get(stylesheet[1], /text\/css/);
 
-  const healthResponse = await get(baseUrl, '/health', /application\/json/);
+  const healthResponse = await get('/health', /application\/json/);
   const health = await healthResponse.json();
   assert.equal(health.status, 'healthy');
   assert.equal(health.server, 'running');
@@ -29,12 +39,10 @@ async function verify(baseUrl, { requireDatabase = false } = {}) {
   }
   assert.match(health.database || '', /^(connected|disconnected)$/);
   if (requireDatabase) {
-    assert.equal(health.database, 'connected', 'MongoDB must be connected in Dev');
+    assert.equal(health.database, 'connected', 'MongoDB must be connected');
   }
 
-  const lessonsResponse = await fetch(new URL('/api/lecciones', baseUrl), {
-    signal: AbortSignal.timeout(10000)
-  });
+  const lessonsResponse = await request('/api/lecciones');
 
   assert.equal(
     lessonsResponse.status,
@@ -51,7 +59,8 @@ async function verify(baseUrl, { requireDatabase = false } = {}) {
 }
 
 verify(process.argv[2], {
-  requireDatabase: process.argv.includes('--require-database')
+  requireDatabase: process.argv.includes('--require-database'),
+  requireHttps: process.argv.includes('--require-https')
 }).catch(error => {
   console.error(error);
   process.exitCode = 1;
