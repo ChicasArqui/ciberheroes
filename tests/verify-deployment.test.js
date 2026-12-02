@@ -1,0 +1,144 @@
+const { verify } = require('../scripts/verify-deployment.cjs');
+
+const sha = 'a'.repeat(40);
+
+const protectedRoutes = new Map(Object.entries({
+  '/api/guardian/family': 'AUTHENTICATION_REQUIRED',
+  '/api/guardian/profiles': 'AUTHENTICATION_REQUIRED',
+  '/api/child/session': 'CHILD_AUTHENTICATION_REQUIRED',
+  '/api/lecciones/1': 'CHILD_AUTHENTICATION_REQUIRED',
+  '/api/lecciones': 'CHILD_AUTHENTICATION_REQUIRED'
+}));
+
+function createRequest(overrides = {}) {
+  const responses = new Map(Object.entries(overrides));
+  return jest.fn(async (url) => {
+    const path = new URL(url).pathname;
+
+    if (responses.has(path)) {
+      return responses.get(path)();
+    }
+
+    switch (path) {
+      case '/':
+        return new Response(
+          '<div id="root"></div>' +
+          '<script src="/assets/app.js"></script>' +
+          '<link href="/assets/app.css" rel="stylesheet">',
+          { headers: { 'content-type': 'text/html' } }
+        );
+
+      case '/assets/app.js':
+        return new Response('console.log("test");', {
+          headers: { 'content-type': 'application/javascript' }
+        });
+
+      case '/assets/app.css':
+        return new Response('body {}', {
+          headers: { 'content-type': 'text/css' }
+        });
+
+      case '/health':
+        return Response.json({
+          status: 'healthy',
+          server: 'running',
+          database: 'connected',
+          commit: sha
+        });
+
+      default:
+        if (protectedRoutes.has(path)) {
+          return Response.json(
+            { error: protectedRoutes.get(path) },
+            { status: 401 }
+          );
+        }
+
+        throw new Error('Unexpected request: ' + path);
+    }
+  });
+}
+
+function run(request) {
+  return verify('http://localhost:8080', {
+    request,
+    requireDatabase: true,
+    expectedCommit: sha
+  });
+}
+
+test('accepts a healthy application with five protected routes', async () => {
+  const request = createRequest();
+
+  await expect(run(request)).resolves.toBeUndefined();
+
+  expect(request).toHaveBeenCalledTimes(9);
+});
+
+test.each(Array.from(protectedRoutes.keys()))(
+  'rejects unauthenticated HTTP 200 on %s',
+  async (path) => {
+    const request = createRequest({
+      [path]: () => Response.json({ data: [] })
+    });
+
+    await expect(run(request)).rejects.toThrow('expected HTTP 401');
+  }
+);
+
+test.each(Array.from(protectedRoutes.keys()))(
+  'rejects an incorrect authentication error on %s',
+  async (path) => {
+    const request = createRequest({
+      [path]: () => Response.json(
+        { error: 'WRONG_ERROR' },
+        { status: 401 }
+      )
+    });
+
+    await expect(run(request)).rejects.toThrow(
+      'unexpected authentication error'
+    );
+  }
+);
+
+test('rejects a non-JSON authentication response', async () => {
+  const request = createRequest({
+    '/api/lecciones': () => new Response(
+      'Unauthorized',
+      { status: 401 }
+    )
+  });
+
+  await expect(run(request)).rejects.toThrow('expected JSON');
+});
+
+test('rejects a deployment with an incorrect SHA', async () => {
+  const request = createRequest({
+    '/health': () => Response.json({
+      status: 'healthy',
+      server: 'running',
+      database: 'connected',
+      commit: 'b'.repeat(40)
+    })
+  });
+
+  await expect(run(request)).rejects.toThrow(
+    'Deployment commit does not match'
+  );
+});
+
+test('rejects a disconnected database', async () => {
+  const request = createRequest({
+    '/health': () => Response.json({
+      status: 'healthy',
+      server: 'running',
+      database: 'disconnected',
+      commit: sha
+    })
+  });
+
+  await expect(run(request)).rejects.toThrow(
+    'MongoDB must be connected'
+  );
+});

@@ -1,0 +1,159 @@
+name: OWASP ZAP Baseline
+
+on:
+  workflow_call:
+    inputs:
+      scan_dev:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Passive scan of CiberHeroes
+    if: "!inputs.scan_dev || (github.event_name == 'push' && github.ref == 'refs/heads/main')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MONGO_IMAGE: mongo:7
+      APP_IMAGE: ciberheroes:zap
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable
+      SCAN_NETWORK: ciberheroes-zap
+      DEV_URL: https://miapp-dev-0pav.onrender.com
+      EXPECTED_COMMIT: ${{ github.sha }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Pull scanner
+        run: docker pull "$ZAP_IMAGE"
+
+      - name: Build isolated application and pull MongoDB
+        if: "!inputs.scan_dev"
+        run: |
+          docker build --tag "$APP_IMAGE" .
+          docker pull "$MONGO_IMAGE"
+
+      - name: Start isolated MongoDB and application
+        if: "!inputs.scan_dev"
+        timeout-minutes: 3
+        run: |
+          docker network create --internal "$SCAN_NETWORK"
+          docker run --detach --name ciberheroes-zap-mongo \
+            --network "$SCAN_NETWORK" --network-alias mongo \
+            "$MONGO_IMAGE" mongod --replSet rs0 --bind_ip_all
+
+          wait_for_mongo() {
+            for attempt in {1..30}; do
+              if docker exec ciberheroes-zap-mongo mongosh --quiet --eval "$1"; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+
+          wait_for_mongo 'quit(db.runCommand({ping: 1}).ok === 1 ? 0 : 1)'
+          docker exec ciberheroes-zap-mongo mongosh --quiet --eval \
+            'rs.initiate({_id: "rs0", members: [{_id: 0, host: "mongo:27017"}]})'
+          wait_for_mongo 'quit(db.hello().isWritablePrimary ? 0 : 1)'
+
+          SESSION_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$SESSION_SECRET"
+          export SESSION_SECRET
+          docker run --detach --name ciberheroes-zap-app \
+            --network "$SCAN_NETWORK" --network-alias app \
+            --env PORT=10000 --env APP_ORIGIN=http://app:10000 --env SESSION_SECRET --env "RENDER_GIT_COMMIT=$GITHUB_SHA" \
+            --env 'MONGODB_URI=mongodb://mongo:27017/ciberheroes_zap?replicaSet=rs0&directConnection=true' \
+            "$APP_IMAGE"
+
+      - name: Verify application from the scan network
+        if: "!inputs.scan_dev"
+        timeout-minutes: 2
+        run: |
+          for attempt in {1..10}; do
+            if docker run --rm --network "$SCAN_NETWORK" \
+              --mount "type=bind,source=$GITHUB_WORKSPACE/scripts/verify-deployment.cjs,target=/tmp/verify-deployment.cjs,readonly" \
+              --env "EXPECTED_COMMIT=$GITHUB_SHA" \
+              --entrypoint node "$APP_IMAGE" \
+              /tmp/verify-deployment.cjs http://app:10000 --require-database; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Confirm development SHA before DAST
+        if: inputs.scan_dev
+        run: node scripts/deploy-development.cjs check
+
+      - name: Run ZAP Baseline
+        id: scan
+        env:
+          SCAN_DEV: ${{ inputs.scan_dev }}
+        timeout-minutes: 8
+        run: |
+          # The scanner writes reports as its own non-root container user.
+          REPORT_DIR="$RUNNER_TEMP/ciberheroes-zap-reports"
+          install -d -m 0777 "$REPORT_DIR"
+          # ZAP exit codes: 0 success, 1 FAIL, 2 WARN without FAIL, 3 scan error.
+          # Keep Docker and ZAP failures visible while uploading any reports.
+          if [[ "$SCAN_DEV" == true ]]; then
+            target="$DEV_URL"
+            # Traditional spider, with form submission disabled and one worker.
+            options=(-z '-config spider.processform=false -config spider.postform=false -config spider.thread=1')
+          else
+            target=http://app:10000
+            options=(-z '-config spider.processform=false -config spider.postform=false -config spider.thread=1')
+          fi
+
+          network=()
+          if [[ "$SCAN_DEV" != true ]]; then
+            network=(--network "$SCAN_NETWORK")
+          fi
+
+          docker run --name ciberheroes-zap-scanner "${network[@]}" \
+            --mount "type=bind,source=$REPORT_DIR,target=/zap/wrk" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/.zap/rules.tsv,target=/zap/wrk/rules.tsv,readonly" \
+            "$ZAP_IMAGE" zap-baseline.py -t "$target" -m 1 -T 5 \
+            -c rules.tsv -r zap-report.html -J zap-report.json "${options[@]}"
+
+      - name: Confirm development SHA after DAST
+        if: ${{ always() && inputs.scan_dev && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
+        run: node scripts/deploy-development.cjs check
+
+      - name: Clean up scan containers and network
+        if: always()
+        run: |
+          for container in ciberheroes-zap-scanner ciberheroes-zap-app ciberheroes-zap-mongo; do
+            if docker container inspect "$container" >/dev/null 2>&1; then
+              docker rm --force --volumes "$container"
+            fi
+          done
+          if docker network inspect "$SCAN_NETWORK" >/dev/null 2>&1; then
+            docker network rm "$SCAN_NETWORK"
+          fi
+
+      - name: Validate and sanitize ZAP evidence
+        id: sanitize
+        env:
+          SCAN_DEV: ${{ inputs.scan_dev }}
+        if: ${{ always() && (steps.scan.outcome == 'success' || steps.scan.outcome == 'failure') }}
+        run: |
+          REPORT_DIR="$RUNNER_TEMP/ciberheroes-zap-reports"
+          test -s "$REPORT_DIR/zap-report.html"
+          node scripts/sanitize-zap.cjs "$REPORT_DIR/zap-report.json" "$REPORT_DIR/zap-sanitized.json"
+
+      - name: Upload sanitized ZAP evidence
+        if: ${{ always() && steps.sanitize.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dast-zap-${{ inputs.scan_dev && 'dev' || 'isolated' }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ciberheroes-zap-reports/zap-sanitized.json
+          if-no-files-found: error

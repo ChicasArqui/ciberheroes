@@ -9,10 +9,29 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: ciberheroes-ci-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
 jobs:
+  sast:
+    name: CodeQL SAST
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/codeql.yml
+
+  dast-isolated:
+    name: OWASP ZAP Isolated
+    permissions:
+      contents: read
+    uses: ./.github/workflows/zap-baseline.yml
+    with:
+      scan_dev: false
+
   test-build:
     name: Tests, lint, security and Docker
     runs-on: ubuntu-latest
@@ -41,23 +60,62 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
 
-      - name: Audit production dependencies
-        run: |
-          npm audit --omit=dev --audit-level=high
-          npm audit --prefix backend --omit=dev --audit-level=high
-          npm audit --prefix frontend --omit=dev --audit-level=high
+      - name: Audit production and development dependencies
+        id: dependency-audit
+        env:
+          AUDIT_OUTPUT_DIR: ${{ runner.temp }}/security-evidence/dependencies
+        run: npm exec -- node scripts/audit-dependencies.cjs
+
+      - name: Upload dependency audit evidence
+        if: ${{ always() && (steps.dependency-audit.outcome == 'success' || steps.dependency-audit.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependencies-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/security-evidence/dependencies/*.json
+          if-no-files-found: error
 
       - name: Build React frontend
         run: npm run build --prefix frontend
 
+      - name: Prepare test evidence directory
+        run: mkdir -p "$RUNNER_TEMP/test-evidence-raw"
+
       - name: Test guardian frontend session recovery
-        run: npm test --prefix frontend
+        id: frontend-tests
+        run: |
+          npm test --prefix frontend -- \
+            --reporter=default \
+            --reporter=json \
+            --outputFile="$RUNNER_TEMP/test-evidence-raw/vitest-raw.json"
 
       - name: Start temporary MongoDB for CI
         run: npm run mongo:up
 
       - name: Run tests including MongoDB persistence with 85% coverage
+        id: mongo-tests
+        env:
+          TEST_EVIDENCE_DIR: ${{ runner.temp }}/test-evidence-raw
         run: npm run test:mongo
+
+      - name: Sanitize test and coverage evidence
+        id: test-evidence
+        if: ${{ always() && (steps.frontend-tests.outcome == 'success' || steps.frontend-tests.outcome == 'failure') }}
+        run: |
+          if test -f coverage/coverage-summary.json; then
+            cp coverage/coverage-summary.json "$RUNNER_TEMP/test-evidence-raw/"
+          fi
+
+          node scripts/sanitize-tests.cjs \
+            "$RUNNER_TEMP/test-evidence-raw" \
+            "$RUNNER_TEMP/security-evidence/tests"
+
+      - name: Upload sanitized test and coverage evidence
+        if: ${{ always() && (steps.test-evidence.outcome == 'success' || steps.test-evidence.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tests-coverage-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/security-evidence/tests/*.json
+          if-no-files-found: error
 
       - name: Security analysis with ESLint
         run: npm run lint
@@ -66,6 +124,7 @@ jobs:
         run: npm run lint --prefix frontend
 
       - name: Verify Docker image
+        id: docker-smoke
         run: |
           docker build --tag ciberheroes:ci .
 
@@ -80,12 +139,13 @@ jobs:
             --env APP_ORIGIN=http://127.0.0.1:8080 \
             --env MONGODB_URI='mongodb://127.0.0.1:27017/ciberheroes_docker_ci?replicaSet=rs0&directConnection=true' \
             --env SESSION_SECRET \
+            --env "RENDER_GIT_COMMIT=$GITHUB_SHA" \
             ciberheroes:ci)
 
           trap 'docker logs "$container"; docker rm -f "$container"' EXIT
 
           for i in $(seq 1 10); do
-            if node scripts/verify-deployment.cjs http://127.0.0.1:8080 --require-database; then
+            if EXPECTED_COMMIT="$GITHUB_SHA" node scripts/verify-deployment.cjs http://127.0.0.1:8080 --require-database; then
               exit 0
             fi
             sleep 2
@@ -93,48 +153,78 @@ jobs:
 
           exit 1
 
+      - name: Generate Docker smoke evidence
+        if: always()
+        env:
+          SMOKE_OUTCOME: ${{ steps.docker-smoke.outcome }}
+        run: |
+          node scripts/write-smoke-evidence.cjs \
+            "$RUNNER_TEMP/security-evidence/smoke/docker.json" \
+            docker "$SMOKE_OUTCOME"
+
+      - name: Upload Docker smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-docker-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/security-evidence/smoke/docker.json
+          if-no-files-found: error
+
       - name: Stop temporary MongoDB
         if: always()
         run: docker compose -f compose.mongo.yml down --volumes
 
   deploy-dev:
     name: Deploy to development
-    needs: test-build
+    needs: [test-build, sast, dast-isolated]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
       - name: Trigger Render development deploy
         env:
+          GH_TOKEN: ${{ github.token }}
           RENDER_DEV_HOOK: ${{ secrets.RENDER_DEV_HOOK }}
-        run: |
-          if [ -z "$RENDER_DEV_HOOK" ]; then
-            echo "Missing repository secret RENDER_DEV_HOOK"
-            exit 1
-          fi
-
-          curl --fail --silent --show-error --max-time 60 \
-            --request POST "$RENDER_DEV_HOOK" \
-            --output /dev/null
+        run: node scripts/deploy-development.cjs trigger
 
   smoke-test:
     name: Verify development deployment
-    needs: [test-build, deploy-dev]
+    needs: [test-build, sast, dast-isolated, deploy-dev]
     if: >-
       always() &&
       needs.test-build.result == 'success' &&
+      needs.sast.result == 'success' &&
+      needs.dast-isolated.result == 'success' &&
       github.ref == 'refs/heads/main' &&
       (
         needs.deploy-dev.result == 'success' ||
         (github.event_name == 'workflow_dispatch' && needs.deploy-dev.result == 'skipped')
       )
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -142,37 +232,106 @@ jobs:
           node-version: "24"
 
       - name: Verify development application
+        id: dev-smoke
         env:
+          GH_TOKEN: ${{ github.token }}
           DEV_URL: https://miapp-dev-0pav.onrender.com
-          EXPECTED_COMMIT: ${{ github.sha }}
-        run: |
-          for i in $(seq 1 12); do
-            if node scripts/verify-deployment.cjs "$DEV_URL" --require-database; then
-              exit 0
-            fi
-            sleep 10
-          done
+        run: node scripts/deploy-development.cjs wait
 
-          exit 1
+      - name: Generate development smoke evidence
+        if: always()
+        env:
+          SMOKE_OUTCOME: ${{ steps.dev-smoke.outcome }}
+        run: |
+          node scripts/write-smoke-evidence.cjs \
+            "$RUNNER_TEMP/security-evidence/smoke/development.json" \
+            development "$SMOKE_OUTCOME"
+
+      - name: Upload development smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-dev-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/security-evidence/smoke/development.json
+          if-no-files-found: error
+
+  evidence-manifest:
+    name: Consolidate security evidence
+    needs: [test-build, sast, dast-isolated, smoke-test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Download candidate evidence
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}"
+          path: ${{ runner.temp }}/candidate-evidence
+          merge-multiple: false
+
+      - name: Build evidence manifest
+        id: manifest
+        if: always()
+        env:
+          SAST_RESULT: ${{ needs.sast.result }}
+          DAST_RESULT: ${{ needs.dast-isolated.result }}
+          TEST_RESULT: ${{ needs.test-build.result }}
+          DEV_RESULT: ${{ needs.smoke-test.result }}
+        run: |
+          node scripts/build-evidence-manifest.cjs \
+            "$RUNNER_TEMP/candidate-evidence" \
+            "$RUNNER_TEMP/security-manifest"
+
+      - name: Upload evidence manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-manifest-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/security-manifest/*.json
+          if-no-files-found: error
 
   deploy-prod:
     name: Deploy to production
-    needs: [test-build, smoke-test]
+    needs: [test-build, sast, dast-isolated, smoke-test, evidence-manifest]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     environment: production
+    permissions:
+      contents: read
+      actions: read
 
     steps:
-      - name: Trigger Render production deploy
-        env:
-          RENDER_PROD_HOOK: ${{ secrets.RENDER_PROD_HOOK }}
-        run: |
-          if [ -z "$RENDER_PROD_HOOK" ]; then
-            echo "Missing production environment secret RENDER_PROD_HOOK"
-            exit 1
-          fi
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-          curl --fail --silent --show-error --max-time 60 \
-            --request POST "$RENDER_PROD_HOOK" \
-            --output /dev/null
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Deploy and verify production
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RENDER_PROD_HOOK: ${{ secrets.RENDER_PROD_HOOK }}
+          RENDER_PROD_URL: ${{ vars.RENDER_PROD_URL }}
+        run: node scripts/deploy-production.cjs

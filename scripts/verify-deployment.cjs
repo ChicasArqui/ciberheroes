@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
-async function get(baseUrl, path, contentType) {
-  const response = await fetch(new URL(path, baseUrl), {
+async function get(request, baseUrl, path, contentType) {
+  const response = await request(new URL(path, baseUrl), {
     signal: AbortSignal.timeout(10000)
   });
   assert.equal(response.status, 200, path);
@@ -9,50 +9,81 @@ async function get(baseUrl, path, contentType) {
   return response;
 }
 
-async function verify(baseUrl, { requireDatabase = false } = {}) {
-  const home = await get(baseUrl, '/', /text\/html/);
+async function verifyHealth(baseUrl, {
+  requireDatabase = false, expectedCommit = process.env.EXPECTED_COMMIT, request = fetch
+} = {}) {
+  const healthResponse = await get(request, baseUrl, '/health', /application\/json/);
+  const health = await healthResponse.json();
+  assert.equal(health.status, 'healthy');
+  assert.equal(health.server, 'running');
+  if (expectedCommit) {
+    assert.equal(health.commit, expectedCommit, 'Deployment commit does not match this workflow run');
+  }
+  assert.match(health.database || '', /^(connected|disconnected)$/);
+  if (requireDatabase) {
+    assert.equal(health.database, 'connected', 'MongoDB must be connected');
+  }
+}
+
+async function verify(baseUrl, {
+  requireDatabase = false, expectedCommit = process.env.EXPECTED_COMMIT, request = fetch
+} = {}) {
+  const home = await get(request, baseUrl, '/', /text\/html/);
   const html = await home.text();
   assert.match(html, /<div id="root"><\/div>/);
   const entryPoint = html.match(/src="(\/assets\/[^"]+\.js)"/);
   assert.ok(entryPoint, 'React JavaScript entry point is missing');
-  await get(baseUrl, entryPoint[1], /javascript/);
+  await get(request, baseUrl, entryPoint[1], /javascript/);
   const stylesheet = html.match(/href="(\/assets\/[^"]+\.css)"/);
   assert.ok(stylesheet, 'React stylesheet is missing');
-  await get(baseUrl, stylesheet[1], /text\/css/);
+  await get(request, baseUrl, stylesheet[1], /text\/css/);
 
-  const healthResponse = await get(baseUrl, '/health', /application\/json/);
-  const health = await healthResponse.json();
-  assert.equal(health.status, 'healthy');
-  assert.equal(health.server, 'running');
-  if (process.env.EXPECTED_COMMIT) {
-    assert.equal(health.commit, process.env.EXPECTED_COMMIT, 'Deployment commit does not match this workflow run');
+  await verifyHealth(baseUrl, { requireDatabase, expectedCommit, request });
+
+  const protectedRoutes = [
+    ['/api/guardian/family', 'AUTHENTICATION_REQUIRED'],
+    ['/api/guardian/profiles', 'AUTHENTICATION_REQUIRED'],
+    ['/api/child/session', 'CHILD_AUTHENTICATION_REQUIRED'],
+    ['/api/lecciones/1', 'CHILD_AUTHENTICATION_REQUIRED'],
+    ['/api/lecciones', 'CHILD_AUTHENTICATION_REQUIRED']
+  ];
+
+  for (const [path, expectedError] of protectedRoutes) {
+    const response = await request(new URL(path, baseUrl), {
+      signal: AbortSignal.timeout(10000),
+      redirect: 'error',
+      cache: 'no-store'
+    });
+
+    assert.equal(response.status, 401, `${path}: expected HTTP 401`);
+
+    assert.match(
+      response.headers.get('content-type') || '',
+      /application\/json/,
+      `${path}: expected JSON`
+    );
+
+    const body = await response.json();
+
+    assert.ok(
+      body?.error === expectedError,
+      `${path}: unexpected authentication error`
+    );
   }
-  assert.match(health.database || '', /^(connected|disconnected)$/);
-  if (requireDatabase) {
-    assert.equal(health.database, 'connected', 'MongoDB must be connected in Dev');
-  }
 
-  const lessonsResponse = await fetch(new URL('/api/lecciones', baseUrl), {
-    signal: AbortSignal.timeout(10000)
-  });
-
-  assert.equal(
-    lessonsResponse.status,
-    401,
-    '/api/lecciones must reject unauthenticated access'
-  );
-
-  assert.match(
-    lessonsResponse.headers.get('content-type') || '',
-    /application\/json/
-  );
-
-  console.log('React, /health and protected /api/lecciones responded successfully.');
+  console.log('React, health and five protected routes passed smoke checks.');
 }
 
-verify(process.argv[2], {
-  requireDatabase: process.argv.includes('--require-database')
-}).catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  verify(process.argv[2], {
+    requireDatabase: process.argv.includes('--require-database'),
+    request: process.argv.includes('--no-redirects')
+      ? (url, options) => fetch(url, { ...options, redirect: 'error', cache: 'no-store' })
+      : fetch
+  }).catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { verify, verifyHealth };
