@@ -2,6 +2,7 @@ const { createHmac } = require('node:crypto');
 const { RateLimiterMongo, RateLimiterRes } = require('rate-limiter-flexible');
 const { normalizeIp } = require('../../config/client-ip');
 const mongoose = require('mongoose');
+const { COLLECTION, createChildPinProfileQuota } = require('./child-pin-profile-quota');
 
 const CHILD_PIN_POLICY = {
   points: 5,
@@ -15,15 +16,6 @@ const CHILD_PIN_IP_POLICY = {
   blockDuration: 15 * 60
 };
 
-class ProfileRateLimiterMongo extends RateLimiterMongo {
-  _getRateLimiterRes(key, changedPoints, stored) {
-    const result = super._getRateLimiterRes(key, changedPoints, stored);
-    // Keep the exact window from the atomic charge for a later conditional refund.
-    result.expiresAt = (stored.value ?? stored).expire;
-    return result;
-  }
-}
-
 function createChildPinRateLimiter({
   storeClient,
   dbName,
@@ -35,38 +27,22 @@ function createChildPinRateLimiter({
 
   const indexes = [];
 
-  function createLimiter(name, policy, Limiter = RateLimiterMongo) {
-    const options = {
-      ...policy,
-      keyPrefix: `child_pin_${name}`
-    };
-
-    if (!storeClient) {
-      return null;
-    }
-
-    const limiter = new Limiter({
-      ...options,
+  let profileQuota;
+  let ipLimiter;
+  if (storeClient) {
+    const db = typeof storeClient.db === 'function'
+      ? storeClient.db(dbName ?? RateLimiterMongo.getDbName())
+      : storeClient;
+    profileQuota = createChildPinProfileQuota(db.collection(COLLECTION), CHILD_PIN_POLICY);
+    ipLimiter = new RateLimiterMongo({
+      ...CHILD_PIN_IP_POLICY,
+      keyPrefix: 'child_pin_ip',
       storeClient,
       dbName,
       disableIndexesCreation: true
     });
-
-    indexes.push(limiter.createIndexes());
-
-    return limiter;
+    indexes.push(profileQuota.createIndexes(), ipLimiter.createIndexes());
   }
-
-  const profileLimiter = createLimiter(
-    'profile',
-    CHILD_PIN_POLICY,
-    ProfileRateLimiterMongo
-  );
-
-  const ipLimiter = createLimiter(
-    'ip',
-    CHILD_PIN_IP_POLICY
-  );
 
   function hashKey(type, value) {
     return createHmac('sha256', secret)
@@ -106,40 +82,9 @@ function createChildPinRateLimiter({
   }
 
   async function consumeProfile(profileId) {
-    if (!profileLimiter) throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
+    if (!profileQuota) throw new Error('CHILD_PIN_LIMITER_NOT_CONFIGURED');
     const normalizedProfileId = normalizeProfileId(profileId);
-    const key = hashKey('profile', normalizedProfileId);
-    try {
-      const { expiresAt } = await profileLimiter.consume(key);
-      let refunded = false;
-      return {
-        allowed: true,
-        async refund() {
-          if (refunded) return;
-          refunded = true;
-          const db = typeof storeClient.db === 'function'
-            ? storeClient.db(profileLimiter.dbName)
-            : storeClient;
-          // The same window must still be open. Never create or reset a counter.
-          await db.collection(profileLimiter.tableName).updateOne(
-            {
-              key: profileLimiter.getKey(key),
-              expire: { $eq: expiresAt, $gt: new Date() },
-              points: { $gt: 0 }
-            },
-            { $inc: { points: -1 } }
-          );
-        }
-      };
-    } catch (error) {
-      if (error instanceof RateLimiterRes) {
-        return {
-          allowed: false,
-          retryAfter: Math.max(1, Math.ceil(error.msBeforeNext / 1000))
-        };
-      }
-      throw error;
-    }
+    return profileQuota.reserve(`${COLLECTION}:${hashKey('profile', normalizedProfileId)}`);
   }
 
   async function consume(profileId, ip) {

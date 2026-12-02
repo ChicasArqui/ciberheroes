@@ -44,10 +44,12 @@ function mockAuthProfile(profile) {
 }
 
 function createRateLimiter(overrides = {}) {
-  const refund = jest.fn().mockResolvedValue(undefined);
+  const refund = jest.fn().mockResolvedValue(true);
+  const recordFailure = jest.fn().mockResolvedValue(undefined);
   return {
-    consume: jest.fn().mockResolvedValue({ allowed: true, refund }),
+    consume: jest.fn().mockResolvedValue({ allowed: true, refund, recordFailure }),
     refund,
+    recordFailure,
     ...overrides
   };
 }
@@ -236,6 +238,7 @@ describe('Child authentication service', () => {
         'hashed-temporary-pin'
       );
       expect(limiter.refund).not.toHaveBeenCalled();
+      expect(limiter.recordFailure).toHaveBeenCalledTimes(1);
     });
 
     test('un PIN definitivo no caduca por temporaryPinExpiresAt', async () => {
@@ -474,7 +477,7 @@ describe('Child authentication service', () => {
           $inc: { profileVersion: 1 }
         },
         {
-          new: true,
+          returnDocument: 'after',
           runValidators: true
         }
       );

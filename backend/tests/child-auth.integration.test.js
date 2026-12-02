@@ -191,7 +191,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     mongoose.set('autoIndex', previousAutoIndex);
   }, 30000);
 
-  test('devuelve una reserva de PIN sin borrar el contador ni afectar otra ventana', async () => {
+  test('distingue reservas simultáneas de fallos y solo fija el bloqueo al quinto fallo', async () => {
     const limiter = createChildPinRateLimiter({
       storeClient: mongoose.connection.getClient(),
       dbName: mongoose.connection.name,
@@ -201,20 +201,67 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const profileId = new mongoose.Types.ObjectId().toHexString();
     const collection = mongoose.connection.db.collection('child_pin_profile');
 
-    const first = await limiter.consumeProfile(profileId);
-    const second = await limiter.consumeProfile(profileId);
-    const charged = await collection.findOne({});
-    expect(charged.points).toBe(2);
-    await Promise.all([second.refund(), second.refund()]);
-    expect(await collection.findOne({ key: charged.key })).toMatchObject({
+    const simultaneous = await Promise.all(
+      Array.from({ length: 5 }, () => limiter.consumeProfile(profileId))
+    );
+    expect(simultaneous.every(reservation => reservation.allowed)).toBe(true);
+    const window = await collection.findOne({});
+    expect(window.points).toBe(0);
+    expect(window.pending).toHaveLength(5);
+    await expect(limiter.consumeProfile(profileId)).resolves.toEqual({
+      allowed: false,
+      retryAfter: 1
+    });
+    await simultaneous[0].recordFailure();
+    await simultaneous[0].recordFailure();
+    const releases = await Promise.all(simultaneous.slice(1).map(slot => slot.refund()));
+    expect(releases).toEqual([true, true, true, true]);
+    await expect(simultaneous[1].refund()).resolves.toBe(false);
+    expect(await collection.findOne({ key: window.key })).toMatchObject({
       points: 1,
-      expire: charged.expire
+      pending: [],
+      expire: window.expire
     });
 
-    await collection.updateOne({ key: charged.key }, { $set: { expire: new Date(0) } });
-    await limiter.consumeProfile(profileId);
-    await first.refund();
-    expect(await collection.findOne({ key: charged.key })).toMatchObject({ points: 1 });
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const reservation = await limiter.consumeProfile(profileId);
+      expect(reservation.allowed).toBe(true);
+      await reservation.recordFailure();
+    }
+    const locked = await collection.findOne({ key: window.key });
+    expect(locked.points).toBe(5);
+    expect(locked.pending).toEqual([]);
+    await expect(limiter.consumeProfile(profileId)).resolves.toEqual({
+      allowed: false,
+      retryAfter: expect.any(Number)
+    });
+    const rejected = await limiter.consumeProfile(profileId);
+    expect(rejected.retryAfter).toBeGreaterThan(1);
+    expect(await collection.findOne({ key: window.key })).toEqual(locked);
+  });
+
+  test('recupera un cupo abandonado y descarta el resultado de la reserva vencida', async () => {
+    const limiter = createChildPinRateLimiter({
+      storeClient: mongoose.connection.getClient(),
+      dbName: mongoose.connection.name,
+      secret: process.env.SESSION_SECRET
+    });
+    await limiter.ready;
+    const profileId = new mongoose.Types.ObjectId().toHexString();
+    const collection = mongoose.connection.db.collection('child_pin_profile');
+    const old = await limiter.consumeProfile(profileId);
+    const window = await collection.findOne({});
+
+    await collection.updateOne({ key: window.key }, { $set: { 'pending.0.expiresAt': new Date(0) } });
+    const current = await limiter.consumeProfile(profileId);
+    expect(current.allowed).toBe(true);
+    await expect(old.refund()).resolves.toBe(false);
+    await old.recordFailure();
+    expect(await collection.findOne({ key: window.key })).toMatchObject({
+      points: 0,
+      pending: [expect.objectContaining({ id: expect.any(String) })]
+    });
+    await expect(current.refund()).resolves.toBe(true);
   });
 
   async function registerGuardian(email) {

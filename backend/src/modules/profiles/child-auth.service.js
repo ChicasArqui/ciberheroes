@@ -101,21 +101,28 @@ async function authenticateChild(
     throw error;
   }
 
-  const validPin = await verifyPassword(
-    temporaryPin,
-    profile.pinHash
-  );
-
-  if (!validPin || (profile.mustChangePin && isTemporaryPinExpired(profile))) {
-    throw createAuthError('INVALID_CREDENTIALS');
+  let verified;
+  try {
+    const validPin = await verifyPassword(temporaryPin, profile.pinHash);
+    verified = validPin && !(profile.mustChangePin && isTemporaryPinExpired(profile));
+  } catch (error) {
+    // Una interrupción del servicio no cuenta como un PIN incorrecto.
+    await limit.refund();
+    throw error;
   }
 
   try {
-    await limit.refund();
+    if (!verified) {
+      await limit.recordFailure();
+    } else if (!await limit.refund()) {
+      throw createAuthError('CHILD_RATE_LIMITER_UNAVAILABLE');
+    }
   } catch (error) {
     error.code = 'CHILD_RATE_LIMITER_UNAVAILABLE';
     throw error;
   }
+
+  if (!verified) throw createAuthError('INVALID_CREDENTIALS');
 
   return {
     profileId: profile._id,
@@ -263,7 +270,7 @@ async function changeChildPin(
       },
       $inc: { profileVersion: 1 }
     },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   )
     .select('_id nickname avatarId mustChangePin pinVersion')
     .lean();

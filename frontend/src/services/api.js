@@ -64,7 +64,12 @@ const API_ERROR_MESSAGES = {
 
 export function getApiErrorMessage(error, fallback) {
   if (error?.code === 'TOO_MANY_REQUESTS' || error?.code === 'FAMILY_LOOKUP_RATE_LIMITED') {
-    const minutes = Math.max(1, Math.ceil(Number(error.retryAfter) / 60) || 1);
+    const seconds = Math.ceil(Number(error.retryAfter));
+    if (seconds > 0 && seconds < 60) {
+      const wait = seconds === 1 ? 'un segundo' : `${seconds} segundos`;
+      return `Demasiados intentos. Vuelve a intentarlo en ${wait}.`;
+    }
+    const minutes = Math.max(1, Math.ceil(seconds / 60) || 1);
     return `Demasiados intentos. Vuelve a intentarlo en ${minutes} min.`;
   }
   return API_ERROR_MESSAGES[error?.code] || fallback;
