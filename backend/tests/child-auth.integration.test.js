@@ -10,6 +10,7 @@ const { createSessionMiddleware } = require('../src/config/session');
 const Guardian = require('../src/modules/auth/guardian.model');
 const Family = require('../src/modules/profiles/family.model');
 const ChildProfile = require('../src/modules/profiles/child-profile.model');
+const ChildProgress = require('../src/modules/progress/child-progress.model');
 
 const { createAuthRateLimiters } = require('../src/modules/auth/auth-rate-limit');
 const { ensureAuthIndexes } = require('../src/modules/auth/auth-indexes');
@@ -160,7 +161,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await Promise.all([
       Guardian.deleteMany({}),
       Family.deleteMany({}),
-      ChildProfile.deleteMany({})
+      ChildProfile.deleteMany({}),
+      ChildProgress.deleteMany({})
     ]);
 
     for (const name of OWNED_COLLECTIONS) {
@@ -177,7 +179,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       await Promise.all([
         Guardian.deleteMany({}),
         Family.deleteMany({}),
-        ChildProfile.deleteMany({})
+        ChildProfile.deleteMany({}),
+        ChildProgress.deleteMany({})
       ]);
     }
 
@@ -422,6 +425,57 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .send({ profileId, pin })
       .expect(expectedStatus);
   }
+
+  test('consulta el progreso confirmado de cada perfil con sesión plena', async () => {
+    const progressUrl = '/api/child/me/progress';
+    const emptyProgress = { progress: { xp: 0, gems: 0, completedLevelIds: [] } };
+    const guardian = await registerGuardian('guardian-child-progress@example.com');
+    const firstProfile = await createChildProfile(guardian);
+    const second = await guardian.post('/api/guardian/profiles')
+      .send({
+        nickname: 'Luna',
+        avatarId: 'gato',
+        temporaryPin: '123456',
+        confirmationPin: '123456'
+      })
+      .expect(201);
+
+    await request(app).get(progressUrl)
+      .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
+    await guardian.get(progressUrl)
+      .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
+
+    const firstChild = request.agent(app);
+    await loginChild(firstChild, firstProfile.id, '123456');
+    await firstChild.get(progressUrl).expect(403, { error: 'PIN_CHANGE_REQUIRED' });
+    await firstChild.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' })
+      .expect(200);
+    await firstChild.get(progressUrl).expect('Cache-Control', 'no-store')
+      .expect(200, emptyProgress);
+    expect(await ChildProgress.findById(firstProfile.id)).toBeNull();
+
+    await ChildProgress.create({
+      _id: firstProfile.id,
+      xp: 50,
+      gems: 20,
+      completedLevelIds: ['desconocidos'],
+      ownedAccessoryIds: ['hoja'],
+      revision: 1
+    });
+    await firstChild.get(progressUrl).expect(200, {
+      progress: { xp: 50, gems: 20, completedLevelIds: ['desconocidos'] }
+    });
+
+    const secondChild = request.agent(app);
+    await loginChild(secondChild, second.body.profile.id, '123456');
+    await secondChild.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' })
+      .expect(200);
+    await secondChild.get(progressUrl)
+      .query({ profileId: firstProfile.id })
+      .expect(200, emptyProgress);
+  });
 
   test('crea el perfil, guarda el hash y exige cambiar el PIN temporal', async () => {
     const guardianAgent = await registerGuardian(

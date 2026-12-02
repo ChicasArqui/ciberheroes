@@ -7,6 +7,7 @@ const authRoutes = require('./modules/auth/auth.routes');
 const { createAuthRateLimiters } = require('./modules/auth/auth-rate-limit');
 const createGuardianRoutes = require('./modules/profiles/guardian.routes');
 const createChildAuthRoutes = require('./modules/profiles/child-auth.routes');
+const childProgressRoutes = require('./modules/progress/child-progress.routes');
 const {
   createGuardianProfileRateLimiters
 } = require('./modules/profiles/guardian-profile-rate-limit');
@@ -77,6 +78,7 @@ function createApp({
       childPinChangeRateLimiter
     )
   );
+  app.use('/api/child', childProgressRoutes);
 
   app.get('/health', (req, res) => {
     res.status(200).json({
