@@ -1,6 +1,17 @@
 # CIB-23 — Plan de pruebas de integración y seguridad
 
-Verificar registro, autenticación, sesiones, aislamiento familiar, validación y persistencia del Guardián. Mantener trazabilidad del acceso infantil y del cambio de PIN hasta que el equipo integre su contrato. La matriz conserva los 20 escenarios del plan. Los criterios originales de CIB-23 y el contrato CIB-28 fueron revisados. Las diferencias respecto a la implementacion vigente quedan documentadas para ratificacion del equipo.
+## Criterios originales de Linear
+
+Criterios facilitados por la responsable de CIB-23. El objetivo es probar localmente y de forma automatizada el recorrido integrado del Guardián, familia, perfiles y acceso infantil antes de la aceptación en Dev.
+
+1. Recorrido con datos persistentes ficticios y contrato acordado en CIB-28.
+2. Casos negativos para sesión ausente, credenciales incorrectas, perfiles ajenos, datos inválidos e intentos excedidos.
+3. La autorización temporal permite cambiar el PIN exclusivamente. El PIN temporal anterior deja de autenticar tras el cambio.
+4. PIN y hash ausentes de respuestas no autorizadas, URLs, logs y artefactos. El Guardián no puede consultar el PIN definitivo.
+5. Pruebas y controles automáticos aprobados, con evidencias y límites documentados.
+6. Las cuatro integrantes aportan pruebas de su funcionalidad y cada una revisa al menos un caso de otra compañera.
+
+Dependencias: CIB-19 a CIB-22, contrato CIB-28 y base de CI de CIB-29. El despliegue completo en Dev, DAST (CIB-24) y la recuperación del PIN definitivo quedan fuera. La personalización infantil es una extensión de CIB-40, cuyo [PR #26](https://github.com/ChicasArqui/ciberheroes/pull/26) sigue abierto y sin integrar.
 
 ## Matriz de trazabilidad
 
@@ -14,22 +25,41 @@ Verificar registro, autenticación, sesiones, aislamiento familiar, validación 
 | TC-06 | Consultar información de otra familia | Dos Guardianes y parámetros ajenos en [integración de autenticación][auth-mongo] | Cada cuenta ve su propia familia. Los perfiles ajenos quedan fuera de acceso | Cubierto | Familias y listado verificados en las suites MongoDB del Guardián y de [autenticación infantil][child-mongo] |
 | TC-07 | Modificar perfil ajeno | Edición y baja entre familias en [autenticación infantil][child-mongo] | 404 y perfil de la otra familia intacto | Cubierto | Pruebas HTTP con dos Guardianes y MongoDB temporal |
 | TC-08 | Cierre de sesión y reutilización de cookie | Reutilización de la cookie tras logout en otra instancia Express en [integración de autenticación][auth-mongo] | 401 con la cookie anterior. La sesión de otra familia sigue vigente | Cubierto | HTTP, dos aplicaciones y conexiones independientes al mismo almacén MongoDB |
-| TC-09 | Entradas inválidas | [Validación][validation], [registro][register], [login][login], [errores del parser][errors] y [pruebas HTTP raíz][root-test] | 400 con error público y sin datos sensibles ni detalles del parser | Parcialmente cubierto | Entradas, JSON malformado y Origin cubiertos. Validación adicional de personalización infantil en CIB-40: siete casos inválidos aprobados mediante mocks. Pendiente de integración y validación HTTP con persistencia real |
-| TC-10 | Límite de intentos | Cuotas compartidas, expiración y desafío en [integración de autenticación][auth-mongo] y [rate limiting][rate] | 429 al agotar la cuota. El límite sobrevive a otra instancia y expira | Cubierto | Guardián, selección familiar y PIN cubiertos. En Render: 12 intentos con HTTP 404, intento 13 con HTTP 429, Retry-After de 900 segundos e independencia entre dos IP públicas. Expiración confirmada mediante HTTP 404 después del bloqueo |
-| TC-11 | Fallo de MongoDB durante una operación | Rechazo de escritura en [integración de autenticación][auth-mongo] y [desconexión controlada][disconnect] | 500 genérico, sin exposición de detalles y sin documentos parciales | Cubierto | Desconexión durante la transacción, reconexión y verificación de documentos. CI exitoso en 2923439 |
-| TC-12 | Persistencia tras recargar | [Integración de autenticación][auth-mongo], [pruebas React][frontend] y validación manual en Dev | Se recuperan la sesión y la familia persistidas tras recargar | Cubierto | Recarga real en Dev, misma familia y perfil infantil, respuestas HTTP 200 en family y profiles |
+| TC-09 | Entradas inválidas | [Validación][validation], [registro][register], [login][login], [errores del parser][errors] y [pruebas HTTP raíz][root-test] | 400 con error público y sin datos sensibles ni detalles del parser | Cubierto en el alcance inicial | Se verificaron entradas inválidas, JSON malformado y Origin. La validación de personalización por HTTP con MongoDB queda en CIB-40. |
+| TC-10 | Límite de intentos | [Integración de autenticación][auth-mongo], [rate limiting][rate] y [autenticación infantil][child-mongo] | 429 al agotar la cuota. El límite sobrevive a otra instancia y expira | Cubierto | Guardián, selección familiar y PIN. Prueba histórica por IP y expiración en Render, registrada más abajo. |
+| TC-11 | Fallo de MongoDB durante una operación | Rechazo de escritura en [integración de autenticación][auth-mongo] y [desconexión controlada][disconnect] | 500 genérico, sin detalles internos ni documentos parciales | Cubierto | Desconexión durante la transacción, reconexión y verificación de documentos en el candidato. |
+| TC-12 | Persistencia tras recargar | [Integración de autenticación][auth-mongo] y [pruebas React][frontend] | Recuperación de sesión y familia persistidas | Cubierto | Recuperación HTTP con MongoDB real y pruebas React. La recarga manual completa en Dev es histórica. |
 | PIN-01 | PIN temporal válido | Sesión limitada en [autenticación infantil][child-mongo] | Autoriza el cambio obligatorio | Cubierto | POST /api/child/login y prueba de ruta protegida |
 | PIN-02 | PIN incorrecto | Credenciales erróneas en [servicio infantil][child-service] | Rechazo sin autorización | Cubierto | Servicio y ruta protegida con MongoDB temporal |
-| PIN-03 | Acceso protegido antes del cambio | Lecciones protegidas en [autenticación infantil][child-mongo] | Impide aprender antes del cambio | Parcialmente cubierto | Validación manual en Dev: HTTP 403 PIN_CHANGE_REQUIRED antes del cambio de PIN y HTTP 200 después. CIB-40 añade una prueba de bloqueo de edición del perfil propio, aprobada en entorno temporal con mocks |
+| PIN-03 | Operaciones con cambio de PIN pendiente | [Integración HTTP con MongoDB][child-mongo] y [aprendizaje][learning] | Solo el cambio de PIN está autorizado como operación funcional | Cubierto | Selección y alias devuelven 403 sin modificar la sesión. Login y verificación devuelven 401. Aprendizaje devuelve 403. Consulta y logout técnico documentados aparte. |
 | PIN-04 | PIN nuevo inválido | Validación en [servicio infantil][child-service] | Rechazo sin cambiar el PIN | Cubierto | Prueba de formato y confirmación de PIN |
 | PIN-05 | PIN nuevo igual al temporal | Rechazo en [servicio infantil][child-service] | El PIN vigente y el estado restringido se conservan | Cubierto | Caso de coincidencia con el PIN temporal |
 | PIN-06 | Cambio válido del PIN | Cambio y regeneración en [autenticación infantil][child-mongo] | Hash nuevo, sesión nueva y acceso protegido | Cubierto | POST /api/child/change-pin con MongoDB temporal |
 | PIN-07 | Reutilizar PIN temporal tras cambiarlo | Flujo completo en [autenticación infantil][child-mongo] | Rechazo del PIN anterior y aceptación del definitivo | Cubierto | Aserciones HTTP después del cambio |
 | PIN-08 | Privacidad al listar perfiles | DTO público en [gestión de perfiles][profiles] y familias separadas en [autenticación infantil][child-mongo] | Solo perfiles de la familia y sin PIN ni hash | Cubierto | Proyección de campos públicos y aislamiento |
 
-## Ejecución y alcance de la evidencia
+## Resultados del candidato local
 
-Esta preparación incorpora main en da3b320 (#17, #20, #24 y #25). La matriz conserva 18 escenarios cubiertos y 2 parcialmente cubiertos. La recuperación y revocación comparten la colección de sesiones, pero se verifican con dos instancias Express y dos conexiones independientes. Las comprobaciones de cabeceras y del contrato de errores de #20 permanecen en las pruebas raíz.
+Validación local con base `origin/main` en `f5addcd1cac227c719aebe2feeff883c096de7f9` (CIB-34, PR #27) y merge `6f34f4f828eb31526ae3aded9f928c50954a79f7`, más las regresiones registradas en este candidato. El merge conservó las pruebas de CIB-23 y se completó sin conflictos. GitHub Actions ejecuta la validación del SHA publicado en el PR #9.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Instalación desde los tres lockfiles | npm ci aprobado con Node.js 24.22.3 |
+| Jest con MongoDB 7.0.48 en replica set temporal | 40 suites, 435 aprobadas, 0 fallidas, 0 omitidas |
+| Vitest | 4 suites, 78 aprobadas, 0 fallidas, 0 omitidas |
+| Total | 513 aprobadas, 0 fallidas, 0 omitidas |
+| ESLint, build React y git diff --check | Aprobados |
+
+| Métrica global de Jest | Resultado | Umbral |
+| --- | ---: | ---: |
+| Sentencias | 94,29 % | 85 % |
+| Ramas | 86,19 % | 85 % |
+| Funciones | 98,59 % | 85 % |
+| Líneas | 94,96 % | 85 % |
+
+Vitest aprobó las regresiones de CIB-22 para reintentos de logout y recuperación ante errores de red simulados. TC-09 y PIN-03 quedan cubiertos en el alcance de CIB-23. La validación de entradas, persistencia, permisos y bloqueo para la personalización queda en CIB-40.
+
+La auditoría del candidato encontró 0 vulnerabilidades de producción en los tres lockfiles. La auditoría completa encontró 18 moderadas en la raíz y 0 en backend y frontend. Los hallazgos de raíz corresponden al árbol de desarrollo de Jest, incluidos glob y minimatch. La mitigación documentada es mantener el control de auditoría de producción y tratar la actualización compatible del árbol de Jest por separado. Los 18 hallazgos siguen abiertos y la auditoría completa de raíz sale con código 1. No se identificó un umbral de auditoría de desarrollo en los criterios del plan inicial.
 
 Validaciones HTTP adicionales del PR: 404 web sin trazas en [pruebas de salud][health], 404 JSON con solo el mensaje público y 400 con el código vigente `INVALID_INPUT` en [pruebas raíz][root-test].
 
@@ -51,9 +81,13 @@ git diff --check
 
 La suite MongoDB usa la base exclusiva de pruebas `ciberheroes_ci` en loopback, un conjunto de réplicas temporal y un secreto de sesión efímero. La suite verifica el host y el nombre de la base antes de limpiar. El fallo controlado utiliza un validador en esa base y lo retira en `finally`.
 
-## Dependencias y cierre
+## Evidencia manual anterior
 
-CIB-19, CIB-20, CIB-27 y CIB-32 ya aportan evidencias en main. El contrato integrado usa /api/child/family/select, /api/child/login y /api/child/change-pin. CIB-21 (#17) aporta pruebas de interfaz sobre selección de familia y perfiles, y se complementa con la recarga manual validada en Dev. El contrato de edición del perfil propio se localizó en CIB-40, commit 8a840a9, mediante GET y PATCH /api/child/me/profile. Sus pruebas fueron aprobadas en un entorno temporal, sin incorporar CIB-40 a esta rama. La independencia por IP en Render fue validada. La expiración del bloqueo fue confirmada. Los criterios originales fueron revisados. Queda ratificar las diferencias del contrato CIB-28, confirmar la integracion de CIB-22 y completar las aprobaciones del equipo. CIB-23 permanece abierto.
+- TC-10 en Render (Dev), 2 de diciembre de 2026. Bloqueo, independencia entre dos IP públicas y expiración. El detalle se conserva abajo.
+- TC-12 en Dev. Recarga con la misma familia y perfil infantil y HTTP 200 en family y profiles.
+- PIN-03 en Dev. HTTP 403 PIN_CHANGE_REQUIRED antes del cambio de PIN y HTTP 200 después en aprendizaje.
+
+El SHA desplegado no consta para esas ejecuciones manuales. Queda repetirlas sobre un entorno con el SHA del candidato si se requiere evidencia manual actual. Las pruebas temporales con mocks de CIB-40 sí identifican sus commits abajo.
 
 [child-mongo]: ../backend/tests/child-auth.integration.test.js
 [child-service]: ../backend/tests/child-auth.service.test.js
@@ -70,6 +104,7 @@ CIB-19, CIB-20, CIB-27 y CIB-32 ya aportan evidencias en main. El contrato integ
 [pr24]: https://github.com/ChicasArqui/ciberheroes/pull/24
 
 [disconnect]: ../backend/tests/auth-disconnection.integration.test.js
+[learning]: ../backend/tests/learning.test.js
 
 ## Resultados de CI - commit 2923439
 
@@ -156,7 +191,7 @@ utilizar Node.js 20 localmente, mientras CI utiliza Node.js 24.
 En el worktree temporal no se modificaron las dependencias. Posteriormente se aplico npm audit fix sin --force en la rama CIB-23 y se verificaron los lockfiles.
 
 
-## Resultados de regresion local y dependencias
+## Resultados históricos de regresión local y dependencias
 
 Fecha: 2 de diciembre de 2026.
 
@@ -264,79 +299,53 @@ Limitaciones:
 
 ## Contraste con CIB-28
 
-Fuentes: descripcion de Linear CIB-28 y documento
-contrato_api (2).docx proporcionado por el equipo.
+La referencia disponible es el contraste previo del plan con la descripción de Linear de CIB-28 y el documento `contrato_api (2).docx`. La versión firmada o ratificación posterior del contrato no se encuentra adjunta a esta revisión.
 
-| Operacion | Contrato inicial | Implementacion |
+| Operación | Referencia disponible | Implementación integrada con CIB-34 |
 | --- | --- | --- |
-| Registro | POST /api/auth/register | Misma ruta |
-| Login Guardian | POST /api/auth/login | Misma ruta |
-| Logout Guardian | POST /api/auth/logout | Misma ruta |
-| Familia | GET /api/guardian/family | Misma ruta |
-| Perfiles | GET /api/guardian/profiles | Misma ruta |
-| Crear perfil | POST /api/guardian/profiles | Incluye confirmationPin |
-| Seleccion familiar | POST /api/child/family/lookup | POST /api/child/family/select |
-| Verificar PIN | POST /api/child/pin/verify | POST /api/child/login |
-| Cambiar PIN | POST /api/child/pin/change | POST /api/child/change-pin |
-| Editar perfil propio | PATCH /api/child/me/profile | CIB-40, pendiente de integracion |
+| Registro, login y logout del Guardián | POST /api/auth/register, /login y /logout | Las tres rutas se conservan. |
+| Familia y perfiles | GET /api/guardian/family y /profiles, POST /api/guardian/profiles | Se conservan. El alta y la renovación requieren confirmar el PIN temporal. |
+| Selección, verificación y cambio de PIN | /api/child/family/lookup, /pin/verify y /pin/change | CIB-34 incorpora las tres rutas; /family/select, /login y /change-pin siguen disponibles como alias. |
+| Autorización temporal | Linear menciona changeToken. El documento Word contempla una sesión restringida. | Cookie de sesión restringida y regeneración al completar el cambio. Las respuestas de verificación y cambio incluyen status y profile. |
+| Errores | El borrador describe code y message. | El campo error contiene el código público. Algunos casos incluyen status HTTP, retryAfter, resetSelection o message. |
+| Cuotas | El borrador no fija de forma definitiva los límites infantiles. | CIB-34 aplica cuotas a la búsqueda, la verificación y el cambio de PIN. |
+| Edición del perfil propio | Referencia posterior a /api/child/me/profile. | Extensión CIB-40, fuera de CIB-23. |
 
-Diferencias adicionales:
+El equipo debe ratificar qué variante de autorización, formato de errores, códigos y metadatos, cuotas y mecanismos técnicos forman parte del contrato acordado. La entrega del PIN temporal observada en la implementación ocurre en el formulario del Guardián: se genera o ingresa localmente y se copia voluntariamente. El servidor recibe el PIN y su confirmación por JSON y devuelve un DTO público. Queda ratificar el mecanismo de entrega si la referencia final prescribe otro.
 
-- Linear propone changeToken, mientras el documento Word
-  contempla una sesion limitada de cambio obligatorio.
-- La implementacion utiliza una sesion infantil restringida.
-- La confirmacion del PIN tambien se valida en el servidor.
-- El contrato inicial propone error con code y message.
-  La implementacion utiliza error como codigo de texto.
-- El documento inicial no fija definitivamente el limite
-  de intentos de autenticacion infantil.
-- El backend configura cuotas de 5 y 30 puntos con ventanas
-  y bloqueos de 15 minutos para autenticacion infantil.
-- La seleccion familiar configura 12 puntos y bloqueo
-  de 15 minutos, comprobado manualmente en Dev.
+## Autorización infantil
 
-La coincidencia de rutas no demuestra por si sola la
-conformidad completa de todos los formatos y codigos HTTP.
+| Operación | Comportamiento esperado durante el cambio obligatorio |
+| --- | --- |
+| POST /api/child/family/lookup y /family/select | 403 INVALID_SESSION_STATE sin perfiles ni cookie nueva. El estado de sesión persistido no se reemplaza ni se elimina. |
+| POST /api/child/pin/verify y /login | 401. La sesión infantil autenticada no es una sesión de selección familiar. |
+| GET /api/lecciones, GET /api/lecciones/:id y POST /api/lecciones/:id/responder | 403 PIN_CHANGE_REQUIRED. |
+| POST /api/child/pin/change y /change-pin | Permitidos. El cambio regenera la sesión. El PIN anterior falla y el nuevo permite acceder a aprendizaje. |
+| GET /api/child/session | Operación técnica de restauración. Solo devuelve el DTO público y mustChangePin, con Cache-Control: no-store. |
+| POST /api/auth/logout con X-Logout-Scope: child y POST /api/child/logout | Operaciones técnicas para abandonar el flujo y revocar la sesión. El alcance técnico no habilita acceso funcional. |
 
-Se propone ratificar el contrato vigente sin modificar
-las rutas existentes unilateralmente.
+La [corrección de CIB-34](https://github.com/ChicasArqui/ciberheroes/pull/27) protege ambas rutas de selección antes del controlador. La regresión HTTP con MongoDB de CIB-23 verifica los rechazos, la identidad y el estado persistido de la sesión, y la consulta posterior. El cierre de sesión técnico se verifica aparte.
 
-## Alcance de PIN-03
+## Cumplimiento por criterio
 
-Operaciones de aprendizaje verificadas:
+| Criterio | Estado | Evidencia o trabajo pendiente |
+| --- | --- | --- |
+| Recorrido persistente y contrato CIB-28 | Recorrido cubierto. Ratificación pendiente para las diferencias documentadas. | MongoDB temporal con perfiles y sesiones ficticias. Las rutas infantiles de la referencia ya existen en CIB-34. |
+| Casos negativos | Cubierto | TC-04 a TC-07, TC-09, TC-10 y PIN-02. |
+| Autorización temporal y rechazo del PIN anterior | Cubierto | Rechazos HTTP de ambas selecciones, ambos accesos por PIN y las tres operaciones de aprendizaje con MongoDB real. La sesión restringida persiste intacta. Se verifica cambio, rechazo del PIN anterior, acceso con el nuevo y cierre técnico. |
+| Privacidad del PIN y hash | Cubierto en la aplicación y las pruebas locales. Evidencia de CI según disponibilidad. | DTO públicos y respuesta de error de JSON malformado sin valores de PIN ni hash, y listado del Guardián sin PIN definitivo. Vitest verifica rutas sin parámetros y payloads JSON. La prueba de saneamiento del log de devolución de cuota usa marcadores ficticios. Revisar los logs y artefactos que publique GitHub Actions para el SHA final. |
+| Pruebas y controles automáticos | Validado localmente | 435 Jest, 78 Vitest, cuatro métricas superiores a 85 %, ESLint, build, auditoría y git diff --check. El workflow incorpora los controles y añade verificación Docker. El workflow actual solo publica resultados en los logs. |
+| Aportes y revisión cruzada | Evidencia disponible para las cuatro integrantes | Tabla y referencias abajo. Pendientes las aprobaciones del candidato final. |
 
-- GET /api/lecciones
-- GET /api/lecciones/:id
-- POST /api/lecciones/:id/responder
+CI histórica de `ebeb01f`: [PR](https://github.com/ChicasArqui/ciberheroes/actions/runs/46836161290) y [push](https://github.com/ChicasArqui/ciberheroes/actions/runs/46836156559). Esas ejecuciones registraron cero artefactos. Los 18 hallazgos de desarrollo descritos arriba permanecen abiertos.
 
-Las tres utilizan requireCompletedChildSetup.
+## Aportes y revisión cruzada
 
-Las pruebas automatizadas verifican:
+| Integrante | Funcionalidad | Pruebas aportadas y evidencia | Caso de otra integrante que revisó | Evidencia pendiente |
+| --- | --- | --- | --- | --- |
+| hexdii | CIB-19, registro y sesión del Guardián | Registro, duplicados y concurrencia en auth-register.test.js, auth-persistence.integration.test.js y guardian-session.test.jsx. [PR #14](https://github.com/ChicasArqui/ciberheroes/pull/14) | Revisó con edith-hu la regeneración de sesión al cambiar PIN y el caso de rechazo del identificador anterior. [Comentario PR #24](https://github.com/ChicasArqui/ciberheroes/pull/24#issuecomment-7269585008) | Revisión del candidato final. |
+| edith-hu | CIB-20, perfiles infantiles y autenticación infantil integrada | Aislamiento familiar, PIN vencido y revocación en child-auth.integration.test.js y child-profile-service.test.js. [PR #24](https://github.com/ChicasArqui/ciberheroes/pull/24) | Revisó en CIB-22 de StephLyy los casos de sesión restaurada, confirmación y recuperación de errores de lecciones. [Comentario PR #28](https://github.com/ChicasArqui/ciberheroes/pull/28#issuecomment-7329404953) | Revisión del candidato final. |
+| PengwinKingdom | CIB-21, selección familiar. CIB-23, integración y seguridad | Selección familiar en ChildAccessPage.test.jsx y recuperación de sesión y desconexión de MongoDB en las suites de integración. [PR #17](https://github.com/ChicasArqui/ciberheroes/pull/17), [PR #9](https://github.com/ChicasArqui/ciberheroes/pull/9) | Revisó en CIB-22 los dos casos de reintento de logout después de un 403. [Comentario PR #28](https://github.com/ChicasArqui/ciberheroes/pull/28#issuecomment-7343429847) | Revisión del candidato final. |
+| StephLyy | CIB-22, confirmación de acceso y cambio de PIN. CIB-29, base de CI | Restauración, reintentos de red y logout en ChildAccessPage.test.jsx. [PR #28](https://github.com/ChicasArqui/ciberheroes/pull/28), [PR #15](https://github.com/ChicasArqui/ciberheroes/pull/15) | Revisó con PengwinKingdom la prueba de recuperación de sesión y pidió verificarla con instancias independientes. [Comentario PR #9](https://github.com/ChicasArqui/ciberheroes/pull/9#issuecomment-7322816633) | Revisión del candidato final. |
 
-- Sin sesion infantil: HTTP 401.
-- Con cambio de PIN pendiente: HTTP 403 PIN_CHANGE_REQUIRED.
-- Con configuracion completada: HTTP 200.
-
-La consulta de sesion y el cierre de sesion se permiten
-como operaciones de soporte del flujo restringido.
-Estas excepciones requieren ratificacion del equipo.
-
-CIB-40 aporta evidencia adicional mediante mocks,
-pero no forma parte de la integracion definitiva de esta rama.
-
-## Condiciones pendientes de cierre
-
-- Ratificacion del contrato CIB-28 implementado.
-- Confirmacion de las excepciones de sesion y logout.
-- Confirmacion de la integracion de CIB-22.
-- Decision del equipo sobre las vulnerabilidades moderadas.
-- Validacion de TC-09 y PIN-03 en el alcance integrado.
-- Revision de artefactos sin secretos ni datos sensibles.
-- Nueva CI con Node.js 24 y MongoDB para el commit final.
-- Evidencia de aportes de pruebas de cada integrante.
-- Evidencia de revision cruzada entre integrantes.
-- Aprobaciones requeridas del PR #9.
-
-La matriz conserva 18 escenarios cubiertos y 2 parciales.
-CIB-23 permanece abierto hasta completar las condiciones
-de aceptacion aplicables.
+Los comentarios identifican casos concretos de revisión cruzada. En el PR #9 siguen solicitadas las revisiones formales de hexdii y StephLyy.
