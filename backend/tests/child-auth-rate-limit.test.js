@@ -8,11 +8,17 @@ jest.mock('rate-limiter-flexible', () => ({
   }
 }));
 
+jest.mock('../src/modules/profiles/child-pin-profile-quota', () => ({
+  COLLECTION: 'child_pin_profile',
+  createChildPinProfileQuota: jest.fn()
+}));
+
 const {
   RateLimiterMongo,
   RateLimiterRes
 } = require('rate-limiter-flexible');
 const mongoose = require('mongoose');
+const { createChildPinProfileQuota } = require('../src/modules/profiles/child-pin-profile-quota');
 
 const {
   createChildPinRateLimiter,
@@ -24,27 +30,29 @@ const PROFILE_ID = new mongoose.Types.ObjectId().toHexString();
 const SECOND_PROFILE_ID = new mongoose.Types.ObjectId().toHexString();
 
 describe('limitador de intentos del PIN infantil', () => {
-  let profileLimiterMock;
+  let profileQuotaMock;
   let ipLimiterMock;
+  let storeClient;
 
   beforeEach(() => {
     jest.clearAllMocks();
-
-    profileLimiterMock = {
-      consume: jest.fn(),
-      delete: jest.fn(),
+    storeClient = { collection: jest.fn().mockReturnValue({}) };
+    profileQuotaMock = {
+      reserve: jest.fn().mockResolvedValue({
+        allowed: true,
+        refund: jest.fn(),
+        recordFailure: jest.fn()
+      }),
       createIndexes: jest.fn().mockResolvedValue(undefined)
     };
 
     ipLimiterMock = {
       consume: jest.fn(),
-      delete: jest.fn(),
       createIndexes: jest.fn().mockResolvedValue(undefined)
     };
 
-    RateLimiterMongo
-      .mockImplementationOnce(() => profileLimiterMock)
-      .mockImplementationOnce(() => ipLimiterMock);
+    createChildPinProfileQuota.mockReturnValue(profileQuotaMock);
+    RateLimiterMongo.mockImplementation(() => ipLimiterMock);
   });
 
   test('configura cinco intentos por perfil en quince minutos', () => {
@@ -65,27 +73,15 @@ describe('limitador de intentos del PIN infantil', () => {
 
   test('crea dos limitadores usando MongoDB', () => {
     createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
 
-    expect(RateLimiterMongo).toHaveBeenCalledTimes(2);
-
-    expect(RateLimiterMongo).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        points: 5,
-        duration: 900,
-        blockDuration: 900,
-        keyPrefix: 'child_pin_profile',
-        dbName: 'ciberheroes',
-        disableIndexesCreation: true
-      })
-    );
-
-    expect(RateLimiterMongo).toHaveBeenNthCalledWith(
-      2,
+    expect(RateLimiterMongo).toHaveBeenCalledTimes(1);
+    expect(storeClient.collection).toHaveBeenCalledWith('child_pin_profile');
+    expect(createChildPinProfileQuota).toHaveBeenCalledWith(expect.any(Object), CHILD_PIN_POLICY);
+    expect(RateLimiterMongo).toHaveBeenCalledWith(
       expect.objectContaining({
         points: 30,
         duration: 900,
@@ -99,36 +95,39 @@ describe('limitador de intentos del PIN infantil', () => {
 
   test('prepara los índices de ambos limitadores', async () => {
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
 
     await rateLimiter.ready;
 
-    expect(profileLimiterMock.createIndexes).toHaveBeenCalledTimes(1);
+    expect(profileQuotaMock.createIndexes).toHaveBeenCalledTimes(1);
     expect(ipLimiterMock.createIndexes).toHaveBeenCalledTimes(1);
   });
 
   test('permite un intento cuando no se supera ningún límite', async () => {
     ipLimiterMock.consume.mockResolvedValue(undefined);
-    profileLimiterMock.consume.mockResolvedValue(undefined);
 
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
 
     await expect(
       rateLimiter.consume(PROFILE_ID, '192.0.2.1')
-    ).resolves.toEqual({ allowed: true });
+    ).resolves.toEqual({
+      allowed: true,
+      refund: expect.any(Function),
+      recordFailure: expect.any(Function)
+    });
 
     expect(ipLimiterMock.consume).toHaveBeenCalledTimes(1);
-    expect(profileLimiterMock.consume).toHaveBeenCalledTimes(1);
+    expect(profileQuotaMock.reserve).toHaveBeenCalledTimes(1);
 
     expect(ipLimiterMock.consume.mock.calls[0][0]).not.toBe('192.0.2.1');
-    expect(profileLimiterMock.consume.mock.calls[0][0]).not.toBe(PROFILE_ID);
+    expect(profileQuotaMock.reserve.mock.calls[0][0]).toMatch(/^child_pin_profile:[a-f0-9]{64}$/);
   });
 
   test.each([
@@ -136,7 +135,7 @@ describe('limitador de intentos del PIN infantil', () => {
     ['203.0.113.10', '::ffff:203.0.113.10']
   ])('usa la misma clave IP para direcciones equivalentes: %s y %s', async (firstIp, equivalentIp) => {
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
@@ -151,7 +150,7 @@ describe('limitador de intentos del PIN infantil', () => {
 
   test('usa la misma clave para ObjectId en minúsculas y mayúsculas', async () => {
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
@@ -162,32 +161,14 @@ describe('limitador de intentos del PIN infantil', () => {
     await rateLimiter.consume(lowerCaseId, '192.0.2.1');
     await rateLimiter.consume(upperCaseId, '192.0.2.1');
 
-    expect(profileLimiterMock.consume.mock.calls[0][0]).toBe(
-      profileLimiterMock.consume.mock.calls[1][0]
+    expect(profileQuotaMock.reserve.mock.calls[0][0]).toBe(
+      profileQuotaMock.reserve.mock.calls[1][0]
     );
   });
 
-  test('consume y reward usan la misma clave de perfil normalizada', async () => {
+  test('rechaza ObjectId inválidos antes de reservar un punto del perfil', async () => {
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
-      dbName: 'ciberheroes',
-      secret: 'test-secret-with-at-least-32-characters'
-    });
-    const profileId = new mongoose.Types.ObjectId();
-    const lowerCaseId = profileId.toHexString();
-    const upperCaseId = lowerCaseId.toUpperCase();
-
-    await rateLimiter.consume(lowerCaseId, '192.0.2.1');
-    await rateLimiter.reward(upperCaseId);
-
-    expect(profileLimiterMock.consume.mock.calls[0][0]).toBe(
-      profileLimiterMock.delete.mock.calls[0][0]
-    );
-  });
-
-  test('rechaza ObjectId inválidos en consume y reward', async () => {
-    const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
@@ -198,20 +179,12 @@ describe('limitador de intentos del PIN infantil', () => {
       code: 'CHILD_PIN_LIMITER_INVALID_PROFILE'
     });
 
-    expect(profileLimiterMock.consume).not.toHaveBeenCalled();
-
-    await expect(
-      rateLimiter.reward('invalid-profile-id')
-    ).rejects.toMatchObject({
-      code: 'CHILD_PIN_LIMITER_INVALID_PROFILE'
-    });
-
-    expect(profileLimiterMock.delete).not.toHaveBeenCalled();
+    expect(profileQuotaMock.reserve).not.toHaveBeenCalled();
   });
 
   test('rechaza una IP inválida antes de consumir contadores', async () => {
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
@@ -221,14 +194,14 @@ describe('limitador de intentos del PIN infantil', () => {
     ).rejects.toMatchObject({ code: 'CLIENT_IP_INVALID' });
 
     expect(ipLimiterMock.consume).not.toHaveBeenCalled();
-    expect(profileLimiterMock.consume).not.toHaveBeenCalled();
+    expect(profileQuotaMock.reserve).not.toHaveBeenCalled();
   });
 
   test('rechaza cuando se supera el límite por IP', async () => {
     ipLimiterMock.consume.mockRejectedValue(new RateLimiterRes(120000));
 
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
@@ -240,17 +213,15 @@ describe('limitador de intentos del PIN infantil', () => {
       retryAfter: 120
     });
 
-    expect(profileLimiterMock.consume).not.toHaveBeenCalled();
+    expect(profileQuotaMock.reserve).not.toHaveBeenCalled();
   });
 
   test('rechaza cuando se supera el límite por perfil', async () => {
     ipLimiterMock.consume.mockResolvedValue(undefined);
-    profileLimiterMock.consume.mockRejectedValue(
-      new RateLimiterRes(90000)
-    );
+    profileQuotaMock.reserve.mockResolvedValue({ allowed: false, retryAfter: 90 });
 
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
@@ -269,7 +240,7 @@ describe('limitador de intentos del PIN infantil', () => {
     );
 
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });
@@ -279,29 +250,13 @@ describe('limitador de intentos del PIN infantil', () => {
     ).rejects.toThrow('MongoDB unavailable');
   });
 
-  test('reinicia el contador del perfil después de autenticarse', async () => {
-    const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
-      dbName: 'ciberheroes',
-      secret: 'test-secret-with-at-least-32-characters'
-    });
-
-    await rateLimiter.reward(PROFILE_ID);
-
-    const deletedKey = profileLimiterMock.delete.mock.calls[0][0];
-
-    expect(deletedKey).toMatch(/^[a-f0-9]{64}$/);
-    expect(deletedKey).not.toBe(PROFILE_ID);
-    expect(ipLimiterMock.delete).not.toHaveBeenCalled();
-  });
-
   test.each([
     undefined,
     '',
     'short-secret'
   ])('rechaza un secreto ausente o demasiado corto: %s', (secret) => {
     expect(() => createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       ...(secret === undefined ? {} : { secret })
     })).toThrow('CHILD_PIN_LIMITER_SECRET_NOT_CONFIGURED');
@@ -319,7 +274,7 @@ describe('limitador de intentos del PIN infantil', () => {
 
   test('rechaza claves incompletas', async () => {
     const rateLimiter = createChildPinRateLimiter({
-      storeClient: {},
+      storeClient,
       dbName: 'ciberheroes',
       secret: 'test-secret-with-at-least-32-characters'
     });

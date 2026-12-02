@@ -35,6 +35,7 @@ function createApp({
   authRateLimiters = createAuthRateLimiters(),
   childPinRateLimiter,
   childFamilySelectionRateLimiter = createChildFamilySelectionRateLimiter(),
+  childPinChangeRateLimiter,
   guardianProfileRateLimiters = createGuardianProfileRateLimiters()
 } = {}) {
   const app = express();
@@ -70,7 +71,11 @@ function createApp({
   app.use('/api/guardian', createGuardianRoutes(guardianProfileRateLimiters));
   app.use(
     '/api/child',
-    createChildAuthRoutes(childPinRateLimiter, childFamilySelectionRateLimiter)
+    createChildAuthRoutes(
+      childPinRateLimiter,
+      childFamilySelectionRateLimiter,
+      childPinChangeRateLimiter
+    )
   );
 
   app.get('/health', (req, res) => {

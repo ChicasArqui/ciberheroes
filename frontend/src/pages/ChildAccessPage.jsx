@@ -46,6 +46,8 @@ export default function ChildAccessPage({ onExit }) {
     setShowPin(false);
     setNewPin('');
     setConfirmationPin('');
+    setShowNewPin(false);
+    setShowConfirmationPin(false);
     setLessons([]);
     setLessonsStatus('idle');
     setLessonsError('');
@@ -92,8 +94,8 @@ export default function ChildAccessPage({ onExit }) {
       setPhase('family');
       setMessage(fallbackMessage);
     } catch {
-      setRecoveryAction(source === 'initial' ? 'logout-initial' : 'logout-lessons');
-      if (source === 'initial') {
+      setRecoveryAction(`logout-${source}`);
+      if (source !== 'lessons') {
         setMessage('No se pudo cerrar la sesión. Reintenta para volver al acceso familiar.');
         setPhase('session-error');
         return;
@@ -208,6 +210,11 @@ export default function ChildAccessPage({ onExit }) {
       return;
     }
 
+    if (recoveryAction === 'logout-switch-profile') {
+      void returnToFamilyAfterLogout('switch-profile');
+      return;
+    }
+
     if (recoveryAction === 'lessons') {
       void loadLessons();
     }
@@ -305,9 +312,9 @@ export default function ChildAccessPage({ onExit }) {
     event.preventDefault();
     const normalizedCode = familyCode.trim().toUpperCase();
 
-    if (!/^[A-Z0-9]{8}$/.test(normalizedCode)) {
+    if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/.test(normalizedCode)) {
       setFamilyCodeInvalid(true);
-      setMessage('Ingresa un código familiar de ocho letras o números.');
+      setMessage('Ingresa los ocho caracteres del código familiar.');
       return;
     }
     setIsSubmitting(true);
@@ -343,7 +350,10 @@ export default function ChildAccessPage({ onExit }) {
       const result = await getChildSession();
       await showValidatedSession(result.profile);
     } catch (error) {
-      if (error.status === 401 && error.code !== 'INVALID_CREDENTIALS') {
+      if (error.resetSelection) {
+        returnToFamily();
+        setMessage('La selección venció. Ingresa nuevamente el código familiar.');
+      } else if (error.status === 401 && error.code !== 'INVALID_CREDENTIALS') {
         clearChildData();
         setPhase('family');
         setMessage('La selección venció. Ingresa nuevamente el código familiar.');
@@ -413,6 +423,12 @@ export default function ChildAccessPage({ onExit }) {
     setPhase('space');
     // Se conserva la navegación educativa existente de main; su integración queda sujeta al acuerdo del equipo.
     void loadLessons();
+  }
+
+  function changeProfile() {
+    if (window.confirm('¿Quieres cerrar esta sesión para elegir otro perfil?')) {
+      void returnToFamilyAfterLogout('switch-profile');
+    }
   }
 
   if (phase === 'checking' || phase === 'session-error') {
@@ -682,7 +698,19 @@ export default function ChildAccessPage({ onExit }) {
           <h1 className="form-title">¡Hola, {profile.nickname}!</h1>
           <p className="guardian-hint">Elige una aventura para seguir aprendiendo.</p>
         </div>
-        <button className="button button-secondary" type="button" onClick={onExit}>Cerrar sesión</button>
+        <div className="child-space-actions">
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={changeProfile}
+            disabled={isRetrying || lessonsStatus === 'loading'}
+          >
+            Cambiar perfil
+          </button>
+          <button className="button button-secondary" type="button" onClick={onExit} disabled={isRetrying}>
+            Cerrar sesión
+          </button>
+        </div>
       </div>
       <div className="child-lesson-list" aria-label="Aventuras disponibles">
         {lessonsStatus === 'loading' && (

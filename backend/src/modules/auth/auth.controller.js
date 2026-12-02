@@ -117,6 +117,14 @@ function clearGuardianCookie(res) {
 }
 
 function logoutGuardianController(req, res) {
+  const childLogout = req.get('X-Logout-Scope') === 'child';
+  if (
+    childLogout &&
+    (req.session?.guardianId || req.session?.sessionRole === 'guardian')
+  ) {
+    return res.status(200).json({ message: 'Sesión cerrada' });
+  }
+
   if (!req.session) {
     clearGuardianCookie(res);
     return res.status(200).json({

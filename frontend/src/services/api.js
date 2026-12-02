@@ -36,6 +36,7 @@ async function apiRequest(path, options = {}) {
     error.status = response.status;
     error.retryAfter = data.retryAfter || Number(response.headers.get('Retry-After')) || undefined;
     error.challenge = data.challenge;
+    error.resetSelection = data.resetSelection === true;
     throw error;
   }
 
@@ -45,6 +46,10 @@ async function apiRequest(path, options = {}) {
 const API_ERROR_MESSAGES = {
   INVALID_INPUT: 'Revisa los datos e inténtalo nuevamente.',
   FAMILY_NOT_FOUND: 'No encontramos esa familia. Revisa el código e inténtalo de nuevo.',
+  FAMILY_LOOKUP_RATE_LIMITED: 'Se hicieron muchas búsquedas desde esta conexión. Espera un minuto e inténtalo de nuevo.',
+  FAMILY_LOOKUP_UNAVAILABLE: 'No pudimos comprobar la familia en este momento. Inténtalo más tarde.',
+  FAMILY_LOOKUP_FAILED: 'Ocurrió un problema al buscar la familia. Inténtalo nuevamente.',
+  INVALID_SESSION_STATE: 'Cierra tu sesión actual antes de cambiar al acceso infantil.',
   FAMILY_SELECTION_EXPIRED: 'La selección venció. Ingresa nuevamente el código familiar.',
   FAMILY_SELECTION_REQUIRED: 'Ingresa nuevamente el código familiar para continuar.',
   INVALID_CREDENTIALS: 'El PIN no es correcto. Revísalo e inténtalo de nuevo.',
@@ -58,8 +63,13 @@ const API_ERROR_MESSAGES = {
 };
 
 export function getApiErrorMessage(error, fallback) {
-  if (error?.code === 'TOO_MANY_REQUESTS') {
-    const minutes = Math.max(1, Math.ceil(Number(error.retryAfter) / 60) || 1);
+  if (error?.code === 'TOO_MANY_REQUESTS' || error?.code === 'FAMILY_LOOKUP_RATE_LIMITED') {
+    const seconds = Math.ceil(Number(error.retryAfter));
+    if (seconds > 0 && seconds < 60) {
+      const wait = seconds === 1 ? 'un segundo' : `${seconds} segundos`;
+      return `Demasiados intentos. Vuelve a intentarlo en ${wait}.`;
+    }
+    const minutes = Math.max(1, Math.ceil(seconds / 60) || 1);
     return `Demasiados intentos. Vuelve a intentarlo en ${minutes} min.`;
   }
   return API_ERROR_MESSAGES[error?.code] || fallback;
@@ -104,8 +114,9 @@ export function logoutGuardian() {
 }
 
 export function logoutChild() {
-  return apiRequest('/api/child/logout', {
-    method: 'POST'
+  return apiRequest('/api/auth/logout', {
+    method: 'POST',
+    headers: { 'X-Logout-Scope': 'child' }
   });
 }
 
@@ -158,14 +169,14 @@ export function deleteChildProfile(profileId) {
 }
 
 export function loginChild({ profileId, pin }) {
-  return apiRequest('/api/child/login', {
+  return apiRequest('/api/child/pin/verify', {
     method: 'POST',
     body: JSON.stringify({ profileId, pin })
   });
 }
 
 export function selectChildFamily({ familyCode }) {
-  return apiRequest('/api/child/family/select', {
+  return apiRequest('/api/child/family/lookup', {
     method: 'POST',
     body: JSON.stringify({ familyCode })
   });
@@ -180,7 +191,7 @@ export function getChildLessons() {
 }
 
 export function changeChildPin({ newPin, confirmationPin }) {
-  return apiRequest('/api/child/change-pin', {
+  return apiRequest('/api/child/pin/change', {
     method: 'POST',
     body: JSON.stringify({ newPin, confirmationPin })
   });
