@@ -30,6 +30,53 @@ describe('CIB-22 observation contracts', () => {
     expect(familyCode.getAttribute('aria-describedby')).toBeNull();
   });
 
+  it('recovers from an initial forbidden session when logout succeeds on retry', async () => {
+    const user = userEvent.setup();
+    api.getChildSession.mockRejectedValueOnce(Object.assign(new Error('forbidden'), {
+      status: 403,
+      code: 'SESSION_FORBIDDEN'
+    }));
+    api.logoutChild
+      .mockRejectedValueOnce(new Error('logout unavailable'))
+      .mockResolvedValueOnce({ message: 'SesiÃ³n cerrada' });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    expect((await screen.findByRole('alert')).textContent).toContain('No se pudo cerrar');
+    const retry = screen.getByRole('button', { name: 'Reintentar' });
+    expect(screen.queryByText('Estamos comprobando tu sesiÃ³n')).toBeNull();
+
+    await user.click(retry);
+
+    expect(api.logoutChild).toHaveBeenCalledTimes(2);
+    expect(await screen.findByLabelText(/C.digo familiar/)).toBeTruthy();
+  });
+
+  it('allows repeated recovery when logout keeps failing during initial restoration', async () => {
+    const user = userEvent.setup();
+    api.getChildSession.mockRejectedValueOnce(Object.assign(new Error('forbidden'), {
+      status: 403,
+      code: 'SESSION_FORBIDDEN'
+    }));
+    api.logoutChild
+      .mockRejectedValueOnce(new Error('logout unavailable'))
+      .mockRejectedValueOnce(new Error('logout unavailable again'))
+      .mockResolvedValueOnce({ message: 'SesiÃ³n cerrada' });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    await user.click(retry);
+    expect(api.logoutChild).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
+    expect(screen.queryByLabelText(/C.digo familiar/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(api.logoutChild).toHaveBeenCalledTimes(3);
+    expect(await screen.findByLabelText(/C.digo familiar/)).toBeTruthy();
+  });
+
   it('keeps a valid restricted session and shows only the required PIN change', async () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
@@ -48,7 +95,8 @@ describe('CIB-22 observation contracts', () => {
     expect(api.logoutChild).not.toHaveBeenCalled();
   });
 
-  it('keeps the access state when the real logout fails and exposes retry', async () => {
+  it('retries logout instead of reloading lessons after a forbidden lesson request', async () => {
+    const user = userEvent.setup();
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
@@ -56,12 +104,20 @@ describe('CIB-22 observation contracts', () => {
       status: 403,
       code: 'OTHER_FORBIDDEN'
     }));
-    api.logoutChild.mockRejectedValueOnce(new Error('logout unavailable'));
+    api.logoutChild
+      .mockRejectedValueOnce(new Error('logout unavailable'))
+      .mockResolvedValueOnce({ message: 'SesiÃ³n cerrada' });
 
     render(<ChildAccessPage onExit={vi.fn()} />);
     expect((await screen.findByRole('alert')).textContent).toMatch(/No se pudo cerrar/);
-    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
+    expect(api.getChildLessons).toHaveBeenCalledOnce();
     expect(api.logoutChild).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(api.logoutChild).toHaveBeenCalledTimes(2);
+    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    expect(await screen.findByLabelText(/C.digo familiar/)).toBeTruthy();
   });
 });
 
@@ -588,6 +644,8 @@ describe('verificación final de CIB-22', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('No pudimos cargar tus aventuras');
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByText('Aventura recuperada')).toBeTruthy();
+    expect(api.getChildLessons).toHaveBeenCalledTimes(2);
+    expect(api.logoutChild).not.toHaveBeenCalled();
   });
 
   it('muestra carga y diferencia una lista vacía de un error', async () => {

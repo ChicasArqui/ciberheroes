@@ -30,8 +30,10 @@ export default function ChildAccessPage({ onExit }) {
   const [message, setMessage] = useState('');
   const [familyCodeInvalid, setFamilyCodeInvalid] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [checkAttempt, setCheckAttempt] = useState(0);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const [recoveryAction, setRecoveryAction] = useState(null);
   const confirmationHeadingRef = useRef(null);
+  const logoutInFlightRef = useRef(false);
 
   const clearChildData = useCallback(() => {
     setProfile(null);
@@ -61,17 +63,32 @@ export default function ChildAccessPage({ onExit }) {
     setPhase(showConfirmation ? 'confirmed' : 'space');
   }, []);
 
-  const returnToFamilyAfterLogout = useCallback(async (fallbackMessage) => {
+  const returnToFamilyAfterLogout = useCallback(async (source, fallbackMessage = '') => {
+    if (logoutInFlightRef.current) return;
+
+    logoutInFlightRef.current = true;
+    setIsRetrying(true);
+
     try {
       await logoutChild();
       clearChildData();
       setFamilyCode('');
       setFamilyCodeInvalid(false);
+      setRecoveryAction(null);
       setPhase('family');
       setMessage(fallbackMessage);
     } catch {
+      setRecoveryAction(source === 'initial' ? 'logout-initial' : 'logout-lessons');
+      if (source === 'initial') {
+        setMessage('No se pudo cerrar la sesión. Reintenta para volver al acceso familiar.');
+        setPhase('session-error');
+        return;
+      }
       setLessonsError('No se pudo cerrar la sesión. Reintenta para volver al acceso familiar.');
       setLessonsStatus('error');
+    } finally {
+      logoutInFlightRef.current = false;
+      setIsRetrying(false);
     }
   }, [clearChildData]);
 
@@ -128,6 +145,7 @@ export default function ChildAccessPage({ onExit }) {
 
       if (error.status === 403) {
         await returnToFamilyAfterLogout(
+          'lessons',
           getApiErrorMessage(error, 'No tienes permiso para acceder a estas aventuras. Ingresa nuevamente.')
         );
         return;
@@ -152,8 +170,27 @@ export default function ChildAccessPage({ onExit }) {
           : getApiErrorMessage(error, 'No pudimos cargar tus aventuras. Reintenta en un momento.')
       );
       setLessonsStatus('error');
+      setRecoveryAction('lessons');
     }
   }, [clearChildData, returnToFamilyAfterLogout]);
+
+  const handleRecoveryRetry = useCallback(() => {
+    if (isRetrying) return;
+
+    if (recoveryAction === 'logout-initial') {
+      void returnToFamilyAfterLogout('initial');
+      return;
+    }
+
+    if (recoveryAction === 'logout-lessons') {
+      void returnToFamilyAfterLogout('lessons');
+      return;
+    }
+
+    if (recoveryAction === 'lessons') {
+      void loadLessons();
+    }
+  }, [isRetrying, loadLessons, recoveryAction, returnToFamilyAfterLogout]);
 
   useEffect(() => {
     let active = true;
@@ -190,7 +227,10 @@ export default function ChildAccessPage({ onExit }) {
           return;
         }
         if (error.status === 403) {
-          await returnToFamilyAfterLogout('No tienes permiso para continuar. Ingresa nuevamente.');
+          await returnToFamilyAfterLogout(
+            'initial',
+            'No tienes permiso para continuar. Ingresa nuevamente.'
+          );
           return;
         }
         if (error.status === 401 || error.status === 403) {
@@ -214,7 +254,7 @@ export default function ChildAccessPage({ onExit }) {
     return () => {
       active = false;
     };
-  }, [checkAttempt, clearChildData, loadLessons, returnToFamilyAfterLogout, showValidatedSession]);
+  }, [clearChildData, loadLessons, returnToFamilyAfterLogout, showValidatedSession]);
 
   useEffect(() => {
     if (phase === 'confirmed') {
@@ -358,9 +398,10 @@ export default function ChildAccessPage({ onExit }) {
             <button
               className="button button-primary"
               type="button"
-              onClick={() => setCheckAttempt((attempt) => attempt + 1)}
+              onClick={handleRecoveryRetry}
+              disabled={isRetrying}
             >
-              Reintentar
+              {isRetrying ? 'Reintentando…' : 'Reintentar'}
             </button>
             <button className="button button-secondary" type="button" onClick={onExit}>
               Volver a los roles
@@ -621,8 +662,13 @@ export default function ChildAccessPage({ onExit }) {
         {lessonsStatus === 'error' && (
           <div className="child-access-actions">
             <p className="guardian-error" role="alert">{lessonsError}</p>
-            <button className="button button-primary" type="button" onClick={() => void loadLessons()}>
-              Reintentar
+            <button
+              className="button button-primary"
+              type="button"
+              onClick={handleRecoveryRetry}
+              disabled={isRetrying}
+            >
+              {isRetrying ? 'Reintentando…' : 'Reintentar'}
             </button>
           </div>
         )}
