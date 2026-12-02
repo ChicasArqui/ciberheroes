@@ -44,9 +44,12 @@ function mockAuthProfile(profile) {
 }
 
 function createRateLimiter(overrides = {}) {
+  const refund = jest.fn().mockResolvedValue(true);
+  const recordFailure = jest.fn().mockResolvedValue(true);
   return {
-    consume: jest.fn().mockResolvedValue({ allowed: true }),
-    reward: jest.fn().mockResolvedValue(undefined),
+    consume: jest.fn().mockResolvedValue({ allowed: true, refund, recordFailure }),
+    refund,
+    recordFailure,
     ...overrides
   };
 }
@@ -68,16 +71,17 @@ function createProfile(overrides = {}) {
 describe('Child authentication service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    hashPassword.mockResolvedValue('hashed-dummy-pin');
   });
 
   describe('authenticateChild', () => {
-    test('rechaza un ID de perfil inválido antes de consultar el limitador', async () => {
+    test('rechaza un ID de perfil inválido antes de consultar el limitador de perfil', async () => {
       const limiter = createRateLimiter();
 
       await expect(
         authenticateChild('invalid-id', '123456', limiter, IP)
       ).rejects.toMatchObject({
-        code: 'INVALID_CREDENTIALS'
+        code: 'INVALID_INPUT'
       });
 
       expect(limiter.consume).not.toHaveBeenCalled();
@@ -90,7 +94,7 @@ describe('Child authentication service', () => {
       await expect(
         authenticateChild('', '123456', limiter, IP)
       ).rejects.toMatchObject({
-        code: 'INVALID_CREDENTIALS'
+        code: 'INVALID_INPUT'
       });
 
       expect(limiter.consume).not.toHaveBeenCalled();
@@ -103,10 +107,41 @@ describe('Child authentication service', () => {
       await expect(
         authenticateChild(PROFILE_ID, '123456', limiter, '')
       ).rejects.toMatchObject({
-        code: 'INVALID_CREDENTIALS'
+        code: 'CLIENT_IP_INVALID'
       });
 
       expect(limiter.consume).not.toHaveBeenCalled();
+      expect(ChildProfile.findOne).not.toHaveBeenCalled();
+    });
+
+    test('detiene el PIN si la cuota por IP ya se agotó', async () => {
+      const limiter = createRateLimiter({
+        consumeIp: jest.fn().mockResolvedValue({
+          allowed: false,
+          retryAfter: 60
+        })
+      });
+
+      await expect(
+        authenticateChild(PROFILE_ID, '123456', limiter, IP)
+      ).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS', retryAfter: 60 });
+
+      expect(limiter.consumeIp).toHaveBeenCalledWith(IP);
+      expect(ChildProfile.findOne).not.toHaveBeenCalled();
+      expect(limiter.consume).not.toHaveBeenCalled();
+    });
+
+    test('falla de forma cerrada si Mongo no puede consultar el límite por IP', async () => {
+      const limiter = createRateLimiter({
+        consumeIp: jest.fn().mockRejectedValue(new Error('MongoDB unavailable'))
+      });
+
+      await expect(
+        authenticateChild(PROFILE_ID, '123456', limiter, IP)
+      ).rejects.toMatchObject({
+        code: 'CHILD_RATE_LIMITER_UNAVAILABLE',
+        message: 'MongoDB unavailable'
+      });
       expect(ChildProfile.findOne).not.toHaveBeenCalled();
     });
 
@@ -116,7 +151,7 @@ describe('Child authentication service', () => {
       await expect(
         authenticateChild(PROFILE_ID, '12345', limiter, IP)
       ).rejects.toMatchObject({
-        code: 'INVALID_CREDENTIALS'
+        code: 'INVALID_INPUT'
       });
 
       expect(ChildProfile.findOne).not.toHaveBeenCalled();
@@ -147,8 +182,11 @@ describe('Child authentication service', () => {
       await expect(
         authenticateChild(PROFILE_ID, '123456', limiter, IP)
       ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
-      expect(verifyPassword).not.toHaveBeenCalled();
-      expect(limiter.reward).not.toHaveBeenCalled();
+      expect(verifyPassword).toHaveBeenCalledWith(
+        '123456',
+        'hashed-dummy-pin'
+      );
+      expect(limiter.refund).not.toHaveBeenCalled();
     });
 
     test('adapta la versión de una sesión heredada al versionado nuevo', async () => {
@@ -180,22 +218,27 @@ describe('Child authentication service', () => {
         '123456',
         'hashed-temporary-pin'
       );
-      expect(limiter.reward).not.toHaveBeenCalled();
+      expect(limiter.refund).not.toHaveBeenCalled();
     });
 
-    test('rechaza un PIN temporal vencido sin verificarlo ni recompensar el intento', async () => {
+    test('rechaza un PIN temporal vencido con respuesta genérica y sin recompensar', async () => {
       const limiter = createRateLimiter();
       mockAuthProfile(createProfile({
         temporaryPinExpiresAt: new Date(Date.now() - 1)
       }));
+      verifyPassword.mockResolvedValue(true);
 
       await expect(
         authenticateChild(PROFILE_ID, '123456', limiter, IP)
       ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
 
       expect(limiter.consume).toHaveBeenCalledWith(PROFILE_ID, IP);
-      expect(verifyPassword).not.toHaveBeenCalled();
-      expect(limiter.reward).not.toHaveBeenCalled();
+      expect(verifyPassword).toHaveBeenCalledWith(
+        '123456',
+        'hashed-temporary-pin'
+      );
+      expect(limiter.refund).not.toHaveBeenCalled();
+      expect(limiter.recordFailure).toHaveBeenCalledTimes(1);
     });
 
     test('un PIN definitivo no caduca por temporaryPinExpiresAt', async () => {
@@ -209,7 +252,24 @@ describe('Child authentication service', () => {
       await expect(
         authenticateChild(PROFILE_ID, '123456', limiter, IP)
       ).resolves.toMatchObject({ mustChangePin: false });
-      expect(limiter.reward).toHaveBeenCalledWith(PROFILE_ID);
+      expect(limiter.refund).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+      ['correcto', true],
+      ['incorrecto', false]
+    ])('trata como recuperable un PIN %s resuelto después de vencer su reserva', async (_description, correct) => {
+      const limiter = createRateLimiter();
+      const settle = correct ? limiter.refund : limiter.recordFailure;
+      const other = correct ? limiter.recordFailure : limiter.refund;
+      settle.mockResolvedValueOnce(false);
+      mockAuthProfile(createProfile({ mustChangePin: false }));
+      verifyPassword.mockResolvedValue(correct);
+
+      await expect(authenticateChild(PROFILE_ID, '123456', limiter))
+        .rejects.toMatchObject({ code: 'CHILD_RATE_LIMITER_UNAVAILABLE' });
+      expect(settle).toHaveBeenCalledTimes(1);
+      expect(other).not.toHaveBeenCalled();
     });
 
     test('bloquea cuando se supera el límite de intentos', async () => {
@@ -253,7 +313,7 @@ describe('Child authentication service', () => {
         familyId: FAMILY_ID,
         active: true
       });
-      expect(limiter.reward).toHaveBeenCalledWith(PROFILE_ID);
+      expect(limiter.refund).toHaveBeenCalledTimes(1);
 
       expect(result).toMatchObject({
         nickname: 'Pipo',
@@ -306,7 +366,13 @@ describe('Child authentication service', () => {
         }]
       });
 
-      expect(Family.findOne).toHaveBeenCalledWith({ familyCode: 'AB23CD45' });
+      expect(Family.findOne).toHaveBeenCalledWith({
+        familyCode: 'AB23CD45',
+        $or: [
+          { active: { $exists: false } },
+          { active: true }
+        ]
+      });
       expect(ChildProfile.find).toHaveBeenCalledWith({
         familyId: FAMILY_ID,
         active: true
@@ -428,7 +494,7 @@ describe('Child authentication service', () => {
           $inc: { profileVersion: 1 }
         },
         {
-          new: true,
+          returnDocument: 'after',
           runValidators: true
         }
       );

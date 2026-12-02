@@ -6,10 +6,16 @@ const {
 } = require('rate-limiter-flexible');
 const { normalizeIp } = require('../../config/client-ip');
 
-const CHILD_FAMILY_SELECT_POLICY = {
-  points: 12,
-  duration: 15 * 60,
-  blockDuration: 15 * 60
+const CHILD_FAMILY_SELECT_IP_POLICY = {
+  points: 10,
+  duration: 60,
+  blockDuration: 60
+};
+
+const CHILD_FAMILY_SELECT_GLOBAL_POLICY = {
+  points: 120,
+  duration: 60,
+  blockDuration: 60
 };
 
 function createChildFamilySelectionRateLimiter({
@@ -22,34 +28,43 @@ function createChildFamilySelectionRateLimiter({
     throw new Error('CHILD_FAMILY_SELECT_LIMITER_SECRET_NOT_CONFIGURED');
   }
 
-  const options = {
-    ...CHILD_FAMILY_SELECT_POLICY,
-    keyPrefix: 'child_family_select_ip'
-  };
-  let limiter;
-  let ready = Promise.resolve();
+  const indexes = [];
 
-  if (storeClient) {
-    limiter = new RateLimiterMongo({
-      ...options,
+  function createLimiter(keyPrefix, policy) {
+    if (!storeClient) return new RateLimiterMemory({ ...policy, keyPrefix });
+
+    if (!dbName) throw new Error('CHILD_FAMILY_SELECT_LIMITER_DB_NOT_CONFIGURED');
+    const limiter = new RateLimiterMongo({
+      ...policy,
+      keyPrefix,
       storeClient,
       dbName,
       disableIndexesCreation: true
     });
-    ready = limiter.createIndexes();
-  } else {
-    limiter = new RateLimiterMemory(options);
+    indexes.push(limiter.createIndexes());
+    return limiter;
   }
 
-  function keyFor(ip) {
+  const ipLimiter = createLimiter(
+    'child_family_select_ip',
+    CHILD_FAMILY_SELECT_IP_POLICY
+  );
+  const globalLimiter = createLimiter(
+    'child_family_select_global',
+    CHILD_FAMILY_SELECT_GLOBAL_POLICY
+  );
+
+  function keyFor(type, value) {
     return createHmac('sha256', secret)
-      .update(JSON.stringify(['family-select', normalizeIp(ip)]))
+      .update(JSON.stringify([type, value]))
       .digest('hex');
   }
 
   async function consume(ip) {
+    const normalizedIp = normalizeIp(ip);
     try {
-      await limiter.consume(keyFor(ip));
+      await ipLimiter.consume(keyFor('ip', normalizedIp));
+      await globalLimiter.consume(keyFor('global', 'all'));
       return { allowed: true };
     } catch (error) {
       if (error instanceof RateLimiterRes) {
@@ -62,10 +77,14 @@ function createChildFamilySelectionRateLimiter({
     }
   }
 
-  return { ready, consume };
+  return {
+    ready: Promise.all(indexes),
+    consume
+  };
 }
 
 module.exports = {
   createChildFamilySelectionRateLimiter,
-  CHILD_FAMILY_SELECT_POLICY
+  CHILD_FAMILY_SELECT_IP_POLICY,
+  CHILD_FAMILY_SELECT_GLOBAL_POLICY
 };

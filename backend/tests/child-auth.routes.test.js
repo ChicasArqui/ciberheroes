@@ -80,7 +80,7 @@ describe('rutas de acceso infantil', () => {
     });
 
     const response = await request(app)
-      .post('/api/child/family/select')
+      .post('/api/child/family/lookup')
       .send({ familyCode: 'AB23CD45' })
       .expect(200);
 
@@ -104,13 +104,13 @@ describe('rutas de acceso infantil', () => {
     });
 
     const response = await request(limitedApp)
-      .post('/api/child/family/select')
+      .post('/api/child/family/lookup')
       .send({ familyCode: 'AB23CD45' })
       .expect(429);
 
     expect(response.headers['retry-after']).toBe('600');
     expect(response.body).toEqual({
-      error: 'TOO_MANY_REQUESTS',
+      error: 'FAMILY_LOOKUP_RATE_LIMITED',
       retryAfter: 600
     });
     expect(getChildProfilesForFamily).not.toHaveBeenCalled();
@@ -258,7 +258,7 @@ describe('rutas de acceso infantil', () => {
     });
 
     await request(app)
-      .post('/api/child/login')
+      .post('/api/child/pin/verify')
       .send({ profileId: PROFILE_ID, pin: '123456' })
       .expect(200);
 
@@ -269,5 +269,45 @@ describe('rutas de acceso infantil', () => {
       expect.any(String),
       FAMILY_ID
     );
+  });
+
+  test('rechaza buscar otra familia cuando hay una sesión del Guardián', async () => {
+    const guardianSessionMiddleware = (req, res, next) => {
+      req.session = { guardianId: 'guardian-1', sessionRole: 'guardian' };
+      next();
+    };
+    const limiter = { consume: jest.fn().mockResolvedValue({ allowed: true }) };
+    const guardedApp = baseApp.createApp({
+      sessionMiddleware: guardianSessionMiddleware,
+      childPinRateLimiter: {},
+      childFamilySelectionRateLimiter: limiter
+    });
+
+    await request(guardedApp)
+      .post('/api/child/family/lookup')
+      .send({ familyCode: 'AB23CD45' })
+      .expect(403, { error: 'INVALID_SESSION_STATE' });
+
+    expect(limiter.consume).not.toHaveBeenCalled();
+    expect(getChildProfilesForFamily).not.toHaveBeenCalled();
+  });
+
+  test('el PIN sin selección devuelve un error genérico y solicita volver al código', async () => {
+    const noSelectionMiddleware = (req, res, next) => {
+      req.session = { guardianId: 'guardian-1', sessionRole: 'guardian' };
+      next();
+    };
+    const unselectedApp = baseApp.createApp({
+      sessionMiddleware: noSelectionMiddleware,
+      childPinRateLimiter: {},
+      childFamilySelectionRateLimiter: { consume: jest.fn() }
+    });
+
+    await request(unselectedApp)
+      .post('/api/child/pin/verify')
+      .send({ profileId: PROFILE_ID, pin: '123456' })
+      .expect(401, { error: 'INVALID_CREDENTIALS', resetSelection: true });
+
+    expect(authenticateChild).not.toHaveBeenCalled();
   });
 });
