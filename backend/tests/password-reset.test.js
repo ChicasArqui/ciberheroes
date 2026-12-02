@@ -1,3 +1,8 @@
+jest.mock('node:crypto', () => {
+  const crypto = jest.requireActual('node:crypto');
+  return { ...crypto, randomBytes: jest.fn(crypto.randomBytes) };
+});
+
 jest.mock('mongoose', () => ({
   startSession: jest.fn()
 }));
@@ -24,6 +29,7 @@ jest.mock('../src/modules/auth/password-reset-mail.service', () => ({
   sendPasswordResetEmail: jest.fn()
 }));
 
+const { randomBytes } = require('node:crypto');
 const mongoose = require('mongoose');
 const Guardian = require('../src/modules/auth/guardian.model');
 const PasswordResetToken = require('../src/modules/auth/password-reset-token.model');
@@ -33,7 +39,6 @@ const {
   sendPasswordResetEmail
 } = require('../src/modules/auth/password-reset-mail.service');
 const {
-  hashResetToken,
   requestGuardianPasswordReset,
   resetGuardianPassword
 } = require('../src/modules/auth/password-reset.service');
@@ -72,18 +77,22 @@ describe('requestGuardianPasswordReset', () => {
       select: jest.fn().mockResolvedValue({ _id: 'guardian-1' })
     });
 
+    // Independent vector: bytes 00–1f encoded as base64url, then hashed as UTF-8.
+    const seed = Buffer.from('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f', 'hex');
+    const expectedToken = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+    const expectedDigest = 'ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0';
+    randomBytes.mockReturnValueOnce(seed);
+
     await requestGuardianPasswordReset({ email: ' Guardian@Example.com ' });
     await flushBackgroundEmail();
 
+    expect(randomBytes).toHaveBeenCalledWith(32);
+    expect(sendPasswordResetEmail).toHaveBeenCalledTimes(1);
+    expect(sendPasswordResetEmail).toHaveBeenCalledWith(validEmail, expectedToken);
     const [{ tokenHash, guardianId, expiresAt }] = PasswordResetToken.create.mock.calls[0];
-    const [sentEmail, sentToken] = sendPasswordResetEmail.mock.calls[0];
     expect(guardianId).toBe('guardian-1');
-    expect(sentToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(Buffer.from(sentToken, 'base64url')).toHaveLength(32);
-    expect(tokenHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(tokenHash).toBe(hashResetToken(sentToken));
-    expect(tokenHash).not.toBe(sentToken);
-    expect(sentEmail).toBe(validEmail);
+    expect(tokenHash).toBe(expectedDigest);
+    expect(tokenHash).not.toBe(expectedToken);
     expect(expiresAt.getTime()).toBeGreaterThan(Date.now());
     expect(PasswordResetToken.deleteMany).toHaveBeenCalledWith({
       guardianId: 'guardian-1',

@@ -1,4 +1,5 @@
 const os = require('node:os');
+const express = require('express');
 const mongoose = require('mongoose');
 const { MongoStore } = require('connect-mongo');
 const request = require('./helpers/supertest');
@@ -7,7 +8,7 @@ const { createSessionMiddleware } = require('../src/config/session');
 const Guardian = require('../src/modules/auth/guardian.model');
 const Family = require('../src/modules/profiles/family.model');
 const { createAuthRateLimiters } = require('../src/modules/auth/auth-rate-limit');
-const { createRouteRateLimiters, ROUTE_RATE_LIMITS } = require('../src/config/route-rate-limit');
+const { createRouteRateLimiters, ROUTE_RATE_LIMITS, sendRouteRateLimitError } = require('../src/config/route-rate-limit');
 const { ensureAuthIndexes } = require('../src/modules/auth/auth-indexes');
 
 // Activación explícita: una URI de desarrollo existente no debe activar limpieza.
@@ -374,6 +375,47 @@ describeWithMongo('integración real: registro, MongoDB y sesión', () => {
       const entries = await collection.find().toArray();
       expect(entries).toHaveLength(2);
       for (const entry of entries) expect(entry.key).toMatch(/^route_guardianRead:[0-9a-f]{64}$/);
+    } finally {
+      await collection.deleteMany({});
+    }
+  });
+
+  test('OAuth entry shares its HMAC quota across app instances and concurrent requests', async () => {
+    const client = mongoose.connection.getClient();
+    const collection = client.db(mongoose.connection.name).collection('route_oauthStart');
+    const options = {
+      storeClient: client,
+      dbName: mongoose.connection.name,
+      secret: process.env.SESSION_SECRET,
+      renderIngress: true,
+      policies: { ...ROUTE_RATE_LIMITS, oauthStart: { points: 2, duration: 1 } }
+    };
+    const first = createRouteRateLimiters(options);
+    const second = createRouteRateLimiters(options);
+    await Promise.all([first.ready, second.ready]);
+    function createApp(limits) {
+      const app = express();
+      app.get('/oauth', limits.oauthStart, (req, res) => res.sendStatus(204));
+      app.use(sendRouteRateLimitError);
+      return app;
+    }
+    const one = createApp(first);
+    const two = createApp(second);
+    const run = (app, ip) => request(app).get('/oauth').set('CF-Connecting-IP', ip);
+    await collection.deleteMany({});
+    try {
+      const responses = await Promise.all([
+        run(one, '::ffff:192.0.2.85'),
+        run(two, '192.0.2.85'),
+        run(one, '192.0.2.85')
+      ]);
+      expect(responses.map(response => response.status).sort()).toEqual([204, 204, 429]);
+      expect(responses.find(response => response.status === 429).headers['retry-after']).toBe('1');
+      const entry = await collection.findOne();
+      expect(entry.key).toMatch(/^route_oauthStart:[0-9a-f]{64}$/);
+      await run(two, '192.0.2.86').expect(204);
+      await collection.updateOne({ key: entry.key }, { $set: { expire: new Date(0) } });
+      await run(two, '192.0.2.85').expect(204);
     } finally {
       await collection.deleteMany({});
     }

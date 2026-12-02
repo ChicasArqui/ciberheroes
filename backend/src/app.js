@@ -1,5 +1,5 @@
 const express = require('express');
-const { createRouteRateLimiters } = require('./config/route-rate-limit');
+const { createRouteRateLimiters, sendRouteRateLimitError } = require('./config/route-rate-limit');
 const path = require('node:path');
 const { getDatabaseStatus } = require('./config/database');
 const { requireAllowedOrigin } = require('./config/origin');
@@ -98,6 +98,7 @@ function createApp({
     res.status(404).type('text/plain').send('Recurso no encontrado');
   });
 
+  app.use(sendRouteRateLimitError);
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
 

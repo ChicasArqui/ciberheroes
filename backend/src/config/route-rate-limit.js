@@ -1,3 +1,4 @@
+const { rateLimit } = require('express-rate-limit');
 const { createHmac, randomBytes } = require('node:crypto');
 const {
   RateLimiterMemory,
@@ -15,6 +16,65 @@ const ROUTE_RATE_LIMITS = {
   guardianRead: { points: 120, duration: 60 },
   guardianWrite: { points: 30, duration: 900 }
 };
+
+class RouteRateLimitUnavailableError extends Error {}
+
+function sendRouteRateLimitError(error, req, res, next) {
+  if (!(error instanceof RouteRateLimitUnavailableError) || res.headersSent) {
+    return next(error);
+  }
+  return res.status(503).json({ error: 'AUTH_SERVICE_UNAVAILABLE' });
+}
+
+function createRateLimitOptions(limiter, policy, getKey) {
+  return {
+    windowMs: policy.duration * 1000,
+    limit: policy.points,
+    standardHeaders: false,
+    legacyHeaders: false,
+    passOnStoreError: false,
+    // The HMAC key generator uses the application's existing IP normalization.
+    validate: { keyGeneratorIpFallback: false },
+    keyGenerator(req) {
+      try {
+        return getKey(req);
+      } catch {
+        throw new RouteRateLimitUnavailableError();
+      }
+    },
+    store: {
+      async increment(key) {
+        let result;
+        try {
+          result = await limiter.consume(key);
+        } catch (error) {
+          if (!(error instanceof RateLimiterRes)) {
+            throw new RouteRateLimitUnavailableError();
+          }
+          result = error;
+        }
+        return {
+          totalHits: result.consumedPoints,
+          resetTime: new Date(Date.now() + result.msBeforeNext)
+        };
+      },
+      decrement(key) {
+        return limiter.reward(key);
+      },
+      resetKey(key) {
+        return limiter.delete(key);
+      }
+    },
+    handler(req, res) {
+      const retryAfter = Math.max(
+        1,
+        Math.ceil((req.rateLimit.resetTime.getTime() - Date.now()) / 1000)
+      );
+      res.set('Retry-After', String(retryAfter));
+      return res.status(429).json({ error: 'TOO_MANY_REQUESTS', retryAfter });
+    }
+  };
+}
 
 function createRouteRateLimiters({
   storeClient,
@@ -44,36 +104,14 @@ function createRouteRateLimiters({
       indexes.push(limiter.createIndexes());
     }
 
-    return async (req, res, next) => {
-      try {
-        const ip = getClientIp(req, renderIngress);
+    function getKey(req) {
+      const ip = getClientIp(req, renderIngress);
+      return createHmac('sha256', secret)
+        .update(JSON.stringify([name, ip]))
+        .digest('hex');
+    }
 
-        const key = createHmac('sha256', secret)
-          .update(JSON.stringify([name, ip]))
-          .digest('hex');
-
-        await limiter.consume(key);
-        return next();
-      } catch (error) {
-        if (error instanceof RateLimiterRes) {
-          const retryAfter = Math.max(
-            1,
-            Math.ceil(error.msBeforeNext / 1000)
-          );
-
-          res.set('Retry-After', String(retryAfter));
-
-          return res.status(429).json({
-            error: 'TOO_MANY_REQUESTS',
-            retryAfter
-          });
-        }
-
-        return res.status(503).json({
-          error: 'AUTH_SERVICE_UNAVAILABLE'
-        });
-      }
-    };
+    return rateLimit(createRateLimitOptions(limiter, policy, getKey));
   }
 
   return {
@@ -89,6 +127,8 @@ function createRouteRateLimiters({
 }
 
 module.exports = {
+  createRateLimitOptions,
   createRouteRateLimiters,
-  ROUTE_RATE_LIMITS
+  ROUTE_RATE_LIMITS,
+  sendRouteRateLimitError
 };

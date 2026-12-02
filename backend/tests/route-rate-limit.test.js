@@ -4,6 +4,7 @@ const { RateLimiterMemory } = require('rate-limiter-flexible');
 
 const {
   createRouteRateLimiters,
+  sendRouteRateLimitError,
   ROUTE_RATE_LIMITS
 } = require('../src/config/route-rate-limit');
 
@@ -36,6 +37,7 @@ function createTestApp(options = {}) {
     res.sendStatus(200);
   });
 
+  app.use(sendRouteRateLimitError);
   return app;
 }
 

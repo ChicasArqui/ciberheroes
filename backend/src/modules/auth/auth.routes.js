@@ -1,4 +1,5 @@
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const { createRouteRateLimiters } = require('../../config/route-rate-limit');
 const {
   registerGuardianController,
@@ -16,7 +17,8 @@ function createAuthRoutes(rateLimiters, routeLimits = createRouteRateLimiters())
   router.use(passport.initialize());
 
   router.post('/register', rateLimiters.register, registerGuardianController);
-  router.post('/login', rateLimiters.login, loginGuardianController);
+  const loginIpLimit = rateLimit(rateLimiters.loginIpOptions());
+  router.post('/login', loginIpLimit, rateLimiters.login, loginGuardianController);
   router.post(
     '/password-reset/request',
     rateLimiters.passwordReset,

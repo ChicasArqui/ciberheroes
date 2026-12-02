@@ -3,6 +3,7 @@ const { RateLimiterMemory, RateLimiterMongo, RateLimiterRes } = require('rate-li
 const { createTurnstileVerifier } = require('./turnstile.service');
 const { isValidGuardianEmail } = require('./auth.validation');
 const { getClientIp } = require('../../config/client-ip');
+const { createRateLimitOptions } = require('../../config/route-rate-limit');
 
 // Ventanas desde la primera solicitud. Un bloqueo no prolonga la ventana.
 const AUTH_RATE_LIMITS = {
@@ -110,7 +111,6 @@ function createAuthRateLimiters({
     }
     try {
       const ip = getClientIp(req, renderIngress);
-      await loginIp.consume(key(ip));
       // Entradas inválidas gastan cuota de red, pero no oportunidades de contraseña.
       if (!isValidGuardianEmail(req.body?.email) ||
           typeof req.body?.password !== 'string' || !req.body.password) return next();
@@ -169,6 +169,11 @@ function createAuthRateLimiters({
 
   return {
     ready: Promise.all(indexes),
+    loginIpOptions: () => createRateLimitOptions(
+      loginIp,
+      policies.loginIp,
+      req => key(getClientIp(req, renderIngress))
+    ),
     login,
     register,
     passwordReset,
