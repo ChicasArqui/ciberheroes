@@ -25,7 +25,7 @@ const question = {
 };
 
 const attempt = {
-  id: 'intento-1', status: 'ACTIVE', shieldsRemaining: 2, lastFeedback: null, currentQuestion: question
+  id: 'intento-1', status: 'ACTIVE', revision: 0, shieldsRemaining: 2, lastFeedback: null, currentQuestion: question
 };
 
 function showSpace({
@@ -51,6 +51,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -210,7 +211,7 @@ describe('mapa y misión infantil', () => {
     startChildMission.mockResolvedValue({ attempt });
     submitChildMissionAnswer.mockRejectedValueOnce(new Error('network'))
       .mockResolvedValueOnce({
-        attempt: { ...attempt, status: 'PASSED', currentQuestion: null },
+        attempt: { ...attempt, revision: 1, status: 'PASSED', currentQuestion: null },
         correct: true, feedback: 'Protegiste tus datos.', reward: { xp: 50, gems: 20, firstCompletion: true }
       });
     const onRefresh = showSpace();
@@ -223,24 +224,78 @@ describe('mapa y misión infantil', () => {
     expect(screen.getByText('Pista de Pipo')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Pedir ayuda' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('Escudos: 2')).toBeTruthy();
     expect(screen.queryByText(/Ganaste/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Reintentar respuesta' }));
     expect(await screen.findByText('Ganaste 50 XP y 20 gemas.')).toBeTruthy();
     expect(submitChildMissionAnswer.mock.calls[1]).toEqual(submitChildMissionAnswer.mock.calls[0]);
-    expect(submitChildMissionAnswer.mock.calls[0][1].requestId).toEqual(expect.any(String));
+    expect(submitChildMissionAnswer.mock.calls[0][1]).toEqual({
+      questionId: question.id, optionId: 'pedir-ayuda', expectedRevision: 0, requestId: expect.any(String)
+    });
     expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
+  it('sincroniza la pestaña desactualizada y solo usa la revisión nueva al volver a responder', async () => {
+    const user = userEvent.setup();
+    const current = {
+      ...attempt, revision: 1, shieldsRemaining: 1,
+      lastFeedback: { questionId: question.id, optionId: 'contar', correct: false, text: 'Protege tus datos.' }
+    };
+    startChildMission.mockResolvedValue({ attempt });
+    submitChildMissionAnswer
+      .mockRejectedValueOnce(Object.assign(new Error('QUESTION_NOT_CURRENT'), {
+        status: 409, code: 'QUESTION_NOT_CURRENT', attempt: current
+      }))
+      .mockResolvedValueOnce({
+        attempt: { ...current, revision: 2, status: 'PASSED', currentQuestion: null },
+        correct: true, feedback: 'Bien hecho.'
+      });
+    showSpace();
+
+    await openContactModule(user);
+    await user.click(screen.getByRole('button', { name: /Contacto con desconocidos.*Disponible/ }));
+    expect(await screen.findByText('Escudos: 2')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Pedir ayuda' }));
+    expect(await screen.findByText('Escudos: 1')).toBeTruthy();
+    expect(screen.getByText('Última respuesta: Protege tus datos.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reintentar respuesta' })).toBeNull();
+    expect(submitChildMissionAnswer).toHaveBeenCalledOnce();
+    expect(startChildMission).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole('button', { name: 'Pedir ayuda' }));
+    expect(await screen.findByText('Bien hecho.')).toBeTruthy();
+    const [stale, fresh] = submitChildMissionAnswer.mock.calls.map(([, request]) => request);
+    expect(stale.expectedRevision).toBe(0);
+    expect(fresh.expectedRevision).toBe(1);
+    expect(fresh.requestId).not.toBe(stale.requestId);
+  });
+
+  it('envía expectedRevision en el JSON y conserva el intento autorizado del HTTP 409', async () => {
+    const { submitChildMissionAnswer: send } = await vi.importActual('../services/api.js');
+    const current = { ...attempt, revision: 1, shieldsRemaining: 1 };
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      error: 'QUESTION_NOT_CURRENT', attempt: current
+    }), { status: 409, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetch);
+    const request = { questionId: question.id, optionId: 'pedir-ayuda', requestId: 'respuesta-1', expectedRevision: 0 };
+
+    await expect(send(attempt.id, request))
+      .rejects.toMatchObject({ status: 409, code: 'QUESTION_NOT_CURRENT', attempt: current });
+    expect(fetch).toHaveBeenCalledWith(`/api/child/learning/attempts/${attempt.id}/answers`,
+      expect.objectContaining({ method: 'POST', body: JSON.stringify(request), credentials: 'include' }));
   });
 
   it('muestra el fallo, reanuda con los escudos guardados y permite volver a jugar tras agotarlos', async () => {
     const user = userEvent.setup();
     const resumed = {
       ...attempt,
+      revision: 1,
       shieldsRemaining: 1,
       lastFeedback: { questionId: question.id, optionId: 'contar', correct: false, text: 'Protege tus datos.' }
     };
     startChildMission.mockResolvedValueOnce({ attempt: resumed }).mockResolvedValueOnce({ attempt });
     submitChildMissionAnswer.mockResolvedValueOnce({
-      attempt: { ...resumed, status: 'EXHAUSTED', currentQuestion: null, shieldsRemaining: 0 },
+      attempt: { ...resumed, revision: 2, status: 'EXHAUSTED', currentQuestion: null, shieldsRemaining: 0 },
       correct: false,
       feedback: 'Protege tus datos.',
       reward: { xp: 0, gems: 0, firstCompletion: false }

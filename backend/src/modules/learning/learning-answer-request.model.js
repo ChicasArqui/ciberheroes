@@ -2,7 +2,8 @@ const mongoose = require('mongoose');
 
 const requestSchema = new mongoose.Schema({
   questionId: { type: String, required: true },
-  optionId: { type: String, required: true }
+  optionId: { type: String, required: true },
+  expectedRevision: { type: Number, min: 0, required: true, validate: Number.isSafeInteger }
 }, { _id: false });
 
 const answerRequestSchema = new mongoose.Schema({

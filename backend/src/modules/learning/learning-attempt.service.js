@@ -16,6 +16,7 @@ function toAttemptDto(attempt, level) {
     levelId: attempt.levelId,
     catalogVersion: attempt.catalogVersion,
     status: attempt.status,
+    revision: attempt.revision,
     shieldsRemaining: attempt.shieldsRemaining,
     lastFeedback: attempt.lastFeedback,
     currentQuestion: question ? {

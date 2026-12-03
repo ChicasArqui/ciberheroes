@@ -395,12 +395,12 @@ describe('restauración de sesión infantil', () => {
       .mockResolvedValueOnce({ progress: { xp: 100, gems: 7, completedLevelIds: [] } })
       .mockResolvedValue({ progress: { xp: 150, gems: 11, completedLevelIds: ['1'] } });
     const attempt = {
-      id: 'attempt-1', status: 'ACTIVE', shieldsRemaining: 2, lastFeedback: null,
+      id: 'attempt-1', status: 'ACTIVE', revision: 0, shieldsRemaining: 2, lastFeedback: null,
       currentQuestion: { id: 'question-1', text: '¿Qué harías?', options: [{ id: 'a', text: 'Pedir ayuda' }] }
     };
     api.startChildMission.mockResolvedValue({ attempt });
     api.submitChildMissionAnswer.mockResolvedValue({
-      attempt: { ...attempt, shieldsRemaining: 1 },
+      attempt: { ...attempt, revision: 1, shieldsRemaining: 1 },
       correct: false,
       feedback: 'Vuelve a intentarlo.',
       progress: { xp: 50, gems: 20, completedLevelIds: [] }

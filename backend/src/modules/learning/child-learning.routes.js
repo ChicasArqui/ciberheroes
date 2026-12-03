@@ -58,18 +58,19 @@ router.post('/attempts', requireCompletedChildSetup, async (req, res, next) => {
 
 router.post('/attempts/:attemptId/answers', requireCompletedChildSetup, async (req, res, next) => {
   const body = req.body || {};
-  const fields = ['questionId', 'optionId', 'requestId'];
-  const { questionId, optionId, requestId } = body;
+  const fields = ['questionId', 'optionId', 'requestId', 'expectedRevision'];
+  const { questionId, optionId, requestId, expectedRevision } = body;
   const values = [questionId, optionId, requestId];
 
   if (!values.every(value => typeof value === 'string' && value.trim()) ||
+      !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 ||
       Object.keys(body).some(key => !fields.includes(key))) {
     return res.status(400).json({ error: 'INVALID_INPUT' });
   }
 
   try {
     const result = await answerAttempt(req.childProfile._id, req.params.attemptId, {
-      questionId, optionId, requestId
+      questionId, optionId, requestId, expectedRevision
     });
     return res.status(result.status).json(result.body);
   } catch (error) {

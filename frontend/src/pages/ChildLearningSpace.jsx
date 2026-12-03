@@ -266,6 +266,17 @@ export default function ChildLearningSpace({
       onRefresh({ background: result.attempt.status !== 'PASSED' });
 
     } catch (cause) {
+      if (cause.status === 409 && cause.code === 'QUESTION_NOT_CURRENT' &&
+          cause.attempt?.id === mission.attempt.id) {
+        setMission({ level: mission.level, attempt: cause.attempt });
+        setRetry(null);
+        setFeedback(null);
+        setPreviousFeedback(cause.attempt.lastFeedback);
+        setError('La misión se sincronizó con tu progreso actual.');
+        onRefresh({ background: cause.attempt.status !== 'PASSED' });
+        return;
+      }
+
       const canRetry =
         !cause.status ||
         cause.status >= 500 ||
@@ -307,6 +318,7 @@ export default function ChildLearningSpace({
     void sendAnswer({
       optionId,
       questionId: mission.attempt.currentQuestion.id,
+      expectedRevision: mission.attempt.revision,
       requestId: globalThis.crypto.randomUUID()
     });
   }

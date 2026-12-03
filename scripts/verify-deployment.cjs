@@ -2,7 +2,9 @@ const assert = require('node:assert/strict');
 
 async function get(baseUrl, path, contentType) {
   const response = await fetch(new URL(path, baseUrl), {
-    signal: AbortSignal.timeout(10000)
+    signal: AbortSignal.timeout(10000),
+    redirect: 'error',
+    cache: 'no-store'
   });
   assert.equal(response.status, 200, path);
   assert.match(response.headers.get('content-type') || '', contentType, path);
@@ -37,10 +39,13 @@ async function verify(baseUrl, { requireDatabase = false, requireLearningCatalog
 
   for (const path of ['/api/lecciones', '/api/child/learning/modules', '/api/child/me/progress']) {
     const response = await fetch(new URL(path, baseUrl), {
-      signal: AbortSignal.timeout(10000)
+      signal: AbortSignal.timeout(10000),
+      redirect: 'error',
+      cache: 'no-store'
     });
     assert.equal(response.status, 401, path + ' must reject unauthenticated access');
     assert.match(response.headers.get('content-type') || '', /application\/json/, path);
+    assert.equal((await response.json()).error, 'CHILD_AUTHENTICATION_REQUIRED', path);
   }
   console.log('React, /health and the protected learning routes responded successfully.');
 }
