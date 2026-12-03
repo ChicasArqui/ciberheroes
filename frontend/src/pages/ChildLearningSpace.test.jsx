@@ -420,3 +420,50 @@ describe('mapa y misión infantil', () => {
     expect(startChildMission).toHaveBeenCalledWith('desconocidos');
   });
 });
+
+it('abre el siguiente módulo solo cuando el mapa confirmado habilita el nivel', async () => {
+  const user = userEvent.setup();
+  const contact = { id: 'pedir-ayuda', title: 'Pedir ayuda', objective: 'Buscar apoyo.', state: 'AVAILABLE' };
+  const passwords = { id: 'contrasenas', title: 'Tu contraseña es un secreto', state: 'LOCKED' };
+  const makeCatalog = (first, second) => [
+    { id: 'contacto-seguro', title: 'Contacto seguro', levels: [first] },
+    { id: 'contrasenas', title: 'Contraseñas', levels: [second] }
+  ];
+  const profile = { nickname: 'Pipo', avatarId: 'zorro' };
+  const onRefresh = vi.fn();
+  const props = { profile, onRefresh, loadStatus: 'success' };
+  const displayed = { ...attempt, currentQuestion: {
+    ...question, scene: { ...question.scene, addressText: 'premios.example' }
+  } };
+  const secondAttempt = { ...displayed, id: 'intento-2' };
+  startChildMission.mockResolvedValueOnce({ attempt: displayed }).mockResolvedValueOnce({ attempt: secondAttempt });
+  for (const finished of [displayed, secondAttempt]) {
+    submitChildMissionAnswer.mockResolvedValueOnce({
+      attempt: { ...finished, status: 'PASSED', revision: 1, currentQuestion: null },
+      correct: true, feedback: 'Bien hecho.'
+    });
+  }
+
+  const { rerender } = render(<ChildLearningSpace {...props} modules={makeCatalog(contact, passwords)} />);
+  await openContactModule(user);
+  await user.click(screen.getByRole('button', { name: /Pedir ayuda.*Disponible/ }));
+  expect(await screen.findByText('Buscar apoyo.')).toBeTruthy();
+  const address = screen.getByText('premios.example');
+  expect(address.closest('a')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+
+  await user.click(screen.getByRole('button', { name: 'Pedir ayuda' }));
+  expect(await screen.findByRole('heading', { name: '¡Misión completada!' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Siguiente nivel' })).toBeNull();
+
+  rerender(<ChildLearningSpace {...props} modules={makeCatalog(
+    { ...contact, state: 'COMPLETED' }, { ...passwords, state: 'AVAILABLE' }
+  )} />);
+  await user.click(screen.getByRole('button', { name: 'Siguiente nivel' }));
+  expect(startChildMission.mock.calls).toEqual([['pedir-ayuda'], ['contrasenas']]);
+  expect(await screen.findByRole('heading', { name: passwords.title })).toBeTruthy();
+
+  await user.click(screen.getByRole('button', { name: 'Pedir ayuda' }));
+  expect(await screen.findByRole('heading', { name: '¡Misión completada!' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Siguiente nivel' })).toBeNull();
+});

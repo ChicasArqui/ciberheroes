@@ -30,6 +30,7 @@ export default function MissionBoard({
   onAnswer,
   onContinue,
   onRetry,
+  onNext,
   onRestart,
   onMap,
   headingRef
@@ -185,6 +186,17 @@ export default function MissionBoard({
           )}
 
           <div className="learning-result-actions">
+            {passed && onNext && (
+              <button
+                type="button"
+                className="learning-button-purple"
+                onClick={onNext}
+                disabled={busy}
+              >
+                Siguiente nivel
+                <ArrowRight size={20} />
+              </button>
+            )}
             <button
               type="button"
               className="learning-button-purple"

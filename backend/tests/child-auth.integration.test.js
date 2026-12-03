@@ -846,6 +846,9 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     invalid.modules[0].levels[0].requiresLevelIds = [];
     invalid.modules[0].levels[0].questions[0].correctOptionId = 'inexistente';
     expect(() => validateLearningCatalog(invalid)).toThrow('Nivel inválido: desconocidos');
+    invalid.modules[0].levels[0].questions[0] = structuredClone(catalog.modules[0].levels[0].questions[0]);
+    invalid.modules[0].levels[0].questions[0].scene.addressText = 'https://premios.example';
+    expect(() => validateLearningCatalog(invalid)).toThrow('Nivel inválido: desconocidos');
     expect(await publishLearningCatalog(db, catalog)).toBe(true);
     await child.get(mapUrl).expect('Cache-Control', 'no-store').expect(200)
       .expect(({ body }) => expect(body.progress).toEqual(emptyProgress));
@@ -861,12 +864,17 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const reference = levels.filter(level => ['desconocidos', 'regalos', 'contrasenas'].includes(level.id));
     expect(reference.map(({ id, initialShields, reward }) => [id, initialShields, reward.xp, reward.gems]))
       .toEqual([['desconocidos', 2, 50, 20], ['regalos', 3, 75, 35], ['contrasenas', 2, 100, 45]]);
+    for (const level of levels.filter(level => !reference.includes(level))) {
+      expect(level).toMatchObject({ initialShields: 2, reward: { xp: 50, gems: 20 } });
+    }
     const start = levelId => child.post(`${base}/attempts`).send({ levelId });
     let xp = 0;
     let gems = 0;
     const completed = [];
 
     for (const [index, level] of levels.entries()) {
+      const latestUrl = `${base}/levels/${level.id}/attempt`;
+      const next = levels[index + 1];
       const map = await child.get(`${base}/modules`).expect(200);
       expect(map.body.catalogVersion).toBe(catalog._id);
       expect(map.body.progress).toEqual({ xp, gems, completedLevelIds: completed });
@@ -874,12 +882,13 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       expect(map.body.modules.flatMap(module => module.levels).map(entry => entry.state))
         .toEqual(levels.map((_, position) => position < index ? 'COMPLETED' :
           position === index ? 'AVAILABLE' : 'LOCKED'));
-      if (index + 1 < levels.length) {
-        await start(levels.at(index + 1).id).expect(409, { error: 'LEVEL_LOCKED' });
+      if (next) {
+        await start(next.id).expect(409, { error: 'LEVEL_LOCKED' });
       }
 
       let result = await start(level.id).expect(201);
       const attempt = result.body.attempt;
+      expect(attempt).toMatchObject({ status: 'ACTIVE', catalogVersion: catalog._id, shieldsRemaining: level.initialShields });
       const answer = (question, optionId, requestId) => child
         .post(`${base}/attempts/${attempt.id}/answers`)
         .send({ questionId: question.id, optionId, requestId, expectedRevision: result.body.attempt.revision });
@@ -889,12 +898,19 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       expect(result.body).toMatchObject({ correct: false, feedback: wrong.feedback });
       expect(result.body.attempt.shieldsRemaining).toBe(level.initialShields - 1);
       expect((await start(level.id).expect(200)).body.attempt).toEqual(result.body.attempt);
+      expect((await child.get(latestUrl).expect(200)).body.attempt).toEqual(result.body.attempt);
 
       for (const question of level.questions) {
-        expect(result.body.attempt.currentQuestion).toMatchObject({ id: question.id, hints: question.hints });
-        expect(result.body.attempt.currentQuestion).not.toHaveProperty('correctOptionId');
+        expect(result.body.attempt.currentQuestion).toEqual({
+          id: question.id,
+          text: question.text,
+          scene: question.scene,
+          hints: question.hints,
+          options: question.options.map(({ id, text }) => ({ id, text }))
+        });
         result = await answer(question, question.correctOptionId, question.id).expect(200);
         expect(result.body.correct).toBe(true);
+        expect(result.body.feedback).toBe(question.options.find(option => option.id === question.correctOptionId).feedback);
       }
       xp += level.reward.xp;
       gems += level.reward.gems;
@@ -902,6 +918,16 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       expect(result.body.attempt).toMatchObject({ status: 'PASSED', currentQuestion: null });
       expect(result.body.reward).toEqual({ ...level.reward, firstCompletion: true });
       expect(result.body.progress).toEqual({ xp, gems, completedLevelIds: completed });
+      expect((await child.get(latestUrl).expect(200)).body.attempt).toEqual(result.body.attempt);
+      await child.get('/api/child/me/progress').expect(200, {
+        progress: { xp, gems, completedLevelIds: completed }
+      });
+      await child.get(mapUrl).expect(200).expect(({ body }) => {
+        expect(body.progress).toEqual({ xp, gems, completedLevelIds: completed });
+        expect(body.modules.flatMap(module => module.levels).map(entry => entry.state))
+          .toEqual(levels.map((_, position) => position <= index ? 'COMPLETED' :
+            position === index + 1 ? 'AVAILABLE' : 'LOCKED'));
+      });
     }
 
     await child.get(mapUrl).expect(200)
@@ -920,8 +946,34 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .toBe(true);
     expect(await publishLearningCatalog(db, catalog)).toBe(false);
     expect(await db.collection('learning_catalogs').findOne({ _id: catalog._id })).toEqual(published);
-    expect(await childProgress.findOne({ _id: profileId }))
-      .toMatchObject({ xp, gems: availableGems, completedLevelIds: completed });
+    const savedProgress = await childProgress.findOne({ _id: profileId });
+    const expectedProgress = { xp, gems: availableGems, completedLevelIds: completed };
+    expect(savedProgress).toMatchObject(expectedProgress);
+
+    const [replayLevel] = levels;
+    const replay = () => fresh.post(`${base}/attempts`).send({ levelId: replayLevel.id });
+    const { body: { attempt: historical } } = await replay().expect(201);
+    expect(historical.catalogVersion).toBe(catalog._id);
+    const newer = { ...catalog, _id: 'us05-v3' };
+    expect(await publishLearningCatalog(db, newer)).toBe(true);
+    expect(await db.collection('learning_catalogs').findOne({ _id: catalog._id })).toEqual(published);
+    await fresh.get(mapUrl).expect(200).expect(({ body }) => {
+      expect(body.catalogVersion).toBe(newer._id);
+      expect(body.progress).toEqual(expectedProgress);
+    });
+    expect((await replay().expect(200)).body.attempt).toEqual(historical);
+
+    let continued = historical;
+    for (const question of replayLevel.questions) {
+      const { body } = await fresh.post(`${base}/attempts/${historical.id}/answers`)
+        .send({ questionId: question.id, optionId: question.correctOptionId, requestId: question.id, expectedRevision: continued.revision })
+        .expect(200);
+      expect(body.reward).toEqual({ xp: 0, gems: 0, firstCompletion: false });
+      expect(body.progress).toEqual(expectedProgress);
+      continued = body.attempt;
+    }
+    expect(continued).toMatchObject({ status: 'PASSED', catalogVersion: catalog._id });
+    expect(await childProgress.findOne({ _id: profileId })).toEqual(savedProgress);
   }, 60000);
 
   async function registerGuardian(email) {
