@@ -1,0 +1,14 @@
+# CIB-24 · Validación focalizada de 9b7070b
+
+[Render Dev](https://miapp-dev-0pav.onrender.com/) · [SHA 9b7070b6ffe90f1a3b57eb44d865e169825320d0](https://github.com/ChicasArqui/ciberheroes/commit/9b7070b6ffe90f1a3b57eb44d865e169825320d0) · [PR #35](https://github.com/ChicasArqui/ciberheroes/pull/35) · [Workflow #430](https://github.com/ChicasArqui/ciberheroes/actions/runs/47168169775)
+
+| Caso | Resultado | Estado |
+| --- | --- | --- |
+| DEV-01 | El workflow #430 y el smoke pasaron. Dev sirvió el mismo SHA antes y después del navegador y en la comprobación final. MongoDB conectado y catálogo publicado. [Salud y dimensiones](guardian-dev.json) · [Smoke](smoke-dev.txt) | PASS |
+| A11Y-02 | Sin desplazamiento horizontal ni controles recortados en los seis escenarios. El CSS servido incluye el arreglo del PR #35. [Mediciones y capturas](guardian-dev.json) | PASS en Dev |
+| A11Y-03 | Chrome confirmó zoom nativo al 200 %. El ancho útil y el ancho del contenido fueron 712 px CSS. Los controles comprobados conservaron el foco visible. [Captura](capturas/guardian-zoom-200.png) | PASS en Dev |
+| A11Y-06 | Copiar, crear, editar, renovar, eliminar y salir alcanzables con Tab y foco visible en los seis escenarios. Los formularios de alta, edición y renovación se abrieron y cerraron con teclado. Se canceló el diálogo de eliminación. Se cerró sesión con Enter al 200 % y la consulta familiar con la sesión anterior pasó de 200 a 401. [Evidencia](guardian-dev.json) | PASS en Dev |
+| A11Y-05 | El entorno de control interactivo de Windows no inició. Faltan el nombre y rol anunciados por NVDA en escritorio y móvil para cinco controles del panel. [Comprobación manual](informe-tecnico-cib24.md#prueba-manual-de-nvda) | PENDING |
+| SEG-02 | El código familiar de la maqueta de CIB-19 devolvió 400 INVALID_INPUT sobre 41cb698. La contraseña de ejemplo continúa enmascarada y no se encontró un par fijo documentado. Falta que la autora confirme si existía un acceso fijo y, si lo había, verificar su rechazo. [Maqueta](https://linear.app/ciberheroes/issue/CIB-19/cuenta-real-del-guardian-y-creacion-de-familia) · [Rechazo sanitizado](../41cb698/zap-pasivo-41cb698.json) | PARCIAL |
+| DEV-02 | El workflow usa hooks separados de Dev y Prod. /health confirma conectividad. Falta confirmación del equipo de Render de que ambos entornos apuntan a bases de datos distintas. [Workflow](https://github.com/ChicasArqui/ciberheroes/actions/runs/47168169775) | PENDING |
+| DAST-01 | Se conserva el informe pasivo de 41cb698. En 9b7070b se verificó la cabecera de la portada, que sigue sin HSTS. No se encontró una decisión del equipo sobre el tratamiento de HSTS en Linear, los PR #34 y #35 o el informe anterior. [ZAP de 41cb698](../41cb698/zap-pasivo-41cb698.json) · [Cabecera verificada en 9b7070b](guardian-dev.json) | Ejecución histórica PASS. Decisión HSTS pendiente |

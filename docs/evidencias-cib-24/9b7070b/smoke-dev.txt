@@ -1,0 +1,6 @@
+URL: https://miapp-dev-0pav.onrender.com
+EXPECTED_COMMIT: 9b7070b6ffe90f1a3b57eb44d865e169825320d0
+Comando: node scripts/verify-deployment.cjs https://miapp-dev-0pav.onrender.com --require-database --require-learning-catalog
+Salida: React, /health and the protected learning routes responded successfully.
+Código de salida: 0.
+Portada, JavaScript y CSS respondieron 200. Las peticiones anónimas de /api/lecciones y /api/child/learning/modules respondieron 401 CHILD_AUTHENTICATION_REQUIRED.

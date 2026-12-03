@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | `dac2c6a37995b0168e7d7ce399023b85bc9c4daf` | [#406](https://github.com/ChicasArqui/ciberheroes/actions/runs/47099805703) | Histórica. 69 comprobaciones HTTP aprobadas, nueve capturas sanitizadas, matriz e informe técnico. |
 | `41cb698ebe4c6022fd93ca225406dae753dc7ffa` | [#411](https://github.com/ChicasArqui/ciberheroes/actions/runs/47121324238) | Verificación de Dev aprobada en el reintento. 69 comprobaciones HTTP aprobadas, 12 capturas sanitizadas y hallazgos de accesibilidad. |
+| `9b7070b6ffe90f1a3b57eb44d865e169825320d0` | [#430](https://github.com/ChicasArqui/ciberheroes/actions/runs/47168169775) | Smoke y validación del panel del Guardián después del PR #35. |
 
 ## Ejecución histórica · dac2c6a
 
@@ -20,6 +21,10 @@ Las capturas de recarga muestran la sesión restaurada mientras se cargaban las 
 
 [Informe](41cb698/informe-tecnico-cib24.md) · [Matriz](41cb698/matriz-cib24.md) · [Capturas](41cb698/capturas) · [Historial del despliegue](41cb698/estado-candidato.md)
 
-La regresión pasó. La revisión del 3 de diciembre confirmó el mismo SHA y verificó los estados vacío, de carga y de error del panel. A11Y-02 quedó corregido en el build local y pendiente en Dev. La observación pasiva de ZAP quedó registrada. Siguen pendientes los anuncios del lector de pantalla, el par exacto de inicio de sesión del Guardián de maqueta y la confirmación de la separación de la base Dev. [Informe pasivo](41cb698/zap-pasivo-41cb698.json). [Estados UI y comprobaciones de SHA](41cb698/estados-ui-cib24.json) · [Validación del parche local](parche-local-guardian/validacion-local.json).
+La regresión pasó. La revisión del 3 de diciembre confirmó el mismo SHA y verificó los estados vacío, de carga y de error del panel. En ese candidato, A11Y-02 quedó corregido en el build local. La validación en Dev se completó en 9b7070b. La observación pasiva de ZAP quedó registrada. Siguen pendientes los anuncios del lector de pantalla, el par exacto de inicio de sesión del Guardián de maqueta y la confirmación de la separación de la base Dev. [Informe pasivo](41cb698/zap-pasivo-41cb698.json). [Estados UI y comprobaciones de SHA](41cb698/estados-ui-cib24.json) · [Validación del parche local](parche-local-guardian/validacion-local.json).
 
 [Seguimiento de accesibilidad del Guardián](41cb698/seguimiento-accesibilidad.md). Incluye el origen del desbordamiento, medidas al 200 %, la comprobación de lector de pantalla y los casos para el nuevo SHA.
+
+## Verificación del parche CSS en Dev · 9b7070b
+
+A11Y-02 y el zoom nativo al 200 % pasaron con el CSS desplegado. Dev mantuvo el mismo SHA durante la prueba. [Matriz](9b7070b/matriz-cib24.md) · [Informe](9b7070b/informe-tecnico-cib24.md) · [Datos y capturas](9b7070b/guardian-dev.json) · [Smoke](9b7070b/smoke-dev.txt)
