@@ -8,6 +8,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: "Full commit SHA accepted and verified in Dev"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -19,6 +24,17 @@ jobs:
     timeout-minutes: 15
 
     steps:
+      - name: Confirm production candidate matches this run
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main || "$CANDIDATE_SHA" != "$WORKFLOW_SHA" ]]; then
+            echo "::error::Run this workflow from main with the full SHA accepted in Dev. The SHA must match the commit checked out by this run."
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v6
 
@@ -164,10 +180,24 @@ jobs:
     needs: [test-build, smoke-test]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     environment: production
+    concurrency:
+      group: production-deployment
+      cancel-in-progress: false
+    env:
+      PROD_URL: https://miapp-ou90.onrender.com
+      EXPECTED_COMMIT: ${{ inputs.candidate_sha }}
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
       - name: Trigger Render production deploy
         env:
           RENDER_PROD_HOOK: ${{ secrets.RENDER_PROD_HOOK }}
@@ -178,5 +208,27 @@ jobs:
           fi
 
           curl --fail --silent --show-error --max-time 60 \
-            --request POST "$RENDER_PROD_HOOK" \
+            --request POST --get \
+            --data-urlencode "ref=$EXPECTED_COMMIT" "$RENDER_PROD_HOOK" \
             --output /dev/null
+
+      - name: Verify production access MVP
+        run: |
+          for i in $(seq 1 12); do
+            if node scripts/verify-deployment.cjs "$PROD_URL" --require-database --require-https; then
+              {
+                echo "### Production access MVP smoke check passed"
+                echo
+                echo "- URL: $PROD_URL"
+                echo "- Commit: $EXPECTED_COMMIT"
+                echo "- Checks: HTTPS, React assets, /health with the expected commit, MongoDB connection and anonymous API rejection."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$i" -lt 12 ]; then
+              sleep 10
+            fi
+          done
+
+          echo "::error::Production did not serve the expected commit and pass the smoke checks before the timeout."
+          exit 1
