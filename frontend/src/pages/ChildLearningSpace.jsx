@@ -85,6 +85,10 @@ export default function ChildLearningSpace({
   const navigationBusy = busy || loadStatus === 'loading';
   const accountBusy = navigationBusy || isRetrying;
   const mapReady = loadStatus === 'success' && modules.length > 0;
+  const missionIndex = levels.findIndex(level => level.id === mission?.level.id);
+  const followingLevel = mapReady && attemptStatus === 'PASSED' && missionIndex >= 0
+    ? levels[missionIndex + 1]
+    : undefined;
   let catalogStatus = null;
 
   if (loadStatus === 'loading' || loadStatus === 'idle') {
@@ -481,6 +485,7 @@ export default function ChildLearningSpace({
               headingRef={missionHeadingRef}
               onContinue={continueMission}
               onRetry={() => void sendAnswer(retry)}
+              onNext={followingLevel?.state === 'AVAILABLE' || followingLevel?.state === 'COMPLETED' ? () => void openMission(followingLevel, { restart: followingLevel.state === 'COMPLETED' }) : undefined}
               onRestart={() =>
                 void openMission(mission.level, {
                   restart: true
