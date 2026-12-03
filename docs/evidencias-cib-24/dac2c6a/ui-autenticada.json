@@ -1,0 +1,54 @@
+[
+  {
+    "role": "Guardián",
+    "fixture": "A",
+    "viewport": 1440,
+    "scroll": 1425,
+    "heading": "¡Estos son tus CiberHéroes!",
+    "capture": "capturas/escritorio-guardian-panel-sanitizado.png"
+  },
+  {
+    "role": "CiberHéroe",
+    "fixture": "A",
+    "viewport": 1440,
+    "scroll": 1440,
+    "heading": "¡Acceso confirmado!",
+    "capture": "capturas/escritorio-ciberheroe-confirmacion.png"
+  },
+  {
+    "role": "CiberHéroe",
+    "fixture": "A",
+    "recarga": true,
+    "viewport": 1440,
+    "scroll": 1440,
+    "heading": "¡Hola, C24 Cometa 46391f!",
+    "capture": "capturas/escritorio-ciberheroe-recarga.png"
+  },
+  {
+    "role": "CiberHéroe",
+    "fixture": "A",
+    "logoutStatus": 200
+  },
+  {
+    "role": "CiberHéroe",
+    "fixture": "B",
+    "viewport": 390,
+    "scroll": 390,
+    "heading": "¡Acceso confirmado!",
+    "capture": "capturas/movil-ciberheroe-confirmacion.png"
+  },
+  {
+    "role": "CiberHéroe",
+    "fixture": "B",
+    "recarga": true,
+    "viewport": 390,
+    "scroll": 390,
+    "heading": "¡Hola, C24 Faro 46391f!",
+    "capture": "capturas/movil-ciberheroe-recarga.png"
+  },
+  {
+    "role": "CiberHéroe",
+    "fixture": "B",
+    "logoutStatus": 200
+  }
+]
