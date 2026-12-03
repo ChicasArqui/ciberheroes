@@ -30,22 +30,10 @@ function toAttemptDto(attempt, level) {
 }
 
 async function startOrResumeAttempt(profileId, levelId) {
-  const catalogs = mongoose.connection.db.collection('learning_catalogs');
   const activeFilter = { profileId, levelId, status: 'ACTIVE' };
   const existing = await LearningAttempt.findOne(activeFilter).lean();
 
-  async function resume(attempt) {
-    const savedCatalog = await catalogs.findOne({ _id: attempt.catalogVersion });
-    const savedLevel = findLevel(savedCatalog, attempt.levelId);
-
-    if (!savedLevel?.questions?.[attempt.questionIndex]) {
-      return { status: 503, body: { error: 'LEARNING_SERVICE_UNAVAILABLE' } };
-    }
-
-    return { status: 200, body: { attempt: toAttemptDto(attempt, savedLevel) } };
-  }
-
-  if (existing) return resume(existing);
+  if (existing) return readSavedAttempt(existing);
 
   const catalog = await findPublishedLearningCatalog(mongoose.connection.db);
   if (!catalog) {
@@ -78,8 +66,36 @@ async function startOrResumeAttempt(profileId, levelId) {
 
     const winner = await LearningAttempt.findOne(activeFilter).lean();
     if (!winner) throw error;
-    return resume(winner);
+    return readSavedAttempt(winner);
   }
 }
 
-module.exports = { startOrResumeAttempt, findLevel, toAttemptDto };
+async function readSavedAttempt(attempt) {
+  if (attempt.status !== 'ACTIVE') {
+    return { status: 200, body: { attempt: toAttemptDto(attempt) } };
+  }
+
+  const savedCatalog = await mongoose.connection.db.collection('learning_catalogs')
+    .findOne({ _id: attempt.catalogVersion });
+  const savedLevel = findLevel(savedCatalog, attempt.levelId);
+  if (!savedLevel?.questions?.[attempt.questionIndex]) {
+    return { status: 503, body: { error: 'LEARNING_SERVICE_UNAVAILABLE' } };
+  }
+
+  return { status: 200, body: { attempt: toAttemptDto(attempt, savedLevel) } };
+}
+
+async function getLatestAttempt(profileId, levelId) {
+  const attempt = await LearningAttempt.findOne({ profileId, levelId })
+    .sort({ createdAt: -1, _id: -1 })
+    .lean();
+  if (attempt) return readSavedAttempt(attempt);
+
+  const catalog = await findPublishedLearningCatalog(mongoose.connection.db);
+  if (!catalog) return { status: 503, body: { error: 'LEARNING_SERVICE_UNAVAILABLE' } };
+  if (!findLevel(catalog, levelId)) return { status: 404, body: { error: 'LEVEL_NOT_FOUND' } };
+
+  return { status: 200, body: { attempt: null } };
+}
+
+module.exports = { startOrResumeAttempt, getLatestAttempt, findLevel, toAttemptDto };

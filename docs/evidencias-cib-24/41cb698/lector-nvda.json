@@ -1,0 +1,60 @@
+{
+  "sha": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+  "tool": "NVDA 2026.3.2 + Chrome en Windows",
+  "results": [
+    {
+      "viewport": "1440x900",
+      "documentFocused": true,
+      "speech": [
+        {
+          "label": "Cerrar sesión",
+          "matched": false
+        },
+        {
+          "label": "Copiar código familiar",
+          "matched": false
+        },
+        {
+          "label": "Crear perfil",
+          "matched": false
+        },
+        {
+          "label": "Editar perfil",
+          "matched": false
+        },
+        {
+          "label": "Renovar PIN",
+          "matched": false
+        }
+      ]
+    },
+    {
+      "viewport": "390x844",
+      "documentFocused": true,
+      "speech": [
+        {
+          "label": "Cerrar sesión",
+          "matched": false
+        },
+        {
+          "label": "Copiar código familiar",
+          "matched": false
+        },
+        {
+          "label": "Crear perfil",
+          "matched": false
+        },
+        {
+          "label": "Editar perfil",
+          "matched": false
+        },
+        {
+          "label": "Renovar PIN",
+          "matched": false
+        }
+      ]
+    }
+  ],
+  "initialized": true,
+  "speechOutputLogged": true
+}

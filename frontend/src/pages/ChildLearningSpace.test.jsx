@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChildLearningSpace from './ChildLearningSpace.jsx';
-import { startChildMission, submitChildMissionAnswer } from '../services/api.js';
+import { getLatestChildMissionAttempt, startChildMission, submitChildMissionAnswer } from '../services/api.js';
 
 vi.mock('../services/api.js', async (importOriginal) => ({
   ...await importOriginal(),
+  getLatestChildMissionAttempt: vi.fn(),
   startChildMission: vi.fn(),
   submitChildMissionAnswer: vi.fn()
 }));
@@ -50,6 +51,7 @@ function showSpace({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  getLatestChildMissionAttempt.mockResolvedValue({ attempt: null });
 });
 
 afterEach(() => {
@@ -272,6 +274,87 @@ describe('mapa y misión infantil', () => {
       questionId: question.id, optionId: 'pedir-ayuda', expectedRevision: 0, requestId: expect.any(String)
     });
     expect(onRefresh).toHaveBeenCalledOnce();
+    expect(onRefresh).toHaveBeenCalledWith({ background: false });
+  });
+
+  it('conserva la confirmación del reintento y continúa desde la revisión vigente', async () => {
+    const user = userEvent.setup();
+    const receipt = {
+      attempt: {
+        ...attempt, revision: 1,
+        currentQuestion: { ...question, id: 'segunda', text: 'Pregunta intermedia' }
+      },
+      correct: true,
+      feedback: 'La primera respuesta quedó guardada.',
+      reward: { xp: 0, gems: 0, firstCompletion: false }
+    };
+    const latest = {
+      ...attempt, revision: 3, shieldsRemaining: 1,
+      currentQuestion: { ...question, id: 'tercera', text: 'Pregunta vigente' },
+      lastFeedback: { text: 'Respuesta guardada en otra pestaña.' }
+    };
+    getLatestChildMissionAttempt.mockResolvedValueOnce({ attempt })
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ attempt: latest });
+    submitChildMissionAnswer.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(receipt);
+    const onRefresh = showSpace();
+
+    await openContactModule(user);
+    await user.click(screen.getByRole('button', { name: /Contacto con desconocidos.*Disponible/ }));
+    await user.click(await screen.findByRole('button', { name: 'Pedir ayuda' }));
+    await user.click(await screen.findByRole('button', { name: 'Reintentar respuesta' }));
+    expect(await screen.findByText(receipt.feedback)).toBeTruthy();
+    expect(submitChildMissionAnswer.mock.calls[1]).toEqual(submitChildMissionAnswer.mock.calls[0]);
+
+    await user.click(screen.getByRole('button', { name: 'Continuar aventura' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText(receipt.feedback)).toBeTruthy();
+    expect(screen.queryByText('Pregunta intermedia')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Continuar aventura' }));
+    expect(await screen.findByText('Pregunta vigente')).toBeTruthy();
+    expect(screen.getByText('Escudos: 1')).toBeTruthy();
+    expect(screen.queryByText('Pregunta intermedia')).toBeNull();
+    expect(getLatestChildMissionAttempt.mock.calls).toEqual(Array(3).fill(['desconocidos']));
+    expect(startChildMission).not.toHaveBeenCalled();
+    expect(submitChildMissionAnswer).toHaveBeenCalledTimes(2);
+    expect(onRefresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('permite reenviar la respuesta pendiente tras volver al módulo y reabrir la misión', async () => {
+    const user = userEvent.setup();
+    const saved = {
+      ...attempt, revision: 1,
+      currentQuestion: { ...question, id: 'segunda', text: 'Siguiente pregunta' }
+    };
+    getLatestChildMissionAttempt
+      .mockResolvedValueOnce({ attempt })
+      .mockResolvedValueOnce({ attempt })
+      .mockResolvedValueOnce({ attempt: saved });
+    submitChildMissionAnswer.mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ attempt: saved, correct: true, feedback: 'Respuesta guardada.' });
+    showSpace();
+
+    await openContactModule(user);
+    const levelButton = { name: /Contacto con desconocidos.*Disponible/ };
+    await user.click(screen.getByRole('button', levelButton));
+    await user.click(await screen.findByRole('button', { name: 'Pedir ayuda' }));
+    expect(await screen.findByRole('button', { name: 'Reintentar respuesta' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Volver al módulo' }));
+    await user.click(screen.getByRole('button', levelButton));
+    const retry = await screen.findByRole('button', { name: 'Reintentar respuesta' });
+    expect(retry.disabled).toBe(false);
+    expect(screen.getByRole('alert').textContent).toContain('respuesta pendiente');
+    expect(screen.getByRole('button', { name: 'Pedir ayuda' }).disabled).toBe(true);
+
+    await user.click(retry);
+    expect(await screen.findByText('Respuesta guardada.')).toBeTruthy();
+    expect(submitChildMissionAnswer).toHaveBeenCalledTimes(2);
+    expect(submitChildMissionAnswer.mock.calls[1]).toEqual(submitChildMissionAnswer.mock.calls[0]);
+    await user.click(screen.getByRole('button', { name: 'Continuar aventura' }));
+    expect(await screen.findByText('Siguiente pregunta')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pedir ayuda' }).disabled).toBe(false);
   });
 
   it('sincroniza la pestaña desactualizada y solo usa la revisión nueva al volver a responder', async () => {
@@ -332,7 +415,8 @@ describe('mapa y misión infantil', () => {
       shieldsRemaining: 1,
       lastFeedback: { questionId: question.id, optionId: 'contar', correct: false, text: 'Protege tus datos.' }
     };
-    startChildMission.mockResolvedValueOnce({ attempt: resumed }).mockResolvedValueOnce({ attempt });
+    getLatestChildMissionAttempt.mockResolvedValueOnce({ attempt: resumed });
+    startChildMission.mockResolvedValueOnce({ attempt });
     submitChildMissionAnswer.mockResolvedValueOnce({
       attempt: { ...resumed, revision: 2, status: 'EXHAUSTED', currentQuestion: null, shieldsRemaining: 0 },
       correct: false,
@@ -345,6 +429,8 @@ describe('mapa y misión infantil', () => {
     await user.click(screen.getByRole('button', { name: /Contacto con desconocidos.*Disponible/ }));
     expect(await screen.findByText('Escudos: 1')).toBeTruthy();
     expect(screen.getByText(/Última respuesta: Protege tus datos/)).toBeTruthy();
+    expect(getLatestChildMissionAttempt).toHaveBeenCalledWith('desconocidos');
+    expect(startChildMission).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Pedir ayuda' }));
     expect(await screen.findByRole('heading', { name: '¡Recarga tus escudos!' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('Protege tus datos.');
@@ -352,6 +438,24 @@ describe('mapa y misión infantil', () => {
 
     await user.click(screen.getByRole('button', { name: 'Volver a intentar' }));
     expect(await screen.findByText('Escudos: 2')).toBeTruthy();
-    expect(startChildMission).toHaveBeenCalledTimes(2);
+    expect(startChildMission).toHaveBeenCalledOnce();
+  });
+
+  it('muestra un intento ya completado al volver a abrirlo y solo crea otro al pedirlo', async () => {
+    const user = userEvent.setup();
+    const saved = { ...attempt, status: 'PASSED', revision: 1, currentQuestion: null };
+    getLatestChildMissionAttempt.mockResolvedValue({ attempt: saved });
+    startChildMission.mockResolvedValue({ attempt });
+    showSpace();
+
+    await openContactModule(user);
+    await user.click(screen.getByRole('button', { name: /Contacto con desconocidos.*Disponible/ }));
+    expect(await screen.findByRole('heading', { name: '¡Misión completada!' })).toBeTruthy();
+    expect(screen.queryByText(/Ganaste/)).toBeNull();
+    expect(startChildMission).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Jugar otra vez' }));
+    expect(await screen.findByText('¿Qué harías?')).toBeTruthy();
+    expect(startChildMission).toHaveBeenCalledWith('desconocidos');
   });
 });

@@ -25,7 +25,6 @@ const {
   getChildRedemptionReceiptController,
   updateChildPersonalizationController
 } = require('./child-profile.controller');
-const { getChildProgress } = require('../learning/learning-progress');
 
 function familySelectionRateLimit(rateLimiter) {
   return async (req, res, next) => {
@@ -114,14 +113,6 @@ function createChildAuthRoutes(
     requireCompletedChildSetup,
     updateChildPersonalizationController
   );
-  router.get('/me/progress', requireCompletedChildSetup, async (req, res, next) => {
-    try {
-      const progress = await getChildProgress(req.childProfile._id);
-      return res.json({ progress });
-    } catch (error) {
-      return next(error);
-    }
-  });
 
   router.post('/login', (req, res, next) => {
     res.locals.childPinRateLimiter = childPinRateLimiter;

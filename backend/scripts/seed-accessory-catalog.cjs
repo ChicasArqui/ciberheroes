@@ -64,6 +64,10 @@ function resolveSeedTarget({
     throw new Error('El seed remoto requiere un servidor remoto y credenciales MongoDB.');
   }
 
+  if (databaseName !== 'ciberheroes_dev') {
+    throw new Error('El seed remoto solo permite la base ciberheroes_dev.');
+  }
+
   const tls = target.searchParams.get('tls') ?? target.searchParams.get('ssl');
   if (
     (target.protocol === 'mongodb:' && tls?.toLowerCase() !== 'true') ||
@@ -95,20 +99,25 @@ async function seed(options = {}) {
       serverSelectionTimeoutMS: 5000,
       ...(target.remote ? {} : { directConnection: true })
     });
-    const collection = mongoose.connection.db.collection('accessory_catalog');
+    const db = mongoose.connection.db;
+    if (db.databaseName !== target.databaseName) {
+      throw new Error('La base conectada no coincide con el destino confirmado.');
+    }
+    const collection = db.collection('accessory_catalog');
     const operations = accessories.map(accessory => {
       const { _id, ...fields } = accessory;
       return {
         updateOne: {
           filter: { _id },
-          update: { $set: fields },
+          update: { $setOnInsert: fields },
           upsert: true
         }
       };
     });
-    await collection.bulkWrite(operations, { ordered: true });
+    const result = await collection.bulkWrite(operations, { ordered: true });
+    const present = await collection.countDocuments({ _id: { $in: accessories.map(item => item._id) } });
     console.log(
-      `Catálogo de ${accessories.length} accesorios publicado en ${target.databaseName} (${target.remote ? 'remoto' : 'local'}).`
+      `Catálogo en ${db.databaseName}: ${present}/${accessories.length} presentes, ${result.upsertedCount} insertados.`
     );
   } finally {
     await mongoose.disconnect();
@@ -117,7 +126,9 @@ async function seed(options = {}) {
 
 if (require.main === module) {
   seed().catch(error => {
-    console.error(error.message);
+    console.error(error.name === 'Error' && !error.cause
+      ? error.message
+      : 'Falló la publicación del catálogo. Revisa la conexión y los permisos de MongoDB.');
     process.exitCode = 1;
   });
 }

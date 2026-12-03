@@ -1,0 +1,30 @@
+{
+  "sha": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+  "mode": "gesto simulado de ampliación táctil en Chrome",
+  "baseline": {
+    "scale": 1,
+    "visualWidth": 390,
+    "clientWidth": 390,
+    "scrollWidth": 394
+  },
+  "atZoom": {
+    "scale": 2,
+    "visualWidth": 195,
+    "clientWidth": 390,
+    "scrollWidth": 394
+  },
+  "controls": [
+    {
+      "name": "Copiar código",
+      "focusVisible": true
+    },
+    {
+      "name": "Crear perfil",
+      "focusVisible": true
+    },
+    {
+      "name": "Cerrar sesión",
+      "focusVisible": true
+    }
+  ]
+}

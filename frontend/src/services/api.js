@@ -233,6 +233,10 @@ export function getChildLearningMap() {
   return apiRequest('/api/child/learning/modules');
 }
 
+export function getLatestChildMissionAttempt(levelId) {
+  return apiRequest(`/api/child/learning/levels/${encodeURIComponent(levelId)}/attempt`);
+}
+
 export function startChildMission(levelId) {
   return apiRequest('/api/child/learning/attempts', {
     method: 'POST',

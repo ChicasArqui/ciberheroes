@@ -1,0 +1,132 @@
+{
+  "sha": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+  "workflow": 411,
+  "results": [
+    {
+      "viewport": "1440x900",
+      "fixture": "A",
+      "step": "Retroceso con Mayús+Tab",
+      "restored": true
+    },
+    {
+      "viewport": "1440x900",
+      "fixture": "A",
+      "step": "Panel autenticado",
+      "windowWidth": 1440,
+      "clientWidth": 1425,
+      "scrollWidth": 1425,
+      "focusVisible": false
+    },
+    {
+      "viewport": "1440x900",
+      "fixture": "A",
+      "step": "Captura del panel",
+      "capture": "capturas/escritorio-guardian-panel.png"
+    },
+    {
+      "viewport": "1440x900",
+      "fixture": "A",
+      "step": "Cambio obligatorio tras recarga",
+      "windowWidth": 1440,
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "focusVisible": true,
+      "capture": "capturas/escritorio-pin-obligatorio.png"
+    },
+    {
+      "viewport": "1440x900",
+      "fixture": "A",
+      "step": "Error anunciado del PIN",
+      "windowWidth": 1440,
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "focusVisible": false,
+      "alerta": "Los PIN no coinciden. Escríbelos nuevamente."
+    },
+    {
+      "viewport": "1440x900",
+      "fixture": "A",
+      "step": "Confirmación infantil",
+      "windowWidth": 1440,
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "focusVisible": true,
+      "capture": "capturas/escritorio-acceso-confirmado.png"
+    },
+    {
+      "viewport": "1440x900",
+      "fixture": "A",
+      "step": "Sesión restaurada tras recargar",
+      "windowWidth": 1440,
+      "clientWidth": 1440,
+      "scrollWidth": 1440,
+      "focusVisible": true
+    },
+    {
+      "viewport": "390x844",
+      "fixture": "B",
+      "step": "Retroceso con Mayús+Tab",
+      "restored": true
+    },
+    {
+      "viewport": "390x844",
+      "fixture": "B",
+      "step": "Panel autenticado",
+      "windowWidth": 394,
+      "clientWidth": 390,
+      "scrollWidth": 394,
+      "focusVisible": false
+    },
+    {
+      "viewport": "390x844",
+      "fixture": "B",
+      "step": "Alta de perfil en UI",
+      "http": 201
+    },
+    {
+      "viewport": "390x844",
+      "fixture": "B",
+      "step": "Captura del panel",
+      "capture": "capturas/movil-guardian-panel.png"
+    },
+    {
+      "viewport": "390x844",
+      "fixture": "B",
+      "step": "Cambio obligatorio tras recarga",
+      "windowWidth": 390,
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "focusVisible": true,
+      "capture": "capturas/movil-pin-obligatorio.png"
+    },
+    {
+      "viewport": "390x844",
+      "fixture": "B",
+      "step": "Error anunciado del PIN",
+      "windowWidth": 390,
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "focusVisible": false,
+      "alerta": "Los PIN no coinciden. Escríbelos nuevamente."
+    },
+    {
+      "viewport": "390x844",
+      "fixture": "B",
+      "step": "Confirmación infantil",
+      "windowWidth": 390,
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "focusVisible": true,
+      "capture": "capturas/movil-acceso-confirmado.png"
+    },
+    {
+      "viewport": "390x844",
+      "fixture": "B",
+      "step": "Sesión restaurada tras recargar",
+      "windowWidth": 390,
+      "clientWidth": 390,
+      "scrollWidth": 390,
+      "focusVisible": false
+    }
+  ]
+}

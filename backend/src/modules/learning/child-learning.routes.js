@@ -2,7 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { requireCompletedChildSetup } = require('../profiles/child-auth.middleware');
 
-const { startOrResumeAttempt } = require('./learning-attempt.service');
+const { startOrResumeAttempt, getLatestAttempt } = require('./learning-attempt.service');
 const { answerAttempt } = require('./learning-answer.service');
 const { findPublishedLearningCatalog } = require('./learning-catalog');
 
@@ -38,6 +38,15 @@ router.get('/modules', requireCompletedChildSetup, async (req, res, next) => {
       }));
 
     return res.json({ catalogVersion: catalog._id, modules, progress });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/levels/:levelId/attempt', requireCompletedChildSetup, async (req, res, next) => {
+  try {
+    const result = await getLatestAttempt(req.childProfile._id, req.params.levelId);
+    return res.status(result.status).json(result.body);
   } catch (error) {
     return next(error);
   }

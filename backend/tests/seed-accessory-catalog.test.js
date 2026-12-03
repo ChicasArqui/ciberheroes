@@ -1,6 +1,8 @@
+const mongoose = require('mongoose');
 const {
   accessories,
-  resolveSeedTarget
+  resolveSeedTarget,
+  seed
 } = require('../scripts/seed-accessory-catalog.cjs');
 
 describe('destino seguro del seed de accesorios', () => {
@@ -34,8 +36,8 @@ describe('destino seguro del seed de accesorios', () => {
   });
 
   test('exige credenciales, TLS y confirmación exacta para publicar remotamente', () => {
-    const uri = 'mongodb://publisher:secret@db.example:27017/ciberheroes?tls=true';
-    const confirmation = 'db.example:27017/ciberheroes';
+    const uri = 'mongodb://publisher:secret@db.example:27017/ciberheroes_dev?tls=true';
+    const confirmation = 'db.example:27017/ciberheroes_dev';
 
     expect(() => resolveSeedTarget({
       uri,
@@ -43,12 +45,12 @@ describe('destino seguro del seed de accesorios', () => {
       confirmation: 'db.example:27017/otra-base'
     })).toThrow(/Confirma el destino/);
     expect(() => resolveSeedTarget({
-      uri: 'mongodb://db.example:27017/ciberheroes',
+      uri: 'mongodb://db.example:27017/ciberheroes_dev',
       remote: true,
       confirmation
     })).toThrow(/credenciales/);
     expect(() => resolveSeedTarget({
-      uri: 'mongodb://publisher:secret@db.example:27017/ciberheroes?tls=false',
+      uri: 'mongodb://publisher:secret@db.example:27017/ciberheroes_dev?tls=false',
       remote: true,
       confirmation
     })).toThrow(/TLS habilitado/);
@@ -57,19 +59,63 @@ describe('destino seguro del seed de accesorios', () => {
       remote: true,
       confirmation
     })).toMatchObject({
-      databaseName: 'ciberheroes',
+      databaseName: 'ciberheroes_dev',
       remote: true
     });
   });
 
   test('acepta TLS implícito para URI SRV autenticada', () => {
     expect(resolveSeedTarget({
-      uri: 'mongodb+srv://publisher:secret@cluster.example/ciberheroes',
+      uri: 'mongodb+srv://publisher:secret@cluster.example/ciberheroes_dev',
       remote: true,
-      confirmation: 'cluster.example/ciberheroes'
+      confirmation: 'cluster.example/ciberheroes_dev'
     })).toMatchObject({
-      databaseName: 'ciberheroes',
+      databaseName: 'ciberheroes_dev',
       remote: true
     });
+  });
+
+  test('rechaza cualquier base remota distinta de Dev incluso con confirmación exacta', () => {
+    expect(() => resolveSeedTarget({
+      uri: 'mongodb+srv://publisher:secret@cluster.example/ciberheroes_prod',
+      remote: true,
+      confirmation: 'cluster.example/ciberheroes_prod'
+    })).toThrow(/solo permite la base ciberheroes_dev/);
+  });
+
+  test('comprueba la base conectada y solo inserta los IDs ausentes', async () => {
+    const collection = {
+      bulkWrite: jest.fn().mockResolvedValue({ upsertedCount: 0 }),
+      countDocuments: jest.fn().mockResolvedValue(13)
+    };
+    const db = { databaseName: 'test', collection: jest.fn().mockReturnValue(collection) };
+    const previousDb = mongoose.connection.db;
+    const connect = jest.spyOn(mongoose, 'connect').mockResolvedValue(mongoose);
+    const disconnect = jest.spyOn(mongoose, 'disconnect').mockResolvedValue();
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const options = {
+      uri: 'mongodb+srv://publisher:secret@cluster.example/ciberheroes_dev',
+      remote: true,
+      confirmation: 'cluster.example/ciberheroes_dev'
+    };
+    mongoose.connection.db = db;
+    try {
+      await expect(seed(options)).rejects.toThrow(/base conectada/);
+      expect(db.collection).not.toHaveBeenCalled();
+      db.databaseName = 'ciberheroes_dev';
+      await seed(options);
+      expect(db.collection).toHaveBeenCalledWith('accessory_catalog');
+      const [operations] = collection.bulkWrite.mock.calls[0];
+      expect(operations).toHaveLength(13);
+      for (const { updateOne } of operations) {
+        expect(updateOne.upsert).toBe(true);
+        expect(Object.keys(updateOne.update)).toEqual(['$setOnInsert']);
+      }
+    } finally {
+      mongoose.connection.db = previousDb;
+      connect.mockRestore();
+      disconnect.mockRestore();
+      log.mockRestore();
+    }
   });
 });
