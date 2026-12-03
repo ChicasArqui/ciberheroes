@@ -20,4 +20,6 @@ Las capturas de recarga muestran la sesión restaurada mientras se cargaban las 
 
 [Informe](41cb698/informe-tecnico-cib24.md) · [Matriz](41cb698/matriz-cib24.md) · [Capturas](41cb698/capturas) · [Historial del despliegue](41cb698/estado-candidato.md)
 
-La regresión pasó. El panel móvil del Guardián mostró un desbordamiento horizontal de 4 px. Quedan pendientes su revisión, las comprobaciones manuales de accesibilidad indicadas en la matriz y el informe pasivo de ZAP de este SHA.
+La regresión pasó. La revisión del 3 de diciembre confirmó el mismo SHA y verificó los estados vacío, de carga y de error del panel. A11Y-02 quedó corregido en el build local y pendiente en Dev. Siguen pendientes los anuncios del lector de pantalla, el contraste exacto de las credenciales de maqueta y el informe pasivo de ZAP. [Estados UI y comprobaciones de SHA](41cb698/estados-ui-cib24.json) · [Validación del parche local](parche-local-guardian/validacion-local.json).
+
+[Seguimiento de accesibilidad del Guardián](41cb698/seguimiento-accesibilidad.md). Incluye el origen del desbordamiento, medidas al 200 %, la comprobación de lector de pantalla y los casos para el nuevo SHA.

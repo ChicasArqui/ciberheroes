@@ -1,0 +1,142 @@
+{
+  "sha": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+  "zoom": [
+    {
+      "factor": 2,
+      "baseline": {
+        "width": 1425,
+        "scrollWidth": 1425,
+        "dpr": 1,
+        "clipped": 0
+      },
+      "atZoom": {
+        "width": 712,
+        "scrollWidth": 722,
+        "dpr": 2,
+        "clipped": 0
+      },
+      "patchedAtZoom": {
+        "width": 712,
+        "scrollWidth": 712,
+        "dpr": 2,
+        "clipped": 0
+      },
+      "controls": [
+        {
+          "control": "copiar",
+          "foco": true,
+          "hit": true
+        },
+        {
+          "control": "alta",
+          "foco": true,
+          "hit": true
+        },
+        {
+          "control": "editar",
+          "foco": true,
+          "hit": true
+        },
+        {
+          "control": "renovar",
+          "foco": true,
+          "hit": true
+        },
+        {
+          "control": "salida",
+          "foco": true,
+          "hit": true
+        }
+      ],
+      "create": {
+        "width": 712,
+        "scrollWidth": 712,
+        "dpr": 2,
+        "clipped": 0
+      },
+      "capture": "capturas/guardian-zoom-200.png"
+    }
+  ],
+  "patch": [
+    {
+      "size": 320,
+      "before": {
+        "width": 320,
+        "scrollWidth": 341,
+        "dpr": 1,
+        "clipped": 8
+      },
+      "after": {
+        "width": 320,
+        "scrollWidth": 320,
+        "dpr": 1,
+        "clipped": 0
+      },
+      "overflowTargets": []
+    },
+    {
+      "size": 360,
+      "before": {
+        "width": 360,
+        "scrollWidth": 364,
+        "dpr": 1,
+        "clipped": 0
+      },
+      "after": {
+        "width": 360,
+        "scrollWidth": 360,
+        "dpr": 1,
+        "clipped": 0
+      },
+      "overflowTargets": []
+    },
+    {
+      "size": 390,
+      "before": {
+        "width": 390,
+        "scrollWidth": 394,
+        "dpr": 1,
+        "clipped": 0
+      },
+      "after": {
+        "width": 390,
+        "scrollWidth": 390,
+        "dpr": 1,
+        "clipped": 0
+      },
+      "overflowTargets": []
+    },
+    {
+      "size": 760,
+      "before": {
+        "width": 745,
+        "scrollWidth": 756,
+        "dpr": 1,
+        "clipped": 0
+      },
+      "after": {
+        "width": 745,
+        "scrollWidth": 745,
+        "dpr": 1,
+        "clipped": 0
+      },
+      "overflowTargets": []
+    },
+    {
+      "size": 1440,
+      "before": {
+        "width": 1425,
+        "scrollWidth": 1425,
+        "dpr": 1,
+        "clipped": 0
+      },
+      "after": {
+        "width": 1425,
+        "scrollWidth": 1425,
+        "dpr": 1,
+        "clipped": 0
+      },
+      "overflowTargets": []
+    }
+  ]
+}
