@@ -36,7 +36,19 @@ const describeWithMongo = process.env.RUN_MONGO_INTEGRATION === '1'
   ? describe
   : describe.skip;
 
+const LearningAttempt = require('../src/modules/learning/learning-attempt.model');
+const LearningAnswerRequest = require('../src/modules/learning/learning-answer-request.model');
+const catalog = require('../src/modules/learning/learning-catalog.us05-v2.json');
+const {
+  findPublishedLearningCatalog, publishLearningCatalog, publishRenderDevCatalog, validateLearningCatalog
+} = require('../src/modules/learning/learning-catalog');
+
 const OWNED_COLLECTIONS = [
+  'learning_catalogs',
+  'learning_catalog_publication',
+  'learning_attempts',
+  'learning_answer_requests',
+  'child_progress',
   'sessions',
   'auth_login_ip',
   'auth_login_identity',
@@ -373,6 +385,512 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const collection = mongoose.connection.db.collection('child_pin_profile');
     expect(await collection.findOne({})).toMatchObject({ points: 3, pending: [] });
   }, 30000);
+
+  test('reanuda una mision y acredita el primer premio una sola vez', async () => {
+    await LearningAttempt.createIndexes();
+    await LearningAnswerRequest.createIndexes();
+
+    const db = mongoose.connection.db;
+    const original = structuredClone(catalog);
+    const firstLevel = original.modules[0].levels[0];
+    firstLevel.questions = [{
+      ...firstLevel.questions[0],
+      id: 'invitacion',
+      options: [
+        { id: 'contar', text: 'Contar mis datos', feedback: 'Protege tus datos.' },
+        { id: 'pedir-ayuda', text: 'Pedir ayuda', feedback: 'Bien hecho.' }
+      ],
+      correctOptionId: 'pedir-ayuda'
+    }];
+    expect(await publishLearningCatalog(db, original)).toBe(true);
+
+    const guardian = await registerGuardian('learning-attempt@example.com');
+    const profile = await createChildProfile(guardian);
+    const child = request.agent(app);
+    await loginChild(child, profile.id, '123456');
+    const setup = await child.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' })
+      .expect(200);
+
+    const base = '/api/child/learning';
+    const start = () => child.post(`${base}/attempts`).send({ levelId: 'desconocidos' });
+    const cookie = setup.headers['set-cookie'].find(value => value.startsWith('ciberheroes.sid=')).split(';')[0];
+    const otherTab = url => request(app).post(url).set('Cookie', cookie);
+    await child.post(`${base}/attempts`).send({})
+      .expect(400, { error: 'INVALID_INPUT' });
+    await child.post(`${base}/attempts`).send({ levelId: 'no-existe' })
+      .expect(404, { error: 'LEVEL_NOT_FOUND' });
+    await child.post(`${base}/attempts`).send({ levelId: 'regalos' })
+      .expect(409, { error: 'LEVEL_LOCKED' });
+
+    const [first, second] = await Promise.all([
+      start(),
+      otherTab(`${base}/attempts`).send({ levelId: 'desconocidos' })
+    ]);
+    expect([first.status, second.status].sort()).toEqual([200, 201]);
+    expect(first.body.attempt).toEqual(second.body.attempt);
+    expect(first.body.attempt).toMatchObject({ revision: 0, shieldsRemaining: 2 });
+    expect(first.body.attempt.currentQuestion).not.toHaveProperty('correctOptionId');
+
+    const answers = `${base}/attempts/${first.body.attempt.id}/answers`;
+    const invalid = {
+      questionId: 'invitacion', optionId: 'contar', requestId: 'id-prueba-invalida', expectedRevision: 0
+    };
+    await child.post(answers).send({ ...invalid, xp: 500 })
+      .expect(400, { error: 'INVALID_INPUT' });
+    for (const expectedRevision of [undefined, -1, 0.5, '0', null, Number.MAX_SAFE_INTEGER + 1]) {
+      await child.post(answers).send({ ...invalid, expectedRevision })
+        .expect(400, { error: 'INVALID_INPUT' });
+    }
+    await child.post(`${base}/attempts/no-existe/answers`).send(invalid)
+      .expect(404, { error: 'ATTEMPT_NOT_FOUND' });
+    await child.post(answers).send({ ...invalid, questionId: 'otra-pregunta' })
+      .expect(409, { error: 'QUESTION_NOT_CURRENT', attempt: first.body.attempt });
+    await child.post(answers).send({ ...invalid, optionId: 'otra-opcion' })
+      .expect(400, { error: 'INVALID_INPUT' });
+
+    const wrong = { questionId: 'invitacion', optionId: 'contar', requestId: 'fallo-1', expectedRevision: 0 };
+    const [failed, concurrentReplay] = await Promise.all([
+      child.post(answers).send(wrong).expect(200),
+      otherTab(answers).send(wrong).expect(200)
+    ]);
+    expect(concurrentReplay.body).toEqual(failed.body);
+    expect(failed.body.attempt).toMatchObject({ revision: 1, shieldsRemaining: 1 });
+    const attempts = db.collection('learning_attempts');
+    const attemptFilter = { _id: first.body.attempt.id };
+    const committed = await attempts.findOne(attemptFilter);
+    expect(committed).toMatchObject({ revision: 1, shieldsRemaining: 1 });
+    const staleRequest = { ...wrong, requestId: 'fallo-otra-pestana', expectedRevision: second.body.attempt.revision };
+    await otherTab(answers).send(staleRequest)
+      .expect(409, { error: 'QUESTION_NOT_CURRENT', attempt: failed.body.attempt });
+
+    const foreignGuardian = await registerGuardian('learning-foreign@example.com');
+    const foreignProfile = await createChildProfile(foreignGuardian);
+    const foreign = request.agent(app);
+    await loginChild(foreign, foreignProfile.id, '123456');
+    await foreign.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
+    await foreign.post(answers).send(staleRequest).expect(404, { error: 'ATTEMPT_NOT_FOUND' });
+    await foreign.post(answers).send(wrong).expect(404, { error: 'ATTEMPT_NOT_FOUND' });
+
+    const replayed = await otherTab(answers).send(wrong).expect(200);
+    expect(replayed.body).toEqual(failed.body);
+    expect(await attempts.findOne(attemptFilter)).toEqual(committed);
+    expect(await db.collection('child_progress').countDocuments()).toBe(0);
+    expect(await db.collection('learning_answer_requests').countDocuments()).toBe(1);
+
+    const catalogs = db.collection('learning_catalogs');
+    const newer = structuredClone(original);
+    newer._id = 'us05-v3';
+    newer.modules[0].levels[0].questions[0].id = 'invitacion-revisada';
+    newer.modules[0].levels[0].questions[0].text = 'Pregunta revisada';
+    expect(await publishLearningCatalog(db, newer)).toBe(true);
+    await child.get(`${base}/modules`).expect(200)
+      .expect(({ body }) => expect(body.catalogVersion).toBe(newer._id));
+    const resumed = await start().expect(200);
+    expect(resumed.body.attempt).toEqual(failed.body.attempt);
+    expect(resumed.body.attempt.catalogVersion).toBe(original._id);
+
+    await child.post(answers).send({ ...wrong, optionId: 'pedir-ayuda' })
+      .expect(409, { error: 'REQUEST_ID_CONFLICT' });
+    await child.post(answers).send({ ...wrong, expectedRevision: 1 })
+      .expect(409, { error: 'REQUEST_ID_CONFLICT' });
+
+    const correct = { questionId: 'invitacion', optionId: 'pedir-ayuda', requestId: 'acierto-1', expectedRevision: 1 };
+    const results = await Promise.all([
+      child.post(answers).send(correct),
+      otherTab(answers).send({ ...correct, requestId: 'acierto-otra-pestana' })
+    ]);
+    expect(results.map(result => result.status).sort()).toEqual([200, 409]);
+    const passed = results.find(result => result.status === 200);
+    const conflict = results.find(result => result.status === 409);
+    expect(conflict.body).toEqual({ error: 'QUESTION_NOT_CURRENT', attempt: passed.body.attempt });
+    expect(passed.body.attempt).toMatchObject({ status: 'PASSED', currentQuestion: null, revision: 2 });
+    expect(passed.body.reward).toEqual({ xp: 50, gems: 20, firstCompletion: true });
+    expect(await attempts.findOne(attemptFilter))
+      .toMatchObject({ status: 'PASSED', questionIndex: 1, revision: 2, shieldsRemaining: 1 });
+    expect(await db.collection('child_progress').findOne({}))
+      .toMatchObject({ xp: 50, gems: 20, completedLevelIds: ['desconocidos'], revision: 1 });
+
+    const map = await child.get(`${base}/modules`).expect(200);
+    expect(map.body.modules[0].levels.map(level => level.state))
+      .toEqual(['COMPLETED', 'AVAILABLE', 'LOCKED', 'LOCKED', 'LOCKED']);
+
+    const next = await start().expect(201);
+    expect(next.body.attempt.id).not.toBe(first.body.attempt.id);
+    expect(next.body.attempt).toMatchObject({
+      catalogVersion: newer._id,
+      currentQuestion: { text: 'Pregunta revisada' }
+    });
+    const again = await child.post(`${base}/attempts/${next.body.attempt.id}/answers`)
+      .send({ ...correct, questionId: 'invitacion-revisada', expectedRevision: next.body.attempt.revision })
+      .expect(200);
+    expect(again.body.reward).toEqual({ xp: 0, gems: 0, firstCompletion: false });
+    expect(again.body.progress).toEqual({
+      xp: 50, gems: 20, completedLevelIds: ['desconocidos']
+    });
+
+    expect(await db.collection('learning_answer_requests').countDocuments()).toBe(3);
+
+    await child.post(answers).send({
+      ...correct, requestId: 'despues-de-aprobar', expectedRevision: passed.body.attempt.revision
+    })
+      .expect(409, { error: 'ATTEMPT_NOT_ACTIVE' });
+
+    await start().expect(201);
+    await catalogs.deleteMany({ _id: { $in: [original._id, newer._id] } });
+
+    await child.get(`${base}/modules`)
+      .expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });
+    await start().expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });
+    await child.post(`${base}/attempts`).send({ levelId: 'regalos' })
+      .expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });
+  }, 30000);
+
+  test('revierte el premio, el intento y el recibo si falla la respuesta antes del commit', async () => {
+    await LearningAttempt.createIndexes();
+    await LearningAnswerRequest.createIndexes();
+    const db = mongoose.connection.db;
+    const fixture = structuredClone(catalog);
+    const level = fixture.modules[0].levels[0];
+    const [question] = level.questions;
+    level.questions = [question];
+    await publishLearningCatalog(db, fixture);
+    const guardian = await registerGuardian('learning-rollback@example.com');
+    const profile = await createChildProfile(guardian);
+    const child = request.agent(app);
+    const base = '/api/child/learning';
+    const mapUrl = `${base}/modules`;
+    await loginChild(child, profile.id, '123456');
+    await child.post(`${base}/attempts`).send({ levelId: level.id })
+      .expect(403, { error: 'PIN_CHANGE_REQUIRED' });
+    await child.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
+
+    const start = () => child.post(`${base}/attempts`).send({ levelId: level.id });
+    const { body: { attempt } } = await start().expect(201);
+    const answers = `${base}/attempts/${attempt.id}/answers`;
+    const attempts = db.collection('learning_attempts');
+    const receipts = db.collection('learning_answer_requests');
+    const progress = db.collection('child_progress');
+    const profileId = new mongoose.Types.ObjectId(profile.id);
+    const before = await attempts.findOne({ _id: attempt.id });
+    const answer = {
+      questionId: question.id,
+      optionId: question.correctOptionId,
+      requestId: 'premio-con-rollback',
+      expectedRevision: attempt.revision
+    };
+
+    const save = LearningAnswerRequest.prototype.save;
+    const injectedError = jest.spyOn(LearningAnswerRequest.prototype, 'save')
+      .mockImplementationOnce(async function (options) {
+        await save.call(this, options);
+        throw new Error('Fallo de prueba antes del commit');
+      });
+    try {
+      await child.post(answers).send(answer).expect(500);
+      expect(injectedError).toHaveBeenCalledTimes(1);
+    } finally {
+      injectedError.mockRestore();
+    }
+
+    expect(await attempts.findOne({ _id: attempt.id })).toEqual(before);
+    expect(await progress.findOne({ _id: profileId })).toBeNull();
+    expect(await receipts.countDocuments({ attemptId: attempt.id })).toBe(0);
+    await child.get(mapUrl).expect(200)
+      .expect(({ body }) => expect(body.progress).toEqual({ xp: 0, gems: 0, completedLevelIds: [] }));
+
+    const { body: confirmed } = await child.post(answers).send(answer).expect(200);
+    expect(confirmed.reward).toEqual({ ...level.reward, firstCompletion: true });
+    await child.post(answers).send(answer).expect(200, confirmed);
+    expect(await receipts.countDocuments({ attemptId: attempt.id })).toBe(1);
+    expect(await progress.findOne({ _id: profileId }))
+      .toMatchObject({ ...level.reward, completedLevelIds: [level.id], revision: 1 });
+
+    const otherGuardian = await registerGuardian('learning-rollback-other@example.com');
+    const otherProfile = await createChildProfile(otherGuardian);
+    const otherChild = request.agent(app);
+    await loginChild(otherChild, otherProfile.id, '123456');
+    await otherChild.post(answers).send(answer).expect(403, { error: 'PIN_CHANGE_REQUIRED' });
+    await otherChild.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
+    await otherChild.post(answers).send(answer).expect(404, { error: 'ATTEMPT_NOT_FOUND' });
+    await otherChild.get(mapUrl).query({ profileId: profile.id }).expect(200)
+      .expect(({ body }) => {
+        expect(body.progress).toEqual({ xp: 0, gems: 0, completedLevelIds: [] });
+        expect(body.modules[0].levels.slice(0, 2).map(level => level.state)).toEqual(['AVAILABLE', 'LOCKED']);
+      });
+
+    const { body: { attempt: replay } } = await start().expect(201);
+    const wrong = question.options.find(option => option.id !== question.correctOptionId);
+    const respond = revision => child.post(`${base}/attempts/${replay.id}/answers`).send({
+      questionId: question.id, optionId: wrong.id, requestId: `fallo-${revision}`, expectedRevision: revision
+    });
+    await respond(0).expect(200);
+    const { body: { attempt: exhausted } } = await respond(1).expect(200);
+    expect(exhausted).toMatchObject({ status: 'EXHAUSTED', shieldsRemaining: 0, revision: 2, currentQuestion: null });
+    expect(await attempts.findOne({ _id: replay.id })).toMatchObject({
+      status: 'EXHAUSTED', shieldsRemaining: 0, revision: 2, lastFeedback: exhausted.lastFeedback
+    });
+    const { body: { attempt: fresh } } = await start().expect(201);
+    expect(fresh.id).not.toBe(replay.id);
+    expect(fresh).toMatchObject({ status: 'ACTIVE', shieldsRemaining: level.initialShields, revision: 0 });
+    await child.get(mapUrl).expect(200)
+      .expect(({ body }) => expect(body.progress).toEqual(confirmed.progress));
+  }, 30000);
+
+  test('el catálogo activo usa la versión numérica válida y excluye borradores', async () => {
+    const db = mongoose.connection.db;
+    const olderDate = new Date('2025-01-01');
+    const newerDate = new Date('2025-02-01');
+    const catalogs = db.collection('learning_catalogs');
+    await catalogs.insertMany([
+      { ...catalog, _id: 'us05-v2', publishedAt: newerDate },
+      { ...catalog, _id: 'us05-v3', publishedAt: olderDate },
+      { ...catalog, _id: 'us05-v30' },
+      { _id: 'us05-v40', publishedAt: newerDate, modules: [] },
+      { ...catalog, _id: 'us05-v05', publishedAt: newerDate },
+      { ...catalog, _id: 'mapa-demo-2', publishedAt: newerDate }
+    ]);
+    expect((await findPublishedLearningCatalog(db))._id).toBe('us05-v3');
+
+    await catalogs.insertMany([
+      { ...catalog, _id: 'us05-v9', publishedAt: newerDate },
+      { ...catalog, _id: 'us05-v10', publishedAt: olderDate }
+    ]);
+    expect((await findPublishedLearningCatalog(db))._id).toBe('us05-v10');
+  });
+
+  test('rechaza publicaciones antiguas y conserva intacta una versión histórica idéntica', async () => {
+    const db = mongoose.connection.db;
+    const catalogs = db.collection('learning_catalogs');
+    const historical = { ...catalog, _id: 'us05-v3' };
+    const active = { ...catalog, _id: 'us05-v10' };
+    const draft = { ...catalog, _id: 'us05-v9' };
+    expect(await publishLearningCatalog(db, historical)).toBe(true);
+    expect(await publishLearningCatalog(db, active)).toBe(true);
+    await catalogs.insertOne(draft);
+    const before = await catalogs.find().sort({ _id: 1 }).toArray();
+    const publication = db.collection('learning_catalog_publication');
+    const marker = await publication.findOne({ _id: 'publisher' });
+
+    await expect(publishLearningCatalog(db, catalog)).rejects.toThrow('la versión activa es us05-v10');
+    await expect(publishLearningCatalog(db, draft)).rejects.toThrow('la versión activa es us05-v10');
+    await expect(publishLearningCatalog(db, historical)).resolves.toBe(false);
+    await expect(publishLearningCatalog(db, active)).resolves.toBe(false);
+    expect(await catalogs.find().sort({ _id: 1 }).toArray()).toEqual(before);
+    expect(await publication.findOne({ _id: 'publisher' })).toEqual(marker);
+    expect((await findPublishedLearningCatalog(db))._id).toBe(active._id);
+  });
+
+  test('publicaciones simultáneas conservan la versión más alta y no duplican publicaciones', async () => {
+    const db = mongoose.connection.db;
+    const catalogs = db.collection('learning_catalogs');
+    const lower = { ...catalog, _id: 'us05-v9' };
+    const higher = { ...catalog, _id: 'us05-v10' };
+    const [first, second, repeated] = await Promise.allSettled([
+      publishLearningCatalog(db, higher).then(async created => {
+        expect((await findPublishedLearningCatalog(db))._id).toBe(higher._id);
+        return created;
+      }),
+      publishLearningCatalog(db, lower),
+      publishLearningCatalog(db, higher)
+    ]);
+    expect(first.status).toBe('fulfilled');
+    expect(repeated.status).toBe('fulfilled');
+    expect([first.value, repeated.value].sort()).toEqual([false, true]);
+    if (second.status === 'rejected') {
+      expect(second.reason.message).toContain('la versión activa es us05-v10');
+      expect(await catalogs.findOne({ _id: lower._id })).toBeNull();
+    } else {
+      expect(second.value).toBe(true);
+      expect(await catalogs.countDocuments({ _id: lower._id })).toBe(1);
+    }
+    expect(await catalogs.countDocuments({ _id: higher._id })).toBe(1);
+    expect((await findPublishedLearningCatalog(db))._id).toBe(higher._id);
+
+    // Deja que v11 lea v10 y que v12 confirme antes de que v11 intente escribir.
+    const reachedPublication = Promise.withResolvers();
+    const continuePublication = Promise.withResolvers();
+    const delayedDb = {
+      client: db.client,
+      collection(name) {
+        const collection = db.collection(name);
+        if (name !== 'learning_catalog_publication') return collection;
+        return {
+          async updateOne(...args) {
+            reachedPublication.resolve();
+            await continuePublication.promise;
+            return collection.updateOne(...args);
+          }
+        };
+      }
+    };
+    const late = publishLearningCatalog(delayedDb, { ...catalog, _id: 'us05-v11' });
+    try {
+      await Promise.race([reachedPublication.promise, late]);
+      await expect(publishLearningCatalog(db, { ...catalog, _id: 'us05-v12' })).resolves.toBe(true);
+    } finally {
+      continuePublication.resolve();
+    }
+    await expect(late).rejects.toThrow('la versión activa es us05-v12');
+    expect(await catalogs.findOne({ _id: 'us05-v11' })).toBeNull();
+    expect((await findPublishedLearningCatalog(db))._id).toBe('us05-v12');
+  });
+
+  test('Render Dev publica un borrador idéntico una sola vez y conserva una versión posterior', async () => {
+    const db = mongoose.connection.db;
+    const catalogs = db.collection('learning_catalogs');
+    const env = {
+      RENDER: 'true',
+      RENDER_EXTERNAL_URL: 'https://miapp-dev-0pav.onrender.com',
+      RENDER_GIT_BRANCH: 'main',
+      APP_ORIGIN: 'https://miapp-dev-0pav.onrender.com',
+      LEARNING_DEV_DATABASE: db.databaseName
+    };
+    const guardian = await registerGuardian('learning-dev@example.com');
+    const profile = await createChildProfile(guardian);
+    const child = request.agent(app);
+    await loginChild(child, profile.id, '123456');
+    await child.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
+
+    await catalogs.insertOne(structuredClone(catalog));
+    const map = '/api/child/learning/modules';
+    await child.get(map).expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });
+    await expect(publishRenderDevCatalog(db, { ...env, RENDER: undefined })).resolves.toBe(false);
+    await expect(publishRenderDevCatalog(db, { ...env, RENDER_GIT_BRANCH: 'feature/preview' }))
+      .resolves.toBe(false);
+    await expect(publishRenderDevCatalog(db, { ...env, IS_PULL_REQUEST: 'true' })).resolves.toBe(false);
+    await expect(publishRenderDevCatalog(db, { ...env, RENDER_EXTERNAL_URL: 'https://prod.onrender.com' }))
+      .resolves.toBe(false);
+    await expect(publishRenderDevCatalog(db, { ...env, LEARNING_DEV_DATABASE: 'otra_base' }))
+      .rejects.toThrow('DEV_CATALOG_TARGET_MISMATCH');
+    expect(await catalogs.findOne({ _id: catalog._id })).not.toHaveProperty('publishedAt');
+
+    await expect(Promise.all([publishRenderDevCatalog(db, env), publishRenderDevCatalog(db, env)]))
+      .resolves.toEqual([true, true]);
+    expect(await catalogs.countDocuments()).toBe(1);
+    const original = await catalogs.findOne({ _id: catalog._id });
+    await child.get(map).expect(200).expect(({ body }) => {
+      expect(body.catalogVersion).toBe(catalog._id);
+      expect(body.modules.map(module => module.levels.length)).toEqual([5, 5, 5, 5]);
+    });
+
+    const next = { ...catalog, _id: 'us05-v3', publishedAt: new Date(original.publishedAt.getTime() - 1000) };
+    await catalogs.insertOne(next);
+    await expect(publishRenderDevCatalog(db, env)).resolves.toBe(true);
+    expect(await catalogs.countDocuments()).toBe(2);
+    expect(await catalogs.findOne({ _id: catalog._id })).toEqual(original);
+    await child.get(map).expect(200).expect(({ body }) => expect(body.catalogVersion).toBe(next._id));
+
+    // Un respaldo que solo incluya la versión más reciente no debe reactivar la anterior.
+    await catalogs.deleteOne({ _id: catalog._id });
+    await expect(publishRenderDevCatalog(db, env)).resolves.toBe(true);
+    expect(await catalogs.countDocuments()).toBe(1);
+    await child.get(map).expect(200).expect(({ body }) => expect(body.catalogVersion).toBe(next._id));
+  });
+
+  test('publica el catálogo completo y verifica la progresión y los premios de sus 20 niveles', async () => {
+    await LearningAttempt.createIndexes();
+    await LearningAnswerRequest.createIndexes();
+    const db = mongoose.connection.db;
+    const guardian = await registerGuardian('learning-catalog@example.com');
+    const profile = await createChildProfile(guardian);
+    const child = request.agent(app);
+    const base = '/api/child/learning';
+    const mapUrl = `${base}/modules`;
+    const emptyProgress = { xp: 0, gems: 0, completedLevelIds: [] };
+    await request(app).get(mapUrl).expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
+    await guardian.get(mapUrl).expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
+    await loginChild(child, profile.id, '123456');
+    await child.get(mapUrl).expect(403, { error: 'PIN_CHANGE_REQUIRED' });
+    await child.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
+    const invalid = structuredClone(catalog);
+    invalid.modules[0].levels[0].requiresLevelIds = ['regalos'];
+    expect(() => validateLearningCatalog(invalid)).toThrow('Nivel inválido: desconocidos');
+    invalid.modules[0].levels[0].requiresLevelIds = [];
+    invalid.modules[0].levels[0].questions[0].correctOptionId = 'inexistente';
+    expect(() => validateLearningCatalog(invalid)).toThrow('Nivel inválido: desconocidos');
+    expect(await publishLearningCatalog(db, catalog)).toBe(true);
+    await child.get(mapUrl).expect('Cache-Control', 'no-store').expect(200)
+      .expect(({ body }) => expect(body.progress).toEqual(emptyProgress));
+    expect(await db.collection('child_progress').countDocuments()).toBe(0);
+    const published = await db.collection('learning_catalogs').findOne({ _id: catalog._id });
+    const revised = structuredClone(catalog);
+    revised.modules[0].levels[0].questions[0].text = 'Pregunta nueva';
+    await expect(publishLearningCatalog(db, revised)).rejects.toThrow('Publica una versión nueva');
+
+    const levels = catalog.modules.flatMap(module => module.levels);
+    expect(levels).toHaveLength(20);
+    expect(levels.flatMap(level => level.questions)).toHaveLength(60);
+    const reference = levels.filter(level => ['desconocidos', 'regalos', 'contrasenas'].includes(level.id));
+    expect(reference.map(({ id, initialShields, reward }) => [id, initialShields, reward.xp, reward.gems]))
+      .toEqual([['desconocidos', 2, 50, 20], ['regalos', 3, 75, 35], ['contrasenas', 2, 100, 45]]);
+    const start = levelId => child.post(`${base}/attempts`).send({ levelId });
+    let xp = 0;
+    let gems = 0;
+    const completed = [];
+
+    for (const [index, level] of levels.entries()) {
+      const map = await child.get(`${base}/modules`).expect(200);
+      expect(map.body.catalogVersion).toBe(catalog._id);
+      expect(map.body.progress).toEqual({ xp, gems, completedLevelIds: completed });
+      expect(map.body.modules.map(module => module.levels.length)).toEqual([5, 5, 5, 5]);
+      expect(map.body.modules.flatMap(module => module.levels).map(entry => entry.state))
+        .toEqual(levels.map((_, position) => position < index ? 'COMPLETED' :
+          position === index ? 'AVAILABLE' : 'LOCKED'));
+      if (index + 1 < levels.length) {
+        await start(levels.at(index + 1).id).expect(409, { error: 'LEVEL_LOCKED' });
+      }
+
+      let result = await start(level.id).expect(201);
+      const attempt = result.body.attempt;
+      const answer = (question, optionId, requestId) => child
+        .post(`${base}/attempts/${attempt.id}/answers`)
+        .send({ questionId: question.id, optionId, requestId, expectedRevision: result.body.attempt.revision });
+      const first = level.questions[0];
+      const wrong = first.options.find(option => option.id !== first.correctOptionId);
+      result = await answer(first, wrong.id, 'fallo').expect(200);
+      expect(result.body).toMatchObject({ correct: false, feedback: wrong.feedback });
+      expect(result.body.attempt.shieldsRemaining).toBe(level.initialShields - 1);
+      expect((await start(level.id).expect(200)).body.attempt).toEqual(result.body.attempt);
+
+      for (const question of level.questions) {
+        expect(result.body.attempt.currentQuestion).toMatchObject({ id: question.id, hints: question.hints });
+        expect(result.body.attempt.currentQuestion).not.toHaveProperty('correctOptionId');
+        result = await answer(question, question.correctOptionId, question.id).expect(200);
+        expect(result.body.correct).toBe(true);
+      }
+      xp += level.reward.xp;
+      gems += level.reward.gems;
+      completed.push(level.id);
+      expect(result.body.attempt).toMatchObject({ status: 'PASSED', currentQuestion: null });
+      expect(result.body.reward).toEqual({ ...level.reward, firstCompletion: true });
+      expect(result.body.progress).toEqual({ xp, gems, completedLevelIds: completed });
+    }
+
+    await child.get(mapUrl).expect(200)
+      .expect(({ body }) => expect(body.progress).toEqual({ xp, gems, completedLevelIds: completed }));
+    const childProgress = db.collection('child_progress');
+    const profileId = new mongoose.Types.ObjectId(profile.id);
+    const availableGems = gems - 5;
+    // Simula gemas consumidas por una compra futura, usando la misma fuente de saldo.
+    await childProgress.updateOne({ _id: profileId }, { $set: { gems: availableGems } });
+    await child.post('/api/child/logout').expect(200);
+    const fresh = request.agent(app);
+    await loginChild(fresh, profile.id, '654321');
+    const reloaded = await fresh.get(mapUrl).expect(200);
+    expect(reloaded.body.progress).toEqual({ xp, gems: availableGems, completedLevelIds: completed });
+    expect(reloaded.body.modules.flatMap(module => module.levels).every(level => level.state === 'COMPLETED'))
+      .toBe(true);
+    expect(await publishLearningCatalog(db, catalog)).toBe(false);
+    expect(await db.collection('learning_catalogs').findOne({ _id: catalog._id })).toEqual(published);
+    expect(await childProgress.findOne({ _id: profileId }))
+      .toMatchObject({ xp, gems: availableGems, completedLevelIds: completed });
+  }, 60000);
 
   async function registerGuardian(email) {
     const guardianAgent = request.agent(app);

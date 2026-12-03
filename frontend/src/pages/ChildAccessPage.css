@@ -6,15 +6,5 @@
 .child-access-page .child-profile-options .role-card{min-height:84px}
 .child-access-page .child-profile-options .role-art{font-size:27px}
 .child-access-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px}
-.child-space-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.child-space-heading .form-title{margin-bottom:8px}
-.child-space-heading .button{flex:none}
-.child-space-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
-.child-lesson-list{display:grid;gap:12px;max-width:620px;margin-top:26px}
-.child-lesson-card{display:flex;align-items:center;gap:16px;padding:17px 19px;border:1.5px solid var(--line);border-radius:18px;background:#fff}
-.child-lesson-card>span{font-size:28px}
-.child-lesson-card h2{margin:0 0 4px;font:800 20px 'Baloo 2',sans-serif}
-.child-lesson-card p{margin:0;color:var(--muted);font-size:14px;line-height:1.45}
-@media(max-width:600px){.child-space-heading{align-items:flex-start;flex-direction:column}.child-space-heading .button{width:100%}.child-access-actions{flex-direction:column}.child-access-actions .button{width:100%}}
-@media(max-width:600px){.child-space-actions{width:100%;justify-content:flex-start}}
+@media(max-width:600px){.child-access-actions{flex-direction:column}.child-access-actions .button{width:100%}}
  .child-access-page .child-profile-options .role-art img{width:100%;height:100%;object-fit:contain;display:block}

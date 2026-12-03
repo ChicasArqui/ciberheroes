@@ -37,6 +37,7 @@ async function apiRequest(path, options = {}) {
     error.retryAfter = data.retryAfter || Number(response.headers.get('Retry-After')) || undefined;
     error.challenge = data.challenge;
     error.resetSelection = data.resetSelection === true;
+    if (data.error === 'QUESTION_NOT_CURRENT') error.attempt = data.attempt;
     throw error;
   }
 
@@ -194,5 +195,24 @@ export function changeChildPin({ newPin, confirmationPin }) {
   return apiRequest('/api/child/pin/change', {
     method: 'POST',
     body: JSON.stringify({ newPin, confirmationPin })
+  });
+}
+
+
+export function getChildLearningMap() {
+  return apiRequest('/api/child/learning/modules');
+}
+
+export function startChildMission(levelId) {
+  return apiRequest('/api/child/learning/attempts', {
+    method: 'POST',
+    body: JSON.stringify({ levelId })
+  });
+}
+
+export function submitChildMissionAnswer(attemptId, { questionId, optionId, requestId, expectedRevision }) {
+  return apiRequest(`/api/child/learning/attempts/${encodeURIComponent(attemptId)}/answers`, {
+    method: 'POST',
+    body: JSON.stringify({ questionId, optionId, requestId, expectedRevision })
   });
 }
