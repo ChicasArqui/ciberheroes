@@ -38,7 +38,7 @@ async function verify(baseUrl, {
   }
   assert.match(health.database || '', /^(connected|disconnected)$/);
   if (requireDatabase) {
-    assert.equal(health.database, 'connected', 'MongoDB must be connected in Dev');
+    assert.equal(health.database, 'connected', 'MongoDB must be connected');
   }
   if (requireLearningCatalog) {
     assert.equal(health.learningCatalog, 'published', 'The Dev learning catalog must be published before serving traffic');
@@ -57,11 +57,19 @@ async function verify(baseUrl, {
   console.log('React, /health and the protected learning routes responded successfully.');
 }
 
-verify(process.argv[2], {
-  requireDatabase: process.argv.includes('--require-database'),
-  requireLearningCatalog: process.argv.includes('--require-learning-catalog'),
-  requireHttps: process.argv.includes('--require-https')
-}).catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+function runVerification([baseUrl, ...flags]) {
+  return verify(baseUrl, {
+    requireDatabase: flags.includes('--require-database'),
+    requireLearningCatalog: flags.includes('--require-learning-catalog'),
+    requireHttps: flags.includes('--require-https')
+  });
+}
+
+if (require.main === module) {
+  runVerification(process.argv.slice(2)).catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { runVerification };
