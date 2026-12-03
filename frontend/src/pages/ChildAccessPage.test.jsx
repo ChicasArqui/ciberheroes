@@ -388,14 +388,22 @@ async function reachConfirmedAccess() {
 }
 
 describe('restauración de sesión infantil', () => {
-  it('refresca el saldo vigente después de recibir un recibo histórico de una misión', async () => {
+  it('mantiene el saldo y los desbloqueos de la misma lectura al recuperar un recibo histórico', async () => {
     api.getChildSession.mockResolvedValue({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    const map = learningMap({ id: 1, title: 'Contacto seguro' });
+    const map = learningMap(
+      { id: 1, title: 'Contacto seguro' },
+      { id: 2, title: 'Siguiente nivel', state: 'LOCKED' }
+    );
+    const updated = learningMap(
+      { id: 1, title: 'Contacto seguro', state: 'COMPLETED' },
+      { id: 2, title: 'Siguiente nivel', state: 'AVAILABLE' }
+    );
     api.getChildLearningMap
+      .mockResolvedValue({ ...updated, progress: { xp: 150, gems: 11, completedLevelIds: ['1'] } })
       .mockResolvedValueOnce({ ...map, progress: { xp: 100, gems: 7, completedLevelIds: [] } })
-      .mockResolvedValue({ ...map, progress: { xp: 150, gems: 12, completedLevelIds: ['1'] } });
+      .mockResolvedValueOnce({ ...map, progress: { xp: 100, gems: 7, completedLevelIds: [] } });
     api.getChildProgress.mockResolvedValue({
       progress: { xp: 150, gems: 11, completedLevelIds: ['1'] }
     });
@@ -403,11 +411,13 @@ describe('restauración de sesión infantil', () => {
       id: 'attempt-1', status: 'ACTIVE', revision: 0, shieldsRemaining: 2, lastFeedback: null,
       currentQuestion: { id: 'question-1', text: '¿Qué harías?', options: [{ id: 'a', text: 'Pedir ayuda' }] }
     };
+    api.getLatestChildMissionAttempt.mockResolvedValueOnce({ attempt: null })
+      .mockResolvedValueOnce({ attempt: { ...attempt, revision: 2, status: 'PASSED', currentQuestion: null } });
     api.startChildMission.mockResolvedValue({ attempt });
     api.submitChildMissionAnswer.mockRejectedValueOnce(new Error('network')).mockResolvedValue({
       attempt: { ...attempt, revision: 1, shieldsRemaining: 1 },
-      correct: false,
-      feedback: 'Vuelve a intentarlo.',
+      correct: true,
+      feedback: 'Tu respuesta quedó guardada.',
       progress: { xp: 50, gems: 20, completedLevelIds: [] }
     });
 
@@ -416,12 +426,22 @@ describe('restauración de sesión infantil', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Empezar aventura' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Pedir ayuda' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Reintentar respuesta' }));
-    expect(await screen.findByText('Vuelve a intentarlo.')).toBeTruthy();
+    expect(await screen.findByText('Tu respuesta quedó guardada.')).toBeTruthy();
+    expect(screen.getByText('100 XP')).toBeTruthy();
+    expect(screen.getByText('7 gemas')).toBeTruthy();
+    expect(screen.queryByText('150 XP')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar aventura' }));
+    expect(await screen.findByRole('heading', { name: '¡Misión completada!' })).toBeTruthy();
     expect(await screen.findByText('150 XP')).toBeTruthy();
     expect(screen.getByText('11 gemas')).toBeTruthy();
     expect(screen.queryByText('20 gemas')).toBeNull();
-    expect(api.getChildLearningMap).toHaveBeenCalledTimes(2);
-    expect(api.getChildProgress).toHaveBeenCalledOnce();
+    expect(api.getChildLearningMap).toHaveBeenCalledTimes(3);
+    expect(api.getChildProgress).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Volver al módulo' })[0]);
+    const unlocked = await screen.findByRole('button', { name: /Siguiente nivel.*Disponible/ });
+    expect(unlocked.disabled).toBe(false);
   });
 
   it('permite cancelar el cambio de perfil y vuelve al código familiar al confirmarlo', async () => {

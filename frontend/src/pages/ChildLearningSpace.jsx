@@ -258,13 +258,10 @@ export default function ChildLearningSpace({
 
       setRetry(null);
       setPreviousFeedback(null);
-      setFeedback(result);
+      setFeedback({ ...result, shouldRefreshAttempt: Boolean(retry) });
 
-      // Un recibo idempotente puede contener el saldo de una respuesta anterior.
-      onRefresh({
-        background: result.attempt.status !== 'PASSED',
-        refreshProgress: Boolean(retry)
-      });
+      // El mapa y los puntos se actualizan desde la misma lectura del servidor.
+      onRefresh({ background: result.attempt.status !== 'PASSED' });
 
     } catch (cause) {
       if (cause.status === 409 && cause.code === 'QUESTION_NOT_CURRENT' &&
@@ -299,6 +296,41 @@ export default function ChildLearningSpace({
           : 'No pudimos confirmar tu respuesta. Inténtalo de nuevo.'
       );
 
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function continueMission() {
+    if (inFlight.current || !mission || !feedback) return;
+
+    if (!feedback.shouldRefreshAttempt) {
+      setFeedback(null);
+      return;
+    }
+
+    const { level, attempt: confirmedAttempt } = mission;
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
+
+    try {
+      // El recibo conserva la respuesta confirmada, aunque otra pestaña haya avanzado.
+      const { attempt } = await getLatestChildMissionAttempt(level.id);
+      if (!attempt) {
+        setError('No pudimos recuperar esta misión. Inténtalo de nuevo.');
+        return;
+      }
+
+      const progressed = attempt.id !== confirmedAttempt.id ||
+        attempt.revision !== confirmedAttempt.revision;
+      setMission({ level, attempt });
+      setPreviousFeedback(progressed ? attempt.lastFeedback : null);
+      setFeedback(null);
+      if (progressed) onRefresh({ background: true });
+    } catch (cause) {
+      handleMissionError(cause, 'No pudimos sincronizar la misión. Inténtalo de nuevo.');
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -440,7 +472,7 @@ export default function ChildLearningSpace({
               busy={busy}
               onAnswer={selectAnswer}
               headingRef={missionHeadingRef}
-              onContinue={() => setFeedback(null)}
+              onContinue={continueMission}
               onRetry={() => void sendAnswer(retry)}
               onRestart={() =>
                 void openMission(mission.level, {

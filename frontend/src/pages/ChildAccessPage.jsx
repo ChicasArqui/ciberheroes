@@ -4,7 +4,6 @@ import {
   changeChildPin,
   getApiErrorMessage,
   getChildLearningMap,
-  getChildProgress,
   getChildSession,
   loginChild,
   logoutChild,
@@ -116,7 +115,7 @@ export default function ChildAccessPage({ onExit }) {
     }
   }, [clearChildData]);
 
-  const loadLessons = useCallback(async ({ background = false, refreshProgress = false } = {}) => {
+  const loadLessons = useCallback(async ({ background = false } = {}) => {
     const request = ++learningRequestRef.current;
     if (!background) {
       setLessonsStatus('loading');
@@ -126,9 +125,7 @@ export default function ChildAccessPage({ onExit }) {
     try {
       const { modules, progress } = await getChildLearningMap();
       if (request !== learningRequestRef.current) return;
-      const currentProgress = refreshProgress ? (await getChildProgress()).progress : progress;
-      if (request !== learningRequestRef.current) return;
-      setProgress(currentProgress);
+      setProgress(progress);
       setLessons(modules);
       setLessonsError('');
       setLessonsStatus(modules.length ? 'success' : 'empty');

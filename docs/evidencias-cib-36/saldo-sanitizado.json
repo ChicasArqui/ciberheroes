@@ -1,0 +1,23 @@
+{
+  "commitBase": "326743ba6ff8d2de50606159543f48f1ac8e8681",
+  "versionProbada": "cambios locales de revisión sobre el commit base",
+  "contenidoGitDelFrontendProbado": {
+    "frontend/src/pages/ChildAccessPage.jsx": "b0a098179b493f608b80f73e995a57a798c16872",
+    "frontend/src/pages/ChildLearningSpace.jsx": "7414147d3b5aa0eef72d5c7d03673d449682c51d",
+    "frontend/src/services/api.js": "e96f8a2660c2edc70c069e1435bb54723d8f1796"
+  },
+  "catalogVersion": "us05-v2",
+  "reanudacion": {
+    "revision": 1,
+    "escudos": 1
+  },
+  "reintentoConMismaClave": true,
+  "mapaYSaldoDeLaMismaRespuesta": true,
+  "progresoAlReingresar": {
+    "xp": 50,
+    "gems": 20,
+    "completedLevelIds": [
+      "desconocidos"
+    ]
+  }
+}
