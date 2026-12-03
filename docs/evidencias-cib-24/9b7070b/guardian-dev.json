@@ -1,0 +1,141 @@
+{
+    "sha":  "9b7070b6ffe90f1a3b57eb44d865e169825320d0",
+    "url":  "https://miapp-dev-0pav.onrender.com/",
+    "workflow":  47168169775,
+    "healthBefore":  {
+                         "at":  "2026-12-03T18:01:20.295Z",
+                         "http":  200,
+                         "status":  "healthy",
+                         "server":  "running",
+                         "commit":  "9b7070b6ffe90f1a3b57eb44d865e169825320d0",
+                         "database":  "connected",
+                         "learningCatalog":  "published"
+                     },
+    "healthAfter":  {
+                        "at":  "2026-12-03T18:01:41.749Z",
+                        "http":  200,
+                        "status":  "healthy",
+                        "server":  "running",
+                        "commit":  "9b7070b6ffe90f1a3b57eb44d865e169825320d0",
+                        "database":  "connected",
+                        "learningCatalog":  "published"
+                    },
+    "cssPath":  "/assets/index-DZJsuRgD.css",
+    "pageZoom":  2,
+    "logoutHttp":  401,
+    "oldSessionHttpBefore":  200,
+    "oldSessionHttpAfter":  401,
+    "cases":  [
+                  {
+                      "scenario":  "Ancho 320",
+                      "viewport":  "320x844",
+                      "clientWidth":  320,
+                      "scrollWidth":  320,
+                      "dpr":  1,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   },
+                      "screenshot":  "capturas/guardian-320.png"
+                  },
+                  {
+                      "scenario":  "Ancho 360",
+                      "viewport":  "360x844",
+                      "clientWidth":  360,
+                      "scrollWidth":  360,
+                      "dpr":  1,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   },
+                      "screenshot":  "capturas/guardian-360.png"
+                  },
+                  {
+                      "scenario":  "Ancho 390",
+                      "viewport":  "390x844",
+                      "clientWidth":  390,
+                      "scrollWidth":  390,
+                      "dpr":  1,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   },
+                      "screenshot":  "capturas/guardian-390.png"
+                  },
+                  {
+                      "scenario":  "Ancho 760",
+                      "viewport":  "760x844",
+                      "clientWidth":  745,
+                      "scrollWidth":  745,
+                      "dpr":  1,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   },
+                      "screenshot":  "capturas/guardian-760.png"
+                  },
+                  {
+                      "scenario":  "Escritorio",
+                      "viewport":  "1440x900",
+                      "clientWidth":  1425,
+                      "scrollWidth":  1425,
+                      "dpr":  1,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   },
+                      "screenshot":  "capturas/guardian-1440.png"
+                  },
+                  {
+                      "scenario":  "Zoom nativo de escritorio al 200 %",
+                      "viewport":  "1440x900",
+                      "clientWidth":  712,
+                      "scrollWidth":  712,
+                      "dpr":  2,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   },
+                      "screenshot":  "capturas/guardian-zoom-200.png"
+                  }
+              ],
+    "finalCheck":  {
+                       "at":  "2026-12-03T18:03:29.5377845+00:00",
+                       "http":  200,
+                       "commit":  "9b7070b6ffe90f1a3b57eb44d865e169825320d0",
+                       "database":  "connected",
+                       "learningCatalog":  "published",
+                       "homeHttp":  200,
+                       "homeHasHsts":  false
+                   }
+}

@@ -204,8 +204,20 @@ El workflow despliega a Dev automáticamente después de las comprobaciones en `
 
 En Render Dev, configura `APP_ORIGIN` con el origen HTTPS exacto del servicio publicado (sin ruta ni barra final) y `MONGODB_URI` como variable privada del servicio; permite la conexión desde Atlas. Render asigna `PORT`; no agregues credenciales ni URI al repositorio ni a los logs.
 
+Antes de desplegar CIB-35 en Render Dev, configura `LEARNING_DEV_DATABASE` con el nombre exacto de la base Dev indicada en `MONGODB_URI`. La cuenta de MongoDB del servicio debe tener acceso de lectura y escritura limitado a esa base. En el servicio `https://miapp-dev-0pav.onrender.com`, la revisión de `main` valida ambos valores y publica el catálogo antes de aceptar tráfico. El smoke de Dev exige `learningCatalog: "published"` en `/health`.
+
+CIB-37 comparte el archivo `backend/src/modules/learning/learning-catalog.us05-v2.json` y su publicador. La versión activa es la publicación válida con el número `N` más alto en `us05-vN`. Una repetición idéntica conserva los datos y la fecha. Tanto el seed local como Render Dev impiden publicar versiones inferiores, y los intentos existentes conservan su versión original. Para cambiar el contenido publicado, se agrega una versión superior con los mismos IDs de los niveles existentes. El comando `node backend/scripts/seed-learning-map.cjs` sigue reservado para un replica set local.
+
 Para exigir aprobación antes de que se ejecute el job, una persona administradora debe configurar en GitHub **Settings → Environments → production → Required reviewers** y guardar `RENDER_PROD_HOOK` como secreto de ese Environment (no como secreto general del repositorio). La protección del Environment es una configuración de GitHub y debe verificarse allí; el archivo del workflow por sí solo no puede imponerla.
 
+
+## Contrato de respuestas de misiones (CIB-35 y CIB-36)
+
+- El DTO del intento incluye `revision`, un entero no negativo que empieza en `0` y aumenta por cada respuesta confirmada. La reanudación de CIB-36 debe devolver ese mismo DTO.
+- `POST /api/child/learning/attempts/:attemptId/answers` requiere `{ questionId, optionId, requestId, expectedRevision }`. El cliente toma `expectedRevision` del intento que está mostrando. Un valor ausente, fraccionario o fuera del rango de enteros seguros devuelve `400 INVALID_INPUT`.
+- Si la revisión o la pregunta ya cambió, el servidor responde `409 { error: "QUESTION_NOT_CURRENT", attempt }` con el intento vigente del perfil autenticado. La pestaña lo aplica sin reenviar la respuesta. Un intento ajeno responde `404 ATTEMPT_NOT_FOUND`.
+- En un reintento por error de red, conserva `requestId`, `expectedRevision`, `questionId` y `optionId`. El recibo confirmado se comprueba antes que la revisión actual. Si la clave existe y toda la entrada coincide, devuelve el resultado guardado. Si difiere, responde `409 REQUEST_ID_CONFLICT`. Los recibos anteriores sin revisión permanecen guardados y sus claves tampoco se pueden reutilizar.
+- La respuesta, el intento, el recibo y los premios se escriben en la misma transacción de MongoDB. `GET /api/child/learning/modules` devuelve `{ catalogVersion, modules, progress }`. El mapa y el saldo (`xp`, `gems` y `completedLevelIds`) se hidratan juntos desde MongoDB, ya que un recibo repetido puede reflejar un saldo anterior. `GET /api/child/me/progress` corresponde a CIB-36.
 
 ## Seguridad y enfoque educativo
 

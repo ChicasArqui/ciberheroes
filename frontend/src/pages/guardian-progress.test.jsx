@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import GuardianSpacePage from './GuardianSpacePage.jsx';
@@ -155,5 +157,33 @@ describe('progreso en el espacio del Guardián', () => {
     await screen.findByText(/El perfil de Luna se dio de baja/);
     expect(screen.queryByText('50 XP')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Ver progreso de Luna' })).toBeNull();
+  });
+
+  it('cancela la lectura pendiente en cuanto empieza la baja y conserva el panel de otro perfil', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let resolveLuna;
+    let rejectDeletion;
+    api.getGuardianProfileProgress
+      .mockReturnValueOnce(new Promise(resolve => { resolveLuna = resolve; }))
+      .mockResolvedValueOnce(progressFor(lola, 75));
+    api.deleteChildProfile.mockImplementationOnce(() => new Promise((_, reject) => { rejectDeletion = reject; }));
+    renderGuardian();
+
+    await openProgress(luna);
+    const lunaSignal = api.getGuardianProfileProgress.mock.calls[0][1].signal;
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar perfil de Luna' }));
+    expect(lunaSignal.aborted).toBe(true);
+    expect(screen.queryByRole('region', { name: 'Progreso de Luna' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ver progreso de Luna' }).disabled).toBe(true);
+
+    const panel = await openProgress(lola);
+    expect(await panel.findByText('75 XP')).toBeTruthy();
+    await act(async () => {
+      resolveLuna(progressFor(luna, 50));
+      rejectDeletion(Object.assign(new Error('PROFILE_NOT_FOUND'), { status: 404, code: 'PROFILE_NOT_FOUND' }));
+    });
+    expect(screen.queryByRole('button', { name: 'Ver progreso de Luna' })).toBeNull();
+    expect(screen.queryByText('50 XP')).toBeNull();
+    expect(panel.getByText('75 XP')).toBeTruthy();
   });
 });

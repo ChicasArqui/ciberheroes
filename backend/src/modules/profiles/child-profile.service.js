@@ -127,11 +127,8 @@ async function runWithRateLimit(
     ) {
       try {
         await rateLimiter.refund(reservation);
-      } catch (refundError) {
-        console.error(
-          'No se pudo devolver el cupo de perfiles del Guardián.',
-          refundError
-        );
+      } catch {
+        console.error('PROFILE_RATE_LIMIT_REFUND_FAILED');
         throw createServiceError('PROFILE_RATE_LIMIT_UNAVAILABLE');
       }
       throw createServiceError('PROFILE_STORAGE_UNAVAILABLE', { cause: error });

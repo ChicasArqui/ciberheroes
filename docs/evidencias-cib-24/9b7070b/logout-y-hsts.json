@@ -1,0 +1,26 @@
+{
+    "sha":  "9b7070b6ffe90f1a3b57eb44d865e169825320d0",
+    "url":  "https://miapp-dev-0pav.onrender.com",
+    "at":  "2026-12-03T18:26:13.765Z",
+    "before":  {
+                   "method":  "GET",
+                   "path":  "/api/guardian/family",
+                   "http":  200
+               },
+    "logout":  {
+                   "method":  "POST",
+                   "path":  "/api/auth/logout",
+                   "http":  200
+               },
+    "after":  {
+                  "method":  "GET",
+                  "path":  "/api/guardian/family",
+                  "http":  401,
+                  "reusedPriorSession":  true
+              },
+    "hsts":  {
+                 "path":  "/",
+                 "http":  200,
+                 "present":  false
+             }
+}

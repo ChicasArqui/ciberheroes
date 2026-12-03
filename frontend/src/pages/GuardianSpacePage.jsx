@@ -536,7 +536,9 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
   const [deletingProfileId, setDeletingProfileId] = useState(null);
   const [progressProfileId, setProgressProfileId] = useState(null);
   const progressTrigger = useRef(null);
-  const progressProfile = profiles.find(profile => profile.id === progressProfileId);
+  const progressProfile = profiles.find(profile =>
+    profile.id === progressProfileId && profile.id !== deletingProfileId
+  );
 
   const loadSpace = useCallback(async () => {
     setSessionStatus('checking'); setPageError('');
@@ -567,7 +569,7 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
 
   const handleProgressProfileUnavailable = useCallback(profileId => {
     setProfiles(current => current.filter(profile => profile.id !== profileId));
-    setProgressProfileId(null);
+    setProgressProfileId(current => current === profileId ? null : current);
     setSuccessMessage('');
     setPageError('Este perfil ya no está disponible.');
   }, []);
@@ -625,8 +627,15 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
       setProgressProfileId(current => current === profile.id ? null : current);
       setSuccessMessage(`El perfil de ${profile.nickname} se dio de baja. Sus datos y progreso se conservaron.`);
     } catch (error) {
+      if (error.status === 401) {
+        handleProgressSessionExpired();
+        return;
+      }
+      if (error.code === 'PROFILE_NOT_FOUND') {
+        handleProgressProfileUnavailable(profile.id);
+        return;
+      }
       const messages = {
-        PROFILE_NOT_FOUND: 'Este perfil ya no está activo. Actualiza la lista.',
         INVALID_PROFILE_ID: 'No se pudo identificar el perfil que deseas eliminar.',
         FAMILY_NOT_FOUND: 'No encontramos tu familia. Vuelve a iniciar sesión.',
       };
@@ -700,8 +709,9 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
                       <button
                         className="guardian-progress-button guardian-progress-trigger"
                         type="button"
+                        disabled={deletingProfileId === profile.id}
                         aria-label={`Ver progreso de ${profile.nickname}`}
-                        aria-expanded={profile.id === progressProfileId}
+                        aria-expanded={profile.id === progressProfile?.id}
                         aria-controls="guardian-profile-progress"
                         onClick={event => {
                           if (profile.id === progressProfileId) {

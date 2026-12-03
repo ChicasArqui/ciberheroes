@@ -1,0 +1,110 @@
+{
+    "baseSha":  "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+    "pageZoom":  2,
+    "logoutHttp":  401,
+    "cases":  [
+                  {
+                      "scenario":  "Ancho 320",
+                      "viewport":  "320x844",
+                      "clientWidth":  320,
+                      "scrollWidth":  320,
+                      "dpr":  1,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   }
+                  },
+                  {
+                      "scenario":  "Ancho 360",
+                      "viewport":  "360x844",
+                      "clientWidth":  360,
+                      "scrollWidth":  360,
+                      "dpr":  1,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   }
+                  },
+                  {
+                      "scenario":  "Ancho 390",
+                      "viewport":  "390x844",
+                      "clientWidth":  390,
+                      "scrollWidth":  390,
+                      "dpr":  1,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   }
+                  },
+                  {
+                      "scenario":  "Ancho 760",
+                      "viewport":  "760x844",
+                      "clientWidth":  745,
+                      "scrollWidth":  745,
+                      "dpr":  1,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   }
+                  },
+                  {
+                      "scenario":  "Escritorio",
+                      "viewport":  "1440x900",
+                      "clientWidth":  1425,
+                      "scrollWidth":  1425,
+                      "dpr":  1,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   }
+                  },
+                  {
+                      "scenario":  "Zoom nativo de escritorio al 200 %",
+                      "viewport":  "1440x900",
+                      "clientWidth":  712,
+                      "scrollWidth":  712,
+                      "dpr":  2,
+                      "clipped":  0,
+                      "controls":  {
+                                       "copiar":  "confirmado con portapapeles simulado",
+                                       "crear":  "abierto y cerrado",
+                                       "editar":  "abierto y cerrado",
+                                       "renovar":  "abierto y cerrado",
+                                       "eliminar":  "diálogo abierto y cancelado",
+                                       "salir":  "foco y centro activos"
+                                   }
+                  }
+              ],
+    "branch":  "fix/cib24-guardian-overflow",
+    "scope":  "Build local con cambio CSS sin commit. El SHA identifica la base.",
+    "frontend":  {
+                     "testsPassed":  93,
+                     "lint":  "PASS",
+                     "build":  "PASS"
+                 }
+}

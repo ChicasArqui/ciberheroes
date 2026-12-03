@@ -47,15 +47,35 @@ describe('POST /api/auth/logout', () => {
       sessionRole: 'child',
       childProfileId: 'child-1',
       mustChangePin: true
+    }],
+    ['acceso infantil completo', {
+      sessionRole: 'child',
+      childProfileId: 'child-1',
+      mustChangePin: false
     }]
   ])('cierra una sesión de %s con el contrato común', async (stateName, state) => {
     sessionState = state;
 
     const response = await request(app)
       .post('/api/auth/logout')
+      .set('X-Logout-Scope', 'child')
       .expect(200);
 
     expect(response.body).toEqual({ message: 'Sesión cerrada' });
+    expect(destroyCalls).toBe(1);
+  });
+
+  test('el cierre desde un flujo infantil conserva la sesión del Guardián', async () => {
+    sessionState = { guardianId: 'guardian-1', sessionRole: 'guardian' };
+
+    await request(app)
+      .post('/api/auth/logout')
+      .set('X-Logout-Scope', 'child')
+      .expect(200)
+      .expect(response => expect(response.headers['set-cookie']).toBeUndefined());
+    expect(destroyCalls).toBe(0);
+
+    await request(app).post('/api/auth/logout').expect(200);
     expect(destroyCalls).toBe(1);
   });
 });

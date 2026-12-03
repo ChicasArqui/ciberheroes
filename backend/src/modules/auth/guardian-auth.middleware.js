@@ -21,6 +21,7 @@ function requireGuardianSession(req, res, next) {
         });
       }
 
+      req.guardianFamilyId = guardian.familyId;
       return next();
     })
     .catch(next);
