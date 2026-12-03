@@ -17,16 +17,17 @@ Se usó una familia ficticia con dos perfiles de prueba. En cada escenario se co
 
 ## Prueba manual de NVDA
 
-El helper de control de Windows no inició. Falta verificar los anuncios reales en una sesión interactiva.
+En la prueba anterior, NVDA inició y produjo salida de voz, pero no se confirmaron anuncios vinculados a los cinco controles. En esta revisión, el control interactivo de Windows volvió a fallar al iniciar (error 3). La comprobación manual de los nombres y roles anunciados sigue pendiente. [Registro histórico de NVDA](../41cb698/lector-nvda.json)
 
 1. Entrar a Dev con una familia ficticia que tenga un perfil. Abrir el panel en Chrome a 1440 × 900 y luego **NVDA → Herramientas → Visualizador de voz**. Volver a Chrome.
 2. Pulsar Tab hasta **Copiar código familiar**, **Crear perfil**, **Editar perfil**, **Renovar PIN** y **Cerrar sesión**. Para cada control, registrar el nombre anunciado y el rol «botón». En Editar y Renovar, comprobar que se anuncia el nombre del perfil ficticio.
 3. Repetir a 390 × 844 con la emulación móvil. Anotar SHA de /health, versión de NVDA, resolución y resultado de los cinco controles. Ocultar cualquier código, correo o credencial antes de adjuntar el registro.
 
-## Pendientes de aceptación
+## Estado de cierre
 
-- **A11Y-05.** Registrar los anuncios de NVDA.
-- **SEG-02.** La contraseña del video de CIB-19 está enmascarada. Solicitar a la autora que confirme si había un par fijo de inicio de sesión. Si existía, comprobar su rechazo y guardar el resultado sanitizado. El rechazo del código familiar ya está documentado sobre 41cb698. [Maqueta de CIB-19](https://linear.app/ciberheroes/issue/CIB-19/cuenta-real-del-guardian-y-creacion-de-familia) · [Resultado del código](../41cb698/zap-pasivo-41cb698.json)
-- **HSTS.** La portada HTTPS respondió 200 sin Strict-Transport-Security. Propuesta: emitir la cabecera en la capa que termina TLS o en Express para solicitudes HTTPS reconocidas por el proxy de confianza. Validar primero en Dev con max-age=300 y aumentar a 31536000 tras comprobar cobertura HTTPS y ausencia de regresiones. Evaluar includeSubDomains y preload por separado. Falta la decisión del equipo. [Guía de OWASP](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Strict_Transport_Security_Cheat_Sheet.html). [Cabecera en 9b7070b](guardian-dev.json) · [Regla 10035 de ZAP en 41cb698](../41cb698/zap-pasivo-41cb698.json)
+- **DEV-02 confirmado.** En la revisión del 3 de diciembre de 2026 se recibió la confirmación de Fátima de que los servicios de Render Dev y Prod utilizan bases de datos MongoDB distintas. La fuente es la confirmación de Fátima comunicada en la revisión del ticket. Se registra el resultado sin incluir credenciales ni cadenas de conexión.
+- **SEG-02 parcial.** El código familiar visible de la maqueta se rechazó con HTTP 400 INVALID_INPUT en Dev sobre 41cb698. La contraseña del Guardián aparece enmascarada. No hay confirmación de la autora en las fuentes revisadas de que existiera un par fijo de inicio de sesión. Si la autora confirma que existía, falta comprobar su rechazo en Dev y guardar el resultado sanitizado. [Maqueta de CIB-19](https://linear.app/ciberheroes/issue/CIB-19/cuenta-real-del-guardian-y-creacion-de-familia) · [Resultado del código](../41cb698/zap-pasivo-41cb698.json)
+- **HSTS documentado.** El 3 de diciembre de 2026 a las 13:41:27 (Lima), la portada HTTPS de Dev respondió 200 sin Strict-Transport-Security. /health devolvió 6b44a4e8cb7adf0987189cff0bf0344e60e44878 antes y después de la consulta. Se conserva la propuesta de activar HSTS sobre HTTPS con max-age=300 en Dev y aumentar la duración tras validar su cobertura. La decisión de aplicar o aplazar la propuesta aún no está registrada en el PR #34 ni en las fuentes de Linear consultadas. [Cabecera en 9b7070b](guardian-dev.json) · [Regla 10035 de ZAP en 41cb698](../41cb698/zap-pasivo-41cb698.json)
+- **A11Y-05 pendiente.** Las comprobaciones de foco por teclado siguen aprobadas. Falta la evidencia de los anuncios reales de NVDA. [Prueba manual](#prueba-manual-de-nvda)
 
 La regresión completa de 69 comprobaciones HTTP y el informe pasivo de ZAP corresponden al SHA 41cb698. El alcance de 9b7070b fue el smoke, el panel afectado por el CSS y la cabecera de la portada. [Informe de 41cb698](../41cb698/informe-tecnico-cib24.md)
