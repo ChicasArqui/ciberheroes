@@ -444,7 +444,10 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const guardian = await registerGuardian('learning-attempt@example.com');
     const profile = await createChildProfile(guardian);
     const child = request.agent(app);
+    const trophiesUrl = '/api/child/me/achievements';
+    await request(app).get(trophiesUrl).expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
     await loginChild(child, profile.id, '123456');
+    await child.get(trophiesUrl).expect(403, { error: 'PIN_CHANGE_REQUIRED' });
     const setup = await child.post('/api/child/pin/change')
       .send({ newPin: '654321', confirmationPin: '654321' })
       .expect(200);
@@ -453,8 +456,15 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const start = () => child.post(`${base}/attempts`).send({ levelId: 'desconocidos' });
     const latestUrl = `${base}/levels/desconocidos/attempt`;
     const progressUrl = '/api/child/me/progress';
+    const revisionHeader = 'x-child-progress-revision';
     const cookie = setup.headers['set-cookie'].find(value => value.startsWith('ciberheroes.sid=')).split(';')[0];
     const otherTab = url => request(app).post(url).set('Cookie', cookie);
+    const trophiesBefore = await child.get(trophiesUrl).expect('Cache-Control', 'no-store').expect(200);
+    const initialRevision = trophiesBefore.headers['x-child-progress-revision'];
+    expect(initialRevision).toMatch(/^[a-f0-9]{64}$/);
+    await child.get(progressUrl).expect(revisionHeader, initialRevision).expect(200);
+    expect(trophiesBefore.body.achievements).toHaveLength(4);
+    expect(trophiesBefore.body.achievements.every(trophy => trophy.unlocked === false)).toBe(true);
     await request(app).get(latestUrl).expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
     await child.get(latestUrl).expect('Cache-Control', 'no-store').expect(200, { attempt: null });
     await child.get(`${base}/levels/no-existe/attempt`).expect(404, { error: 'LEVEL_NOT_FOUND' });
@@ -559,6 +569,18 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .toMatchObject({ xp: 50, gems: 20, completedLevelIds: ['desconocidos'], revision: 1 });
     await child.get(latestUrl).expect(200, { attempt: passed.body.attempt });
     await child.get(progressUrl).expect(200, { progress: passed.body.progress });
+    const trophiesAfter = await child.get(trophiesUrl).expect(200);
+    const awardedRevision = trophiesAfter.headers['x-child-progress-revision'];
+    expect(awardedRevision).not.toBe(initialRevision);
+    await child.get(progressUrl).expect(revisionHeader, awardedRevision).expect(200);
+    expect(trophiesAfter.body.achievements.filter(trophy => trophy.unlocked).map(trophy => trophy.id))
+      .toEqual(['desconocidos']);
+    await request(app).get(trophiesUrl).set('Cookie', cookie).expect(200, trophiesAfter.body);
+    await foreign.get(trophiesUrl).expect(200, trophiesBefore.body);
+    await foreign.get(trophiesUrl).query({ profileId: profile.id, unlocked: true })
+      .expect(400, { error: 'INVALID_INPUT' });
+    await foreign.get(trophiesUrl).send({ profileId: profile.id, unlocked: true })
+      .expect(400, { error: 'INVALID_INPUT' });
 
     const map = await child.get(`${base}/modules`).expect(200);
     expect(map.body.modules[0].levels.map(level => level.state))
@@ -585,6 +607,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(again.body.progress).toEqual({
       xp: 50, gems: 20, completedLevelIds: ['desconocidos']
     });
+    await child.get(trophiesUrl).expect(200, trophiesAfter.body);
 
     expect(await db.collection('learning_answer_requests').countDocuments()).toBe(3);
 
@@ -594,9 +617,13 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       { $inc: { gems: -5 } }
     );
     await otherTab(answers).send(winningRequest).expect(200, passed.body);
-    await child.get(progressUrl).expect(200, {
+    const debitedProgress = await child.get(progressUrl).expect(200, {
       progress: { xp: 50, gems: 15, completedLevelIds: ['desconocidos'] }
     });
+    const debitedRevision = debitedProgress.headers['x-child-progress-revision'];
+    expect(debitedRevision).not.toBe(awardedRevision);
+    await child.get(trophiesUrl).expect(revisionHeader, debitedRevision)
+      .expect(200, trophiesAfter.body);
     await foreign.get(progressUrl).expect(200, {
       progress: { xp: 0, gems: 0, completedLevelIds: [] }
     });
@@ -611,6 +638,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     await child.get(`${base}/modules`)
       .expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });
+    await child.get(trophiesUrl).expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });
     await start().expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });
     await child.post(`${base}/attempts`).send({ levelId: 'regalos' })
       .expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });

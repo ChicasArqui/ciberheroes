@@ -198,9 +198,10 @@ describe('mapa y misión infantil', () => {
     const user = userEvent.setup();
     showSpace();
     expect(screen.getByRole('region', { name: 'Progreso del CiberHéroe' })).toBeTruthy();
-    for (const name of [/Mi Héroe/, /Tienda Mágica/, /Sala de Trofeos/]) {
+    for (const name of [/Mi Héroe/, /Tienda Mágica/]) {
       expect(screen.getByRole('button', { name }).disabled).toBe(true);
     }
+    expect(screen.getByRole('button', { name: /Sala de Trofeos/ }).disabled).toBe(false);
     await openContactModule(user);
     const locked = screen.getByRole('button', { name: /Regalos falsos.*Bloqueado/ });
     expect(locked.disabled).toBe(true);

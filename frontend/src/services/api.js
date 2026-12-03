@@ -16,7 +16,7 @@ export async function getHealth() {
   return health;
 }
 
-async function apiRequest(path, options = {}) {
+async function apiRequest(path, { includeProgressRevision = false, ...options } = {}) {
   const headers = {
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
     ...options.headers
@@ -41,6 +41,9 @@ async function apiRequest(path, options = {}) {
     throw error;
   }
 
+  if (includeProgressRevision) {
+    return { ...data, revision: response.headers.get('X-Child-Progress-Revision') };
+  }
   return data;
 }
 
@@ -201,6 +204,14 @@ export function changeChildPin({ newPin, confirmationPin }) {
 
 export function getChildLearningMap() {
   return apiRequest('/api/child/learning/modules');
+}
+
+export function getChildProgress({ signal } = {}) {
+  return apiRequest('/api/child/me/progress', { signal, includeProgressRevision: true });
+}
+
+export function getChildAchievements({ signal } = {}) {
+  return apiRequest('/api/child/me/achievements', { signal, includeProgressRevision: true });
 }
 
 export function getLatestChildMissionAttempt(levelId) {

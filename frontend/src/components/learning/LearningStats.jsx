@@ -1,6 +1,6 @@
 import { Star, Gem, Trophy, ShieldCheck } from 'lucide-react';
 
-export default function LearningStats({ modules, progress }) {
+export default function LearningStats({ modules, progress, onOpenTrophies }) {
   const levels = modules.flatMap(module => module.levels ?? []);
 
   const completed = levels.filter(
@@ -42,16 +42,15 @@ export default function LearningStats({ modules, progress }) {
         </div>
       </article>
 
-      <article className="hero-stat-card stat-trophies">
+      <button type="button" className="hero-stat-card stat-trophies" onClick={onOpenTrophies}>
         <div className="hero-stat-icon">
           <Trophy aria-hidden="true" />
         </div>
 
         <div>
-          <span>Trofeos Ganados</span>
-          <strong>— Trofeos</strong>
+          <strong>Ver trofeos</strong>
         </div>
-      </article>
+      </button>
 
       <article className="hero-stat-card stat-missions">
         <div className="hero-stat-icon">
