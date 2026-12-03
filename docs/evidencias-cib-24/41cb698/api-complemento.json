@@ -1,0 +1,123 @@
+{
+  "base": "https://miapp-dev-0pav.onrender.com",
+  "sha": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+  "workflow": 411,
+  "checkedAt": "2026-12-03T16:26:07.974Z",
+  "results": [
+    {
+      "caseId": "SEG-cookie-guardian",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200,
+      "attributes": {
+        "secure": true,
+        "httpOnly": true,
+        "sameSite": "Lax",
+        "noStore": true
+      }
+    },
+    {
+      "caseId": "SEG-edicion-perfil-ajeno",
+      "status": "PASS",
+      "expectedHttp": 404,
+      "http": 404,
+      "code": "PROFILE_NOT_FOUND"
+    },
+    {
+      "caseId": "SEG-logout-guardian-B-adicional",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200
+    },
+    {
+      "caseId": "SEG-reingreso-familia-A",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200
+    },
+    {
+      "caseId": "SEG-perfil-A-conservado",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200
+    },
+    {
+      "caseId": "SEG-logout-guardian-A-adicional",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200
+    },
+    {
+      "caseId": "CIB-NUBE-seleccion",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200
+    },
+    {
+      "caseId": "CIB-NUBE-sesion-restringida",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200
+    },
+    {
+      "caseId": "CIB-NUBE-longitud-invalida",
+      "status": "PASS",
+      "expectedHttp": 400,
+      "http": 400,
+      "code": "INVALID_PIN"
+    },
+    {
+      "caseId": "CIB-NUBE-confirmacion-distinta",
+      "status": "PASS",
+      "expectedHttp": 400,
+      "http": 400,
+      "code": "PIN_MISMATCH"
+    },
+    {
+      "caseId": "CIB-NUBE-pin-igual",
+      "status": "PASS",
+      "expectedHttp": 400,
+      "http": 400,
+      "code": "PIN_MUST_DIFFER_FROM_TEMPORARY"
+    },
+    {
+      "caseId": "CIB-NUBE-estado-preservado",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200
+    },
+    {
+      "caseId": "CIB-NUBE-logout-restringido",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200
+    },
+    {
+      "caseId": "HTTP-cabeceras-publicas",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200,
+      "headers": {
+        "content-security-policy": "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; frame-src https://challenges.cloudflare.com; form-action 'self'",
+        "x-frame-options": "DENY",
+        "x-content-type-options": "nosniff",
+        "strict-transport-security": null,
+        "referrer-policy": null,
+        "permissions-policy": null
+      }
+    },
+    {
+      "caseId": "DEV-despues",
+      "status": "PASS",
+      "expectedHttp": 200,
+      "http": 200,
+      "health": {
+        "status": "healthy",
+        "server": "running",
+        "commit": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+        "database": "connected",
+        "learningCatalog": "published"
+      }
+    }
+  ]
+}

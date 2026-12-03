@@ -1,0 +1,74 @@
+[
+  {
+    "screen": "guardian-login",
+    "viewport": 390,
+    "ready": true,
+    "heading": "Inicia sesión como Guardián",
+    "scroll": 390,
+    "focus": "A",
+    "focusVisible": true,
+    "labeled": [
+      {
+        "type": "email",
+        "label": true
+      },
+      {
+        "type": "password",
+        "label": true
+      }
+    ],
+    "capture": "capturas/movil-guardian-login.png"
+  },
+  {
+    "screen": "ciberheroe-familia",
+    "viewport": 390,
+    "ready": true,
+    "heading": "¡Vamos a la aventura!",
+    "scroll": 390,
+    "focus": "BUTTON",
+    "focusVisible": true,
+    "labeled": [
+      {
+        "type": "text",
+        "label": true
+      }
+    ],
+    "capture": "capturas/movil-ciberheroe-familia.png"
+  },
+  {
+    "screen": "guardian-login",
+    "viewport": 1440,
+    "ready": true,
+    "heading": "Inicia sesión como Guardián",
+    "scroll": 1440,
+    "focus": "A",
+    "focusVisible": true,
+    "labeled": [
+      {
+        "type": "email",
+        "label": true
+      },
+      {
+        "type": "password",
+        "label": true
+      }
+    ],
+    "capture": "capturas/escritorio-guardian-login.png"
+  },
+  {
+    "screen": "ciberheroe-familia",
+    "viewport": 1440,
+    "ready": true,
+    "heading": "¡Vamos a la aventura!",
+    "scroll": 1440,
+    "focus": "BUTTON",
+    "focusVisible": true,
+    "labeled": [
+      {
+        "type": "text",
+        "label": true
+      }
+    ],
+    "capture": "capturas/escritorio-ciberheroe-familia.png"
+  }
+]

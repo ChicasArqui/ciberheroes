@@ -5,7 +5,7 @@
 | Candidato | Workflow | Evidencia |
 | --- | --- | --- |
 | `dac2c6a37995b0168e7d7ce399023b85bc9c4daf` | [#406](https://github.com/ChicasArqui/ciberheroes/actions/runs/47099805703) | Histórica. 69 comprobaciones HTTP aprobadas, nueve capturas sanitizadas, matriz e informe técnico. |
-| `41cb698ebe4c6022fd93ca225406dae753dc7ffa` | [#411](https://github.com/ChicasArqui/ciberheroes/actions/runs/47121324238) | Bloqueo de verificación de Dev. Regresión, accesibilidad y DAST pasivo pendientes para ese SHA. |
+| `41cb698ebe4c6022fd93ca225406dae753dc7ffa` | [#411](https://github.com/ChicasArqui/ciberheroes/actions/runs/47121324238) | Verificación de Dev aprobada en el reintento. 69 comprobaciones HTTP aprobadas, 12 capturas sanitizadas y hallazgos de accesibilidad. |
 
 ## Ejecución histórica · dac2c6a
 
@@ -16,10 +16,8 @@
 
 Las capturas de recarga muestran la sesión restaurada mientras se cargaban las aventuras. La disponibilidad de lecciones consta por separado en las comprobaciones HTTP. Quedaron pendientes las comprobaciones manuales que identifica la matriz histórica.
 
-## Bloqueo de despliegue · 41cb698
+## Regresión en Dev · 41cb698
 
-[Estado del candidato](41cb698/estado-candidato.md) · [Consulta a /health](41cb698/health-comprobacion.json)
+[Informe](41cb698/informe-tecnico-cib24.md) · [Matriz](41cb698/matriz-cib24.md) · [Capturas](41cb698/capturas) · [Historial del despliegue](41cb698/estado-candidato.md)
 
-El workflow #411 disparó el despliegue. Su verificación recibió el SHA anterior y falló. La consulta posterior volvió a mostrar `dac2c6a`. El candidato debe pasar el smoke y exponer en `/health` el SHA exacto, MongoDB conectado y `learningCatalog: published`.
-
-Con el candidato validado, quedan pendientes la regresión de acceso con las dos familias ficticias, la accesibilidad completa en móvil y escritorio, y el DAST pasivo de ZAP en el host de Dev. Los resultados de esa ejecución tienen su propia carpeta. El estado de aceptación de CIB-24 permanece pendiente.
+La regresión pasó. El panel móvil del Guardián mostró un desbordamiento horizontal de 4 px. Quedan pendientes su revisión, las comprobaciones manuales de accesibilidad indicadas en la matriz y el informe pasivo de ZAP de este SHA.
