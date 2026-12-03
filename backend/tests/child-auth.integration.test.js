@@ -443,6 +443,19 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     const guardian = await registerGuardian('learning-attempt@example.com');
     const profile = await createChildProfile(guardian);
+    const guardianProgressUrl = id => `/api/guardian/profiles/${id}/progress`;
+    const profileProgressUrl = guardianProgressUrl(profile.id);
+    const expectedModules = catalog.modules.map(({ id, title, levels }) => ({
+      id, title, completedLevels: 0, totalLevels: levels.length
+    }));
+    const expectedProfile = { id: profile.id, nickname: profile.nickname, avatarId: profile.avatarId };
+    const beforeGuardian = await guardian.get(profileProgressUrl).expect('Cache-Control', 'no-store').expect(200);
+    expect(beforeGuardian.body).toEqual({
+      profile: expectedProfile,
+      progress: { xp: 0, completedLevelIds: [], modules: expectedModules }
+    });
+    await guardian.get(guardianProgressUrl('no-es-un-id')).expect(400, { error: 'INVALID_PROFILE_ID' });
+    await guardian.get(guardianProgressUrl(new mongoose.Types.ObjectId())).expect(404, { error: 'PROFILE_NOT_FOUND' });
     const child = request.agent(app);
     const trophiesUrl = '/api/child/me/achievements';
     await request(app).get(trophiesUrl).expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
@@ -451,6 +464,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const setup = await child.post('/api/child/pin/change')
       .send({ newPin: '654321', confirmationPin: '654321' })
       .expect(200);
+    await child.get(profileProgressUrl).expect(401, { error: 'AUTHENTICATION_REQUIRED' });
 
     const base = '/api/child/learning';
     const start = () => child.post(`${base}/attempts`).send({ levelId: 'desconocidos' });
@@ -519,6 +533,11 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     const foreignGuardian = await registerGuardian('learning-foreign@example.com');
     const foreignProfile = await createChildProfile(foreignGuardian);
+    const ownFamily = await ChildProfile.findById(profile.id).select('familyId');
+    await foreignGuardian.get(profileProgressUrl).query({ familyId: String(ownFamily.familyId) })
+      .expect(404, { error: 'PROFILE_NOT_FOUND' });
+    await guardian.get(guardianProgressUrl(foreignProfile.id))
+      .expect(404, { error: 'PROFILE_NOT_FOUND' });
     const foreign = request.agent(app);
     await loginChild(foreign, foreignProfile.id, '123456');
     await foreign.post('/api/child/pin/change')
@@ -563,6 +582,17 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(conflict.body).toEqual({ error: 'QUESTION_NOT_CURRENT', attempt: passed.body.attempt });
     expect(passed.body.attempt).toMatchObject({ status: 'PASSED', currentQuestion: null, revision: 2 });
     expect(passed.body.reward).toEqual({ xp: 50, gems: 20, firstCompletion: true });
+    const afterGuardian = await guardian.get(profileProgressUrl).expect(200);
+    expect(afterGuardian.body).toEqual({
+      profile: expectedProfile,
+      progress: {
+        xp: 50,
+        completedLevelIds: ['desconocidos'],
+        modules: expectedModules.map(module => ({
+          ...module, completedLevels: module.id === 'contacto-seguro' ? 1 : 0
+        }))
+      }
+    });
     expect(await attempts.findOne(attemptFilter))
       .toMatchObject({ status: 'PASSED', questionIndex: 1, revision: 2, shieldsRemaining: 1 });
     expect(await db.collection('child_progress').findOne({}))
@@ -642,6 +672,16 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await start().expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });
     await child.post(`${base}/attempts`).send({ levelId: 'regalos' })
       .expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });
+    await guardian.get(profileProgressUrl).expect(503, { error: 'LEARNING_SERVICE_UNAVAILABLE' });
+    await guardian.delete(`/api/guardian/profiles/${profile.id}`).expect(200);
+    await guardian.get(profileProgressUrl).expect(404, { error: 'PROFILE_NOT_FOUND' });
+    const signedCookie = decodeURIComponent(guardian.initialSessionCookie.split('=')[1]);
+    const guardianSessionId = signedCookie.slice(2).split('.')[0];
+    const expired = await db.collection('sessions').updateOne(
+      { _id: guardianSessionId }, { $set: { expires: new Date(0) } }
+    );
+    expect(expired.matchedCount).toBe(1);
+    await guardian.get(profileProgressUrl).expect(401, { error: 'AUTHENTICATION_REQUIRED' });
   }, 30000);
 
   test('revierte el premio, el intento y el recibo si falla la respuesta antes del commit', async () => {

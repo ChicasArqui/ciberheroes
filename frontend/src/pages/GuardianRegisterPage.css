@@ -115,16 +115,24 @@
 
 .guardian-password-toggle {
   position: absolute;
-  top: 50%;
   right: 12px;
-  transform: translateY(-50%);
+  inset-block: 0;
+  margin-block: auto;
+  inline-size: 44px;
+  block-size: 44px;
+  display: grid;
+  place-items: center;
   border: 0;
-  padding: 8px;
+  padding: 0;
   background: transparent;
   color: var(--purple);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+.guardian-password-toggle:not(:disabled):is(:active, :hover:active) {
+  transform: none;
 }
 
 .guardian-password-toggle:focus-visible {

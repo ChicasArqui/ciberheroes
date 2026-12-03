@@ -132,6 +132,10 @@ export function getChildProfiles() {
   return apiRequest('/api/guardian/profiles');
 }
 
+export function getGuardianProfileProgress(profileId, { signal } = {}) {
+  return apiRequest(`/api/guardian/profiles/${encodeURIComponent(profileId)}/progress`, { signal });
+}
+
 export function createChildProfile({
   nickname,
   avatarId,
