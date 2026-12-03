@@ -478,7 +478,9 @@ export default function ChildLearningSpace({
               headingRef={missionHeadingRef}
               onContinue={continueMission}
               onRetry={() => void sendAnswer(retry)}
-              onNext={followingLevel?.state === 'AVAILABLE' ? () => void openMission(followingLevel) : undefined}
+              onNext={followingLevel?.state === 'AVAILABLE' || followingLevel?.state === 'COMPLETED' ? () => void openMission(followingLevel, {
+        restart: followingLevel.state === 'COMPLETED' }  : undefined
+              }
               onRestart={() =>
                 void openMission(mission.level, {
                   restart: true
