@@ -1,8 +1,9 @@
 import { AVATARS, findChildAvatar } from '../services/childAvatars.js';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, Eye, EyeOff, LogOut, Plus, RefreshCw, ShieldCheck, UsersRound, Pencil, LockKeyhole, Sparkles, Trash2 } from 'lucide-react';
 import { createChildProfile, getChildProfiles, getGuardianFamily, logoutGuardian, updateChildProfile, resetChildProfilePin, deleteChildProfile } from '../services/api.js';
 import FamilyCodeDisplay from '../components/FamilyCodeDisplay.jsx';
+import GuardianProgressPanel from '../components/GuardianProgressPanel.jsx';
 import './GuardianSpacePage.css';
 
 const avatarFor = (id) => findChildAvatar(id) || AVATARS[0];
@@ -532,7 +533,12 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
   const [isSaving, setIsSaving] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
-  const [deletingProfileId, setDeletingProfileId] = useState(null);
+  const [deletingProfileIds, setDeletingProfileIds] = useState(() => new Set());
+  const [progressProfileId, setProgressProfileId] = useState(null);
+  const progressTrigger = useRef(null);
+  const progressProfile = profiles.find(profile =>
+    profile.id === progressProfileId && !deletingProfileIds.has(profile.id)
+  );
 
   const loadSpace = useCallback(async () => {
     setSessionStatus('checking'); setPageError('');
@@ -548,6 +554,25 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
     }
   }, [onLogin]);
   useEffect(() => { loadSpace(); }, [loadSpace]);
+
+  function closeProgress() {
+    setProgressProfileId(null);
+    progressTrigger.current?.focus();
+  }
+
+  const handleProgressSessionExpired = useCallback(() => {
+    setProgressProfileId(null);
+    setProfiles([]);
+    setFamilyCode('');
+    onLogin();
+  }, [onLogin]);
+
+  const handleProgressProfileUnavailable = useCallback(profileId => {
+    setProfiles(current => current.filter(profile => profile.id !== profileId));
+    setProgressProfileId(current => current === profileId ? null : current);
+    setSuccessMessage('');
+    setPageError('Este perfil ya no está disponible.');
+  }, []);
 
   async function saveProfile(values) {
     setIsSaving(true);
@@ -593,7 +618,8 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
   async function handleDeleteProfile(profile) {
     const confirmed = window.confirm(`¿Dar de baja el perfil de ${profile.nickname}? Se conservarán sus datos y progreso.`);
     if (!confirmed) return;
-    setDeletingProfileId(profile.id);
+    setDeletingProfileIds(current => new Set(current).add(profile.id));
+    setProgressProfileId(current => current === profile.id ? null : current);
     setPageError('');
     setSuccessMessage('');
     try {
@@ -601,14 +627,25 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
       setProfiles((current) => current.filter((item) => item.id !== profile.id));
       setSuccessMessage(`El perfil de ${profile.nickname} se dio de baja. Sus datos y progreso se conservaron.`);
     } catch (error) {
+      if (error.status === 401) {
+        handleProgressSessionExpired();
+        return;
+      }
+      if (error.code === 'PROFILE_NOT_FOUND') {
+        handleProgressProfileUnavailable(profile.id);
+        return;
+      }
       const messages = {
-        PROFILE_NOT_FOUND: 'Este perfil ya no está activo. Actualiza la lista.',
         INVALID_PROFILE_ID: 'No se pudo identificar el perfil que deseas eliminar.',
         FAMILY_NOT_FOUND: 'No encontramos tu familia. Vuelve a iniciar sesión.',
       };
       setPageError(messages[error.code] || 'No pudimos eliminar el perfil. Inténtalo otra vez.');
     } finally {
-      setDeletingProfileId(null);
+      setDeletingProfileIds(current => {
+        const pendingIds = new Set(current);
+        pendingIds.delete(profile.id);
+        return pendingIds;
+      });
     }
   }
   async function handleLogout() {
@@ -664,6 +701,7 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
               <div className="cib20-profile-grid cib20-dashboard-profile-grid">
                 {profiles.map((profile) => {
                   const avatar = avatarFor(profile.avatarId);
+                  const isDeleting = deletingProfileIds.has(profile.id);
                   return (
                     <article className="cib20-profile-card cib20-dashboard-profile-card" key={profile.id}>
                       <div className={`cib20-profile-avatar ${avatar.tone}`}><img src={avatar.image} alt={`Avatar de ${avatar.label}`} /></div>
@@ -671,13 +709,44 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
                       <div className="cib20-profile-actions">
                         <button className="cib20-icon-button" type="button" onClick={() => { setSuccessMessage(''); setEditingProfile(profile); setShowForm(true); }} aria-label={`Editar perfil de ${profile.nickname}`} title="Editar perfil"><Pencil size={16} /><span>Editar</span></button>
                         <button className="cib20-icon-button cib20-renew-button" type="button" onClick={() => { setSuccessMessage(''); setPageError(''); setResettingProfile(profile); }} aria-label={`Renovar PIN de ${profile.nickname}`} title="Renovar PIN"><RefreshCw size={16} /><span>Renovar PIN</span></button>
-                        <button className="cib20-icon-button cib20-delete-button" type="button" onClick={() => handleDeleteProfile(profile)} disabled={deletingProfileId === profile.id} aria-label={`Eliminar perfil de ${profile.nickname}`} title="Eliminar perfil"><Trash2 size={16} /><span>{deletingProfileId === profile.id ? 'Eliminando…' : 'Eliminar'}</span></button>
+                        <button className="cib20-icon-button cib20-delete-button" type="button" onClick={() => handleDeleteProfile(profile)} disabled={isDeleting} aria-label={`Eliminar perfil de ${profile.nickname}`} title="Eliminar perfil"><Trash2 size={16} /><span>{isDeleting ? 'Eliminando…' : 'Eliminar'}</span></button>
                       </div>
+                      <button
+                        className="guardian-progress-button guardian-progress-trigger"
+                        type="button"
+                        disabled={isDeleting}
+                        aria-label={`Ver progreso de ${profile.nickname}`}
+                        aria-expanded={profile.id === progressProfile?.id}
+                        aria-controls="guardian-profile-progress"
+                        onClick={event => {
+                          if (profile.id === progressProfileId) {
+                            closeProgress();
+                            return;
+                          }
+                          setPageError('');
+                          progressTrigger.current = event.currentTarget;
+                          setProgressProfileId(profile.id);
+                        }}
+                      >
+                        Ver progreso
+                      </button>
                     </article>
                   );
                 })}
               </div>
             )}
+            <div id="guardian-profile-progress">
+              {progressProfile && (
+                <GuardianProgressPanel
+                  key={progressProfile.id}
+                  profile={progressProfile}
+                  avatar={avatarFor(progressProfile.avatarId)}
+                  onClose={closeProgress}
+                  onSessionExpired={handleProgressSessionExpired}
+                  onProfileUnavailable={handleProgressProfileUnavailable}
+                />
+              )}
+            </div>
           </section>
         </section>
 
