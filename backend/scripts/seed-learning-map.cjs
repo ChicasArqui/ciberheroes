@@ -1,7 +1,6 @@
 const path = require('node:path');
 const mongoose = require('mongoose');
-const catalog = require('../src/modules/learning/learning-catalog.us05-v2.json');
-const { publishLearningCatalog } = require('../src/modules/learning/learning-catalog');
+const { learningCatalogRelease, publishLearningCatalog } = require('../src/modules/learning/learning-catalog');
 
 async function seed() {
   require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
@@ -23,9 +22,9 @@ async function seed() {
       throw new Error('Las misiones requieren el primario de un replica set local.');
     }
 
-    const created = await publishLearningCatalog(mongoose.connection.db, catalog);
+    const created = await publishLearningCatalog(mongoose.connection.db, learningCatalogRelease);
     const status = created ? 'publicado' : 'ya publicado';
-    console.log(`${catalog._id} ${status} en ${mongoose.connection.name}`);
+    console.log(`${learningCatalogRelease._id} ${status} en ${mongoose.connection.name}`);
   } finally {
     await mongoose.disconnect();
   }

@@ -467,3 +467,29 @@ it('abre el siguiente módulo solo cuando el mapa confirmado habilita el nivel',
   expect(await screen.findByRole('heading', { name: '¡Misión completada!' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Siguiente nivel' })).toBeNull();
 });
+
+it('Siguiente nivel inicia un repaso cuando el nivel de otro módulo ya está completado', async () => {
+  const user = userEvent.setup();
+  const contact = { id: 'pedir-ayuda', title: 'Pedir ayuda', state: 'COMPLETED' };
+  const passwords = { id: 'contrasenas', title: 'Tu contraseña es un secreto', state: 'COMPLETED' };
+  const catalog = [
+    { id: 'contacto-seguro', title: 'Contacto seguro', levels: [contact] },
+    { id: 'contrasenas', title: 'Contraseñas', levels: [passwords] }
+  ];
+  getLatestChildMissionAttempt.mockResolvedValueOnce({
+    attempt: { ...attempt, status: 'PASSED', currentQuestion: null }
+  });
+  startChildMission.mockResolvedValueOnce({ attempt: {
+    ...attempt, id: 'repaso', currentQuestion: { ...question, text: 'Pregunta de repaso' }
+  } });
+  showSpace({ catalog });
+
+  await openContactModule(user);
+  await user.click(screen.getByRole('button', { name: 'Pedir ayuda Completado' }));
+  await user.click(await screen.findByRole('button', { name: 'Siguiente nivel' }));
+
+  expect(await screen.findByRole('heading', { name: passwords.title })).toBeTruthy();
+  expect(screen.getByText('Pregunta de repaso')).toBeTruthy();
+  expect(getLatestChildMissionAttempt.mock.calls).toEqual([[contact.id]]);
+  expect(startChildMission.mock.calls).toEqual([[passwords.id]]);
+});
