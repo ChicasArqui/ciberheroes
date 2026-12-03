@@ -3,6 +3,7 @@ const LearningAttempt = require('./learning-attempt.model');
 const LearningAnswerRequest = require('./learning-answer-request.model');
 const { findLevel, toAttemptDto } = require('./learning-attempt.service');
 const { planAnswer } = require('./learning-transition');
+const { toProgressDto } = require('./learning-progress');
 
 function failure(status, error) {
   return { status, body: { error } };
@@ -94,11 +95,7 @@ async function answerAttempt(profileId, attemptId, { questionId, optionId, reque
       correct: plan.correct,
       feedback: plan.changes.lastFeedback.text,
       reward,
-      progress: {
-        xp: progress?.xp ?? 0,
-        gems: progress?.gems ?? 0,
-        completedLevelIds: progress?.completedLevelIds ?? []
-      }
+      progress: toProgressDto(progress)
     };
 
     await new LearningAnswerRequest({ ...key, request, httpStatus: 200, result: body })

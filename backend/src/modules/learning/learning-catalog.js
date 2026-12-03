@@ -1,6 +1,9 @@
 const { isDeepStrictEqual } = require('node:util');
+const release = require('./learning-catalog.us05-v2.json');
 
+const devOrigin = 'https://miapp-dev-0pav.onrender.com';
 const moduleOrder = ['contacto-seguro', 'contrasenas', 'privacidad', 'phishing'];
+const releaseNumber = id => Number(/^us05-v([0-9]+)$/.exec(id)?.at(1));
 function isId(value) {
   return typeof value === 'string' && value.split('-').every(part => /^[a-z0-9]+$/.test(part));
 }
@@ -68,11 +71,52 @@ async function publishLearningCatalog(db, catalog) {
   if (result.upsertedCount) return true;
 
   const existing = await collection.findOne({ _id });
-  if (!(existing?.publishedAt instanceof Date) ||
-      !isDeepStrictEqual(structuredClone(existing.modules), structuredClone(modules))) {
+  if (!existing || !isDeepStrictEqual(structuredClone(existing.modules), structuredClone(modules))) {
     throw new Error(`El catálogo ${_id} ya existe con otros datos. Publica una versión nueva.`);
   }
-  return false;
+  if (existing.publishedAt instanceof Date) return false;
+
+  // Una misma versión puede existir como borrador. Publica solo el contenido validado.
+  const draft = { _id, modules: existing.modules, publishedAt: { $exists: false } };
+  const published = await collection.updateOne(draft, { $set: { publishedAt: new Date() } });
+  if (published.modifiedCount) return true;
+
+  const concurrentlyPublished = await collection.findOne({
+    _id, modules: existing.modules, publishedAt: { $type: 'date' }
+  });
+  if (concurrentlyPublished) return false;
+  throw new Error(`El catálogo ${_id} cambió durante la publicación o tiene una fecha inválida.`);
 }
 
-module.exports = { publishLearningCatalog, validateLearningCatalog };
+async function publishRenderDevCatalog(db, env = process.env) {
+  if (env.RENDER !== 'true' || env.RENDER_EXTERNAL_URL !== devOrigin ||
+      env.RENDER_GIT_BRANCH !== 'main' || env.IS_PULL_REQUEST === 'true') return false;
+
+  if (env.APP_ORIGIN !== devOrigin || !env.LEARNING_DEV_DATABASE ||
+      env.LEARNING_DEV_DATABASE !== db.databaseName) {
+    throw new Error('DEV_CATALOG_TARGET_MISMATCH');
+  }
+
+  const active = await findPublishedLearningCatalog(db);
+  if (releaseNumber(active?._id) > releaseNumber(release._id)) {
+    validateLearningCatalog(active);
+    return true;
+  }
+
+  await publishLearningCatalog(db, release);
+  return true;
+}
+
+function findPublishedLearningCatalog(db) {
+  return db.collection('learning_catalogs').findOne(
+    { publishedAt: { $type: 'date' } },
+    { sort: { publishedAt: -1, _id: -1 } }
+  );
+}
+
+module.exports = {
+  findPublishedLearningCatalog,
+  publishLearningCatalog,
+  publishRenderDevCatalog,
+  validateLearningCatalog
+};

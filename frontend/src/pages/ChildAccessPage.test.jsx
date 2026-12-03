@@ -10,6 +10,9 @@ vi.mock('../services/api.js', async (importOriginal) => ({
   ...await importOriginal(),
   getChildSession: vi.fn(),
   getChildLearningMap: vi.fn(),
+  getChildProgress: vi.fn(),
+  startChildMission: vi.fn(),
+  submitChildMissionAnswer: vi.fn(),
   selectChildFamily: vi.fn(),
   loginChild: vi.fn(),
   changeChildPin: vi.fn(),
@@ -359,6 +362,7 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   api.getChildSession.mockRejectedValue(unauthenticated());
   api.getChildLearningMap.mockResolvedValue(learningMap());
+  api.getChildProgress.mockResolvedValue({ progress: { xp: 0, gems: 0, completedLevelIds: [] } });
   api.logoutChild.mockResolvedValue({ message: 'SesiÃ³n cerrada' });
 });
 
@@ -382,6 +386,37 @@ async function reachConfirmedAccess() {
 }
 
 describe('restauración de sesión infantil', () => {
+  it('refresca el saldo vigente después de recibir un recibo histórico de una misión', async () => {
+    api.getChildSession.mockResolvedValue({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.getChildLearningMap.mockResolvedValue(learningMap({ id: 1, title: 'Contacto seguro' }));
+    api.getChildProgress
+      .mockResolvedValueOnce({ progress: { xp: 100, gems: 7, completedLevelIds: [] } })
+      .mockResolvedValue({ progress: { xp: 150, gems: 11, completedLevelIds: ['1'] } });
+    const attempt = {
+      id: 'attempt-1', status: 'ACTIVE', shieldsRemaining: 2, lastFeedback: null,
+      currentQuestion: { id: 'question-1', text: '¿Qué harías?', options: [{ id: 'a', text: 'Pedir ayuda' }] }
+    };
+    api.startChildMission.mockResolvedValue({ attempt });
+    api.submitChildMissionAnswer.mockResolvedValue({
+      attempt: { ...attempt, shieldsRemaining: 1 },
+      correct: false,
+      feedback: 'Vuelve a intentarlo.',
+      progress: { xp: 50, gems: 20, completedLevelIds: [] }
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    expect(await screen.findByText('100 XP')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Empezar aventura' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pedir ayuda' }));
+    expect(await screen.findByText('Vuelve a intentarlo.')).toBeTruthy();
+    expect(await screen.findByText('150 XP')).toBeTruthy();
+    expect(screen.getByText('11 gemas')).toBeTruthy();
+    expect(screen.queryByText('20 gemas')).toBeNull();
+    expect(api.getChildProgress).toHaveBeenCalledTimes(2);
+  });
+
   it('permite cancelar el cambio de perfil y vuelve al código familiar al confirmarlo', async () => {
     const confirm = vi.spyOn(window, 'confirm')
       .mockReturnValueOnce(false)
@@ -435,14 +470,20 @@ describe('restauración de sesión infantil', () => {
     api.getChildLearningMap.mockResolvedValueOnce(learningMap(
       { id: 1, title: 'Aventura restaurada', description: 'Lista.' }
     ));
+    api.getChildProgress.mockResolvedValueOnce({
+      progress: { xp: 125, gems: 31, completedLevelIds: ['desconocidos'] }
+    });
 
     render(<ChildAccessPage onExit={vi.fn()} />);
 
     expect(await screen.findByRole('heading', { name: /Hola, Pipo/ })).toBeTruthy();
+    expect(await screen.findByText('125 XP')).toBeTruthy();
+    expect(screen.getByText('31 Gemas')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
     await openMapLessonList();
     expect(screen.getByRole('heading', { name: 'Aventura restaurada' })).toBeTruthy();
     expect(api.getChildLearningMap).toHaveBeenCalledOnce();
+    expect(api.getChildProgress).toHaveBeenCalledOnce();
   });
 
   it('mantiene el cambio obligatorio al restaurar una sesión restringida', async () => {
@@ -681,6 +722,9 @@ describe('verificación final de CIB-22', () => {
     api.getChildLearningMap.mockResolvedValue(learningMap(
       { id: 1, title: 'Aventura segura', description: 'Aprende a protegerte.' }
     ));
+    api.getChildProgress.mockResolvedValue({
+      progress: { xp: 50, gems: 9, completedLevelIds: ['desconocidos'] }
+    });
 
     render(<ChildAccessPage onExit={vi.fn()} />);
     fireEvent.change(await screen.findByLabelText('Código familiar'), {
@@ -698,6 +742,8 @@ describe('verificación final de CIB-22', () => {
     expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
     expect(screen.queryByText('Crea tu PIN personal')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
+    expect(await screen.findByText('50 XP')).toBeTruthy();
+    expect(screen.getByText('9 Gemas')).toBeTruthy();
     await openMapLessonList();
     expect(screen.getByRole('heading', { name: 'Aventura segura' })).toBeTruthy();
     expect(api.loginChild).toHaveBeenCalledWith({ profileId: 'profile-1', pin: '654321' });

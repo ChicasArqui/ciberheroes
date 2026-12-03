@@ -37,7 +37,8 @@ function createApp({
   childPinRateLimiter,
   childFamilySelectionRateLimiter = createChildFamilySelectionRateLimiter(),
   childPinChangeRateLimiter,
-  guardianProfileRateLimiters = createGuardianProfileRateLimiters()
+  guardianProfileRateLimiters = createGuardianProfileRateLimiters(),
+  learningCatalogPublished = false
 } = {}) {
   const app = express();
 
@@ -85,7 +86,8 @@ function createApp({
       status: 'healthy',
       server: 'running',
       commit: process.env.RENDER_GIT_COMMIT || 'local',
-      database: getDatabaseStatus()
+      database: getDatabaseStatus(),
+      ...(learningCatalogPublished && { learningCatalog: 'published' })
     });
   });
 

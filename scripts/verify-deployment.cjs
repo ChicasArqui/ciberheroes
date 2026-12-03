@@ -9,7 +9,7 @@ async function get(baseUrl, path, contentType) {
   return response;
 }
 
-async function verify(baseUrl, { requireDatabase = false } = {}) {
+async function verify(baseUrl, { requireDatabase = false, requireLearningCatalog = false } = {}) {
   const home = await get(baseUrl, '/', /text\/html/);
   const html = await home.text();
   assert.match(html, /<div id="root"><\/div>/);
@@ -31,8 +31,11 @@ async function verify(baseUrl, { requireDatabase = false } = {}) {
   if (requireDatabase) {
     assert.equal(health.database, 'connected', 'MongoDB must be connected in Dev');
   }
+  if (requireLearningCatalog) {
+    assert.equal(health.learningCatalog, 'published', 'The Dev learning catalog must be published before serving traffic');
+  }
 
-  for (const path of ['/api/lecciones', '/api/child/learning/modules']) {
+  for (const path of ['/api/lecciones', '/api/child/learning/modules', '/api/child/me/progress']) {
     const response = await fetch(new URL(path, baseUrl), {
       signal: AbortSignal.timeout(10000)
     });
@@ -43,7 +46,8 @@ async function verify(baseUrl, { requireDatabase = false } = {}) {
 }
 
 verify(process.argv[2], {
-  requireDatabase: process.argv.includes('--require-database')
+  requireDatabase: process.argv.includes('--require-database'),
+  requireLearningCatalog: process.argv.includes('--require-learning-catalog')
 }).catch(error => {
   console.error(error);
   process.exitCode = 1;

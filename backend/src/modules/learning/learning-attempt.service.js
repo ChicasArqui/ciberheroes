@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const LearningAttempt = require('./learning-attempt.model');
+const { findPublishedLearningCatalog } = require('./learning-catalog');
 const { getCompletedLevelIds, getLevelState } = require('./learning-progress');
 
 function findLevel(catalog, levelId) {
@@ -45,10 +46,7 @@ async function startOrResumeAttempt(profileId, levelId) {
 
   if (existing) return resume(existing);
 
-  const catalog = await catalogs.findOne(
-    { publishedAt: { $exists: true } },
-    { sort: { publishedAt: -1, _id: -1 } }
-  );
+  const catalog = await findPublishedLearningCatalog(mongoose.connection.db);
   if (!catalog) {
     return { status: 503, body: { error: 'LEARNING_SERVICE_UNAVAILABLE' } };
   }

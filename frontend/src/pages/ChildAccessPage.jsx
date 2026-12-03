@@ -4,6 +4,7 @@ import {
   changeChildPin,
   getApiErrorMessage,
   getChildLearningMap,
+  getChildProgress,
   getChildSession,
   loginChild,
   logoutChild,
@@ -26,6 +27,7 @@ export default function ChildAccessPage({ onExit }) {
   const [showNewPin, setShowNewPin] = useState(false);
   const [showConfirmationPin, setShowConfirmationPin] = useState(false);
   const [lessons, setLessons] = useState([]);
+  const [progress, setProgress] = useState(null);
   const [lessonsStatus, setLessonsStatus] = useState('idle');
   const [lessonsError, setLessonsError] = useState('');
   const [message, setMessage] = useState('');
@@ -37,8 +39,10 @@ export default function ChildAccessPage({ onExit }) {
   const confirmationHeadingRef = useRef(null);
   const logoutInFlightRef = useRef(false);
   const pendingConfirmationRef = useRef(false);
+  const learningRequestRef = useRef(0);
 
   const clearChildData = useCallback(() => {
+    learningRequestRef.current += 1;
     pendingConfirmationRef.current = false;
     setProfile(null);
     setProfiles([]);
@@ -50,15 +54,18 @@ export default function ChildAccessPage({ onExit }) {
     setShowNewPin(false);
     setShowConfirmationPin(false);
     setLessons([]);
+    setProgress(null);
     setLessonsStatus('idle');
     setLessonsError('');
   }, []);
 
   const showValidatedSession = useCallback((nextProfile, { showConfirmation = true } = {}) => {
+    learningRequestRef.current += 1;
     pendingConfirmationRef.current = false;
     setMessage('');
     setProfile(nextProfile);
     setLessons([]);
+    setProgress(null);
     setLessonsStatus('idle');
     setLessonsError('');
 
@@ -109,21 +116,33 @@ export default function ChildAccessPage({ onExit }) {
     }
   }, [clearChildData]);
 
-  const loadLessons = useCallback(async () => {
-    setLessonsStatus('loading');
-    setLessonsError('');
+  const loadLessons = useCallback(async ({ background = false } = {}) => {
+    const request = ++learningRequestRef.current;
+    if (!background) {
+      setLessonsStatus('loading');
+      setLessonsError('');
+    }
 
     try {
-      const { modules } = await getChildLearningMap();
+      const [{ modules }, current] = await Promise.all([
+        getChildLearningMap(),
+        getChildProgress()
+      ]);
+      if (request !== learningRequestRef.current) return;
+      setProgress(current.progress);
       setLessons(modules);
+      setLessonsError('');
       setLessonsStatus(modules.length ? 'success' : 'empty');
     } catch (error) {
+      if (request !== learningRequestRef.current) return;
       if (error.status === 403 && error.code === 'PIN_CHANGE_REQUIRED') {
         try {
           const session = await getChildSession();
+          if (request !== learningRequestRef.current) return;
           if (session.profile.mustChangePin) {
             setProfile(session.profile);
             setLessons([]);
+            setProgress(null);
             setLessonsStatus('idle');
             setLessonsError('');
             setMessage('Por seguridad, cambia tu PIN temporal antes de entrar a tus aventuras.');
@@ -131,6 +150,7 @@ export default function ChildAccessPage({ onExit }) {
             return;
           }
         } catch (sessionError) {
+          if (request !== learningRequestRef.current) return;
           if (sessionError.status === 401 && sessionError.code === 'SESSION_EXPIRED') {
             clearChildData();
             setFamilyCode('');
@@ -692,8 +712,10 @@ export default function ChildAccessPage({ onExit }) {
 
   return (
     <ChildLearningSpace
+      key={profile.id}
       profile={profile}
       modules={lessons}
+      progress={progress}
       loadStatus={lessonsStatus}
       loadError={lessonsError}
       isRetrying={isRetrying}

@@ -4,6 +4,7 @@ const { requireCompletedChildSetup } = require('../profiles/child-auth.middlewar
 
 const { startOrResumeAttempt } = require('./learning-attempt.service');
 const { answerAttempt } = require('./learning-answer.service');
+const { findPublishedLearningCatalog } = require('./learning-catalog');
 
 const { getCompletedLevelIds, getLevelState } = require('./learning-progress');
 
@@ -11,12 +12,7 @@ const router = express.Router();
 
 router.get('/modules', requireCompletedChildSetup, async (req, res, next) => {
   try {
-    const catalog = await mongoose.connection.db
-      .collection('learning_catalogs')
-      .findOne(
-        { publishedAt: { $exists: true } },
-        { sort: { publishedAt: -1, _id: -1 } }
-      );
+    const catalog = await findPublishedLearningCatalog(mongoose.connection.db);
 
     if (!catalog) {
       return res.status(503).json({ error: 'LEARNING_SERVICE_UNAVAILABLE' });

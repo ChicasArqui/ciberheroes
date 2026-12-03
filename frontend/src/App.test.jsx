@@ -11,6 +11,7 @@ const {
   logoutGuardian,
   getChildSession,
   getChildLearningMap,
+  getChildProgress,
   selectChildFamily,
   loginChild,
   changeChildPin
@@ -21,6 +22,7 @@ const {
   logoutGuardian: vi.fn(),
   getChildSession: vi.fn(),
   getChildLearningMap: vi.fn(),
+  getChildProgress: vi.fn(),
   selectChildFamily: vi.fn(),
   loginChild: vi.fn(),
   changeChildPin: vi.fn()
@@ -34,6 +36,7 @@ vi.mock('./services/api.js', async (importOriginal) => ({
   logoutGuardian,
   getChildSession,
   getChildLearningMap,
+  getChildProgress,
   selectChildFamily,
   loginChild,
   changeChildPin
@@ -55,6 +58,8 @@ beforeEach(() => {
   }));
   getChildLearningMap.mockReset();
   getChildLearningMap.mockResolvedValue({ catalogVersion: 'mapa-demo-1', modules: [] });
+  getChildProgress.mockReset();
+  getChildProgress.mockResolvedValue({ progress: { xp: 0, gems: 0, completedLevelIds: [] } });
   selectChildFamily.mockReset();
   loginChild.mockReset();
   changeChildPin.mockReset();

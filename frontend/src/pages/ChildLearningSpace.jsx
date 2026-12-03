@@ -21,6 +21,7 @@ import './ChildLearningSpace.css';
 export default function ChildLearningSpace({
   profile,
   modules,
+  progress,
   loadStatus,
   loadError,
   isRetrying,
@@ -43,7 +44,6 @@ export default function ChildLearningSpace({
   const [retry, setRetry] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState(null);
 
   const inFlight = useRef(false);
   const missionHeadingRef = useRef(null);
@@ -140,7 +140,6 @@ export default function ChildLearningSpace({
       setRetry(null);
       setFeedback(null);
       setPreviousFeedback(null);
-      setProgress(null);
 
       onRefresh();
       return;
@@ -241,13 +240,8 @@ export default function ChildLearningSpace({
       setPreviousFeedback(null);
       setFeedback(result);
 
-      if (result.progress) {
-        setProgress(result.progress);
-      }
-
-      if (result.attempt.status === 'PASSED') {
-        onRefresh();
-      }
+      // Un recibo idempotente puede contener el saldo de una respuesta anterior.
+      onRefresh({ background: result.attempt.status !== 'PASSED' });
 
     } catch (cause) {
       const canRetry =
