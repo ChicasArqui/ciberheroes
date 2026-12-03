@@ -3,10 +3,12 @@ const path = require('node:path');
 const { getDatabaseStatus } = require('./config/database');
 const { requireAllowedOrigin } = require('./config/origin');
 const learningRoutes = require('./modules/learning/learning.routes');
+const childLearningRoutes = require('./modules/learning/child-learning.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const { createAuthRateLimiters } = require('./modules/auth/auth-rate-limit');
 const createGuardianRoutes = require('./modules/profiles/guardian.routes');
 const createChildAuthRoutes = require('./modules/profiles/child-auth.routes');
+const childProgressRoutes = require('./modules/progress/child-progress.routes');
 const {
   createGuardianProfileRateLimiters
 } = require('./modules/profiles/guardian-profile-rate-limit');
@@ -35,7 +37,9 @@ function createApp({
   authRateLimiters = createAuthRateLimiters(),
   childPinRateLimiter,
   childFamilySelectionRateLimiter = createChildFamilySelectionRateLimiter(),
-  guardianProfileRateLimiters = createGuardianProfileRateLimiters()
+  childPinChangeRateLimiter,
+  guardianProfileRateLimiters = createGuardianProfileRateLimiters(),
+  learningCatalogPublished = false
 } = {}) {
   const app = express();
 
@@ -66,19 +70,26 @@ function createApp({
   }
 
   app.use('/api/lecciones', learningRoutes);
+  app.use('/api/child/learning', childLearningRoutes);
   app.use('/api/auth', authRoutes(authRateLimiters));
   app.use('/api/guardian', createGuardianRoutes(guardianProfileRateLimiters));
   app.use(
     '/api/child',
-    createChildAuthRoutes(childPinRateLimiter, childFamilySelectionRateLimiter)
+    createChildAuthRoutes(
+      childPinRateLimiter,
+      childFamilySelectionRateLimiter,
+      childPinChangeRateLimiter
+    )
   );
+  app.use('/api/child', childProgressRoutes);
 
   app.get('/health', (req, res) => {
     res.status(200).json({
       status: 'healthy',
       server: 'running',
       commit: process.env.RENDER_GIT_COMMIT || 'local',
-      database: getDatabaseStatus()
+      database: getDatabaseStatus(),
+      ...(learningCatalogPublished && { learningCatalog: 'published' })
     });
   });
 

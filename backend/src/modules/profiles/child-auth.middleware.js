@@ -37,6 +37,53 @@ function flowHasExpired(session) {
   return !Number.isFinite(expiration) || expiration <= Date.now();
 }
 
+function allowChildFamilyLookup(req, res, next) {
+  const session = req.session;
+
+  if (
+    session?.guardianId ||
+    session?.childProfileId ||
+    session?.sessionRole === 'guardian' ||
+    session?.sessionRole === 'child'
+  ) {
+    return res.status(403).json({ error: 'INVALID_SESSION_STATE' });
+  }
+
+  return next();
+}
+
+async function requirePinVerificationSelection(req, res, next) {
+  const session = req.session;
+  const hasSelection = Boolean(
+    session?.familySelectionId &&
+    session.familyId &&
+    session.sessionRole === 'child-selection' &&
+    !session.childProfileId &&
+    !session.guardianId
+  );
+
+  if (!hasSelection) {
+    return res.status(401).json({
+      error: 'INVALID_CREDENTIALS',
+      resetSelection: true
+    });
+  }
+
+  if (flowHasExpired(session)) {
+    try {
+      await destroyChildSession(req, res);
+      return res.status(401).json({
+        error: 'INVALID_CREDENTIALS',
+        resetSelection: true
+      });
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  return next();
+}
+
 async function rejectExpiredSession(req, res, next, error) {
   try {
     await destroyChildSession(req, res);
@@ -145,5 +192,7 @@ module.exports = {
   requireChildSession,
   requireChildPinChange,
   requireCompletedChildSetup,
-  destroyChildSession
+  destroyChildSession,
+  allowChildFamilyLookup,
+  requirePinVerificationSelection
 };

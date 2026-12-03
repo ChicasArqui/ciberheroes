@@ -677,7 +677,10 @@
 @media(max-width:760px){
  .guardian-dashboard.cib20-dashboard{padding-left:18px;padding-right:18px}
  .cib20-site-header{margin-left:-18px!important;margin-right:-18px!important;padding:0 18px}
- .cib20-dashboard-layout{grid-template-columns:1fr}
+ .cib20-dashboard-layout{grid-template-columns:minmax(0,1fr)}
+ .cib20-dashboard-footer{margin-inline:-18px!important;padding-inline:18px!important}
+ .cib20-dashboard-profiles .guardian-section-heading h2{flex-wrap:wrap}
+ .cib20-dashboard-pipo-caption{white-space:normal}
  .cib20-dashboard-aside{position:static;padding-top:0;grid-row:2}
  .cib20-dashboard-pipo-card{min-height:0}
  .cib20-dashboard-pipo-art{min-height:190px;height:210px}
