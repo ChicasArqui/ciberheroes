@@ -20,6 +20,6 @@ Las capturas de recarga muestran la sesión restaurada mientras se cargaban las 
 
 [Informe](41cb698/informe-tecnico-cib24.md) · [Matriz](41cb698/matriz-cib24.md) · [Capturas](41cb698/capturas) · [Historial del despliegue](41cb698/estado-candidato.md)
 
-La regresión pasó. La revisión del 3 de diciembre confirmó el mismo SHA y verificó los estados vacío, de carga y de error del panel. A11Y-02 quedó corregido en el build local y pendiente en Dev. Siguen pendientes los anuncios del lector de pantalla, el contraste exacto de las credenciales de maqueta y el informe pasivo de ZAP. [Estados UI y comprobaciones de SHA](41cb698/estados-ui-cib24.json) · [Validación del parche local](parche-local-guardian/validacion-local.json).
+La regresión pasó. La revisión del 3 de diciembre confirmó el mismo SHA y verificó los estados vacío, de carga y de error del panel. A11Y-02 quedó corregido en el build local y pendiente en Dev. La observación pasiva de ZAP quedó registrada. Siguen pendientes los anuncios del lector de pantalla, el par exacto de inicio de sesión del Guardián de maqueta y la confirmación de la separación de la base Dev. [Informe pasivo](41cb698/zap-pasivo-41cb698.json). [Estados UI y comprobaciones de SHA](41cb698/estados-ui-cib24.json) · [Validación del parche local](parche-local-guardian/validacion-local.json).
 
 [Seguimiento de accesibilidad del Guardián](41cb698/seguimiento-accesibilidad.md). Incluye el origen del desbordamiento, medidas al 200 %, la comprobación de lector de pantalla y los casos para el nuevo SHA.

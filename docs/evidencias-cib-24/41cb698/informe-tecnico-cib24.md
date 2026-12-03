@@ -14,7 +14,7 @@ El mapa devolvió `200` después del cambio y cuatro módulos de cinco niveles d
 
 El 3 de diciembre de 2026, la consulta inicial de este seguimiento devolvió 41cb698. Durante las comprobaciones nuevas, /health volvió a responder HTTP 200 a las 12:01:58 y a las 12:02:07 (Lima), con el SHA completo sin cambios, MongoDB conectado y catálogo publicado. El workflow #411 figura completado con éxito. El CSS de este SHA precede al parche, que sigue sin commit en la rama fix/cib24-guardian-overflow. [Salud y estados UI](estados-ui-cib24.json) · [Workflow #411](https://github.com/ChicasArqui/ciberheroes/actions/runs/47121324238)
 
-Se verificó el estado vacío real de una familia ficticia nueva a 1440×900 y 390×844, con HTTP 200 y cero perfiles. En Chrome se pausó la petición de perfiles para observar la carga y se simuló un fallo de transporte para comprobar la alerta y la recuperación con Reintentar por teclado. El rechazo de PIN incorrecto y anterior está en el registro HTTP. El ticket CIB-19 identifica el video de referencia CiberHeroes-v9-guardian.mp4. Sigue pendiente contrastar los valores exactos de esa maqueta en Dev. [Estados UI](estados-ui-cib24.json) · [Rechazos HTTP](api-resultados.json)
+Se verificó el estado vacío real de una familia ficticia nueva a 1440×900 y 390×844, con HTTP 200 y cero perfiles. En Chrome se pausó la petición de perfiles para observar la carga y se simuló un fallo de transporte para comprobar la alerta y la recuperación con Reintentar por teclado. El rechazo de PIN incorrecto y anterior está en el registro HTTP. El código familiar visible en el video de CIB-19 devolvió HTTP 400 INVALID_INPUT en Dev. Queda el contraste del acceso del Guardián, cuya contraseña de ejemplo aparece enmascarada. [Resultado sanitizado](zap-pasivo-41cb698.json) [Estados UI](estados-ui-cib24.json) · [Rechazos HTTP](api-resultados.json)
 
 El build local con el parche CSS pasó a 320, 360, 390 y 760 px, en escritorio y con zoom nativo al 200 %. Los controles comprobados conservaron foco visible y quedaron dentro del área útil. Se ejercitaron formularios por teclado y el cierre de sesión al 200 % dejó la consulta familiar en 401. Frontend: 93 pruebas aprobadas, lint y build correctos. El SHA registrado es la base del parche local. [Resultados del build local](../parche-local-guardian/validacion-local.json)
 
@@ -26,11 +26,20 @@ El build local con el parche CSS pasó a 320, 360, 390 y 760 px, en escritorio y
 | HTTP-01 | La portada por HTTPS incluyó CSP, `X-Frame-Options: DENY` y `X-Content-Type-Options: nosniff`. No se observó HSTS en esa respuesta. La cookie de Guardián presentó Secure, HttpOnly y SameSite=Lax, y el inicio de sesión respondió con no-store. | Observación de cabecera · confirmar política de HSTS en el borde si se exige para promoción. |
 | HTTP-02 | La portada no incluyó `Referrer-Policy` ni `Permissions-Policy` explícitas en la respuesta observada. | Informativa. |
 
+## Observación pasiva con OWASP ZAP
+
+El 3 de diciembre de 2026 se observaron 20 peticiones normales de Dev con ZAP 2.17.1 en modo Safe, 56 reglas pasivas habilitadas y cola vacía al finalizar. La muestra incluyó portada, recursos, registro ficticio del Guardián, alta del perfil, selección de familia, cambio obligatorio del PIN, carga del catálogo y cierre de ambas sesiones. La comprobación posterior a los cierres devolvió 401 para ambos roles. El único host del contexto fue miapp-dev-0pav.onrender.com. /health confirmó 41cb698 al inicio y al final. [Informe sanitizado con horas, alcance y rutas](zap-pasivo-41cb698.json)
+
+| Regla | Severidad | Tratamiento |
+| --- | --- | --- |
+| 10035 · Falta HSTS | Baja | Confirmar la política en el borde de Render y acordar su aplicación antes de producción. |
+| 10015 · Revisar Cache-Control | Informativa | Verificar las directivas por tipo de respuesta y conservar no-store en respuestas con información de sesión. |
+| 10109 · Aplicación web moderna | Informativa | Registro del uso de JavaScript. Sin cambio de aplicación derivado de esta regla. |
+
 ## Pendientes
 
-- DAST-01 sigue pendiente. El workflow #411 tiene cero artefactos y no apareció un informe en los comentarios y revisiones del PR #34, Linear ni en las carpetas locales de evidencias. Quedan por comprobar la fecha, el SHA, el alcance exclusivo de Dev y el tratamiento de hallazgos cuando exista el informe. Las observaciones de cabeceras provienen de la regresión HTTP.
 - Validar el parche CSS en Dev sobre el nuevo SHA y confirmar los anuncios de nombre y rol con un lector de pantalla en una sesión interactiva. [Pasos](seguimiento-accesibilidad.md#lector-de-pantalla).
-- Completar SEG-02 en Dev con los valores de la maqueta de CIB-19 y registrar el resultado sanitizado del rechazo. [Maqueta de CIB-19](https://linear.app/ciberheroes/issue/CIB-19/cuenta-real-del-guardian-y-creacion-de-familia)
+- Completar SEG-02 con el par ficticio exacto de inicio de sesión del Guardián, si existe. Si la maqueta carece de un par fijo de inicio de sesión, registrar la confirmación del equipo. [Maqueta de CIB-19](https://linear.app/ciberheroes/issue/CIB-19/cuenta-real-del-guardian-y-creacion-de-familia)
 - Confirmar con el equipo que Render Dev usa una base separada de Prod y dejar evidencia sanitizada de la configuración. `/health` acredita conectividad.
 
 La evidencia histórica de `dac2c6a` y sus nueve capturas se conserva en la carpeta separada. El estado de aceptación global de CIB-24 permanece pendiente.

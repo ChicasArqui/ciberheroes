@@ -49,4 +49,4 @@ El ensayo temporal de las mismas propiedades eliminó el desbordamiento y el rec
 
 ## DAST pasivo
 
-No se encontró un informe pasivo de ZAP con SHA `41cb698` entre los artefactos del workflow #411, el PR #34, Linear y las carpetas de evidencias consultadas. Queda **PENDING**. Al recibirlo, verificar fecha, SHA y alcance limitado a `https://miapp-dev-0pav.onrender.com` antes de incorporarlo.
+Informe pasivo de ZAP completado sobre 41cb698. Registra fecha, alcance exclusivo de Dev, comprobación del SHA antes y después y tratamiento de los tres tipos de alertas. [Informe sanitizado](zap-pasivo-41cb698.json).
