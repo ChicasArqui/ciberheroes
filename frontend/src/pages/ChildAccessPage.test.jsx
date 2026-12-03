@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChildAccessPage from './ChildAccessPage.jsx';
 import * as api from '../services/api.js';
@@ -392,17 +392,21 @@ describe('restauración de sesión infantil', () => {
   it.each([
     { status: 401, code: 'SESSION_EXPIRED', target: /C.digo familiar/ },
     { status: 403, code: 'PIN_CHANGE_REQUIRED', target: /Nuevo PIN/ }
-  ])('vuelve al acceso correcto si la sala de trofeos responde $status', async ({ status, code, target }) => {
+  ])('prioriza $status tardío de trofeos frente a un error de servicio', async ({ status, code, target }) => {
     const user = userEvent.setup();
     const profile = { id: 'perfil-1', nickname: 'Pipo', avatarId: 'zorro', mustChangePin: false };
     api.getChildSession.mockResolvedValueOnce({ profile })
       .mockResolvedValue({ profile: { ...profile, mustChangePin: true } });
     api.getChildLearningMap.mockResolvedValue(learningMap({ id: 1, title: 'Contacto seguro' }));
-    api.getChildAchievements.mockRejectedValue(Object.assign(new Error(code), { status, code }));
-    api.getChildProgress.mockResolvedValue({ progress: { xp: 0, gems: 0, completedLevelIds: [] } });
+    let rejectSession;
+    api.getChildAchievements.mockRejectedValue(Object.assign(new Error('service unavailable'), { status: 500 }));
+    api.getChildProgress.mockImplementation(() => new Promise((_, reject) => { rejectSession = reject; }));
 
     render(<ChildAccessPage onExit={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: 'Ver trofeos' }));
+    await waitFor(() => expect(api.getChildProgress).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    await act(async () => rejectSession(Object.assign(new Error(code), { status, code })));
     expect(await screen.findByLabelText(target)).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Sala de Trofeos' })).toBeNull();
   });

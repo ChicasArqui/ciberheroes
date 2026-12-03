@@ -56,6 +56,10 @@
   cursor: pointer;
 }
 
+.trophy-room-refresh[aria-disabled="true"] {
+  cursor: wait;
+}
+
 .trophy-room-summary, .trophy-room-grid {
   display: grid;
   gap: .85rem;
@@ -118,7 +122,6 @@
 
 .trophy-room-card h3 { margin: .9rem 0 .25rem; font-size: 1.15rem; }
 .trophy-room-card p { margin: 0; line-height: 1.5; }
-.trophy-room-notice p { margin-top: 0; }
 
 .child-learning-space button.stat-trophies {
   width: 100%;

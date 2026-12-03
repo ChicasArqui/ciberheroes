@@ -2,12 +2,32 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   changeChildPin,
   createChildProfile,
+  getChildAchievements,
+  getChildProgress,
   loginChild,
   resetChildProfilePin,
   selectChildFamily
 } from './api.js';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('entrega la revisión que comparten las rutas de progreso y trofeos', async () => {
+  const data = [{ progress: { xp: 0 } }, { achievements: [] }];
+  const fetchMock = vi.fn();
+  for (const payload of data) {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(payload), {
+      headers: { 'X-Child-Progress-Revision': 'sample-revision' }
+    }));
+  }
+  vi.stubGlobal('fetch', fetchMock);
+  const { signal } = new AbortController();
+
+  await expect(getChildProgress({ signal })).resolves.toEqual({ ...data[0], revision: 'sample-revision' });
+  await expect(getChildAchievements({ signal })).resolves.toEqual({ ...data[1], revision: 'sample-revision' });
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    '/api/child/me/progress', '/api/child/me/achievements'
+  ]);
+});
 
 it('envía los PIN y el código familiar exclusivamente en el cuerpo JSON', async () => {
   const fetchMock = vi.fn().mockResolvedValue({

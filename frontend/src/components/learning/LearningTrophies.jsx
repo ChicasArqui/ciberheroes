@@ -3,6 +3,38 @@ import { Gem, LockKeyhole, Medal, RefreshCw, ShieldCheck, Star, Trophy } from 'l
 import { getChildAchievements, getChildProgress } from '../../services/api.js';
 import './LearningTrophies.css';
 
+const maxSnapshotReads = 3;
+
+function isAccessError(error) {
+  return error?.status === 401 || (error?.status === 403 && error.code === 'PIN_CHANGE_REQUIRED');
+}
+
+async function loadTrophySnapshot(signal) {
+  for (let read = 0; read < maxSnapshotReads; read += 1) {
+    const results = await Promise.allSettled([
+      getChildAchievements({ signal }),
+      getChildProgress({ signal })
+    ]);
+    if (signal.aborted) return null;
+
+    const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
+    if (errors.length) {
+      throw errors.find(error => error?.status === 401) ?? errors.find(isAccessError) ?? errors[0];
+    }
+
+    const [{ value: trophies }, { value: totals }] = results;
+    if (!Array.isArray(trophies.achievements) || !Array.isArray(totals.progress?.completedLevelIds) ||
+        !trophies.revision || !totals.revision) {
+      throw new Error('INVALID_TROPHY_ROOM');
+    }
+    if (trophies.revision === totals.revision) {
+      return { achievements: trophies.achievements, progress: totals.progress };
+    }
+  }
+
+  throw new Error('PROGRESS_CHANGED_DURING_LOAD');
+}
+
 export default function LearningTrophies({ onAccessError }) {
   const [request, setRequest] = useState(0);
   const [room, setRoom] = useState({ status: 'loading' });
@@ -13,19 +45,11 @@ export default function LearningTrophies({ onAccessError }) {
 
     async function loadRoom() {
       try {
-        const [{ achievements }, { progress }] = await Promise.all([
-          getChildAchievements({ signal }),
-          getChildProgress({ signal })
-        ]);
-        if (signal.aborted) return;
-
-        if (!Array.isArray(achievements) || !Array.isArray(progress?.completedLevelIds)) {
-          throw new Error('INVALID_TROPHY_ROOM');
-        }
-        setRoom({ status: 'ready', achievements, progress });
+        const snapshot = await loadTrophySnapshot(signal);
+        if (!signal.aborted) setRoom({ status: 'ready', ...snapshot });
       } catch (error) {
         if (signal.aborted) return;
-        if (error.status === 401 || (error.status === 403 && error.code === 'PIN_CHANGE_REQUIRED')) {
+        if (isAccessError(error)) {
           setRoom({ status: 'session' });
           await onAccessError(error, () => !signal.aborted);
           if (!signal.aborted) setRoom({ status: 'error' });
@@ -40,6 +64,7 @@ export default function LearningTrophies({ onAccessError }) {
   }, [request, onAccessError]);
 
   function reload() {
+    if (status === 'loading' || status === 'session') return;
     setRoom({ status: 'loading' });
     setRequest(value => value + 1);
   }
@@ -55,20 +80,20 @@ export default function LearningTrophies({ onAccessError }) {
           <span className="trophy-room-emblem"><Trophy aria-hidden="true" /></span>
           <h1 id="trophy-room-title">Sala de Trofeos</h1>
         </div>
-        {ready && (
-          <button type="button" className="trophy-room-refresh" onClick={reload}>
-            <RefreshCw size={16} aria-hidden="true" /> Actualizar
-          </button>
-        )}
+        <button
+          type="button"
+          className="trophy-room-refresh"
+          aria-disabled={status === 'loading' || status === 'session'}
+          onClick={reload}
+        >
+          <RefreshCw size={16} aria-hidden="true" /> {status === 'error' ? 'Reintentar' : 'Actualizar'}
+        </button>
       </header>
 
       {status === 'loading' && <p className="trophy-room-notice" role="status">Cargando tus trofeos…</p>}
       {status === 'session' && <p className="trophy-room-notice" role="status">Comprobando tu sesión…</p>}
       {status === 'error' && (
-        <div className="trophy-room-notice">
-          <p role="alert">No pudimos cargar tus trofeos. Inténtalo de nuevo.</p>
-          <button type="button" className="learning-button-purple" onClick={reload}>Reintentar</button>
-        </div>
+        <p className="trophy-room-notice" role="alert">No pudimos cargar tus trofeos. Inténtalo de nuevo.</p>
       )}
 
       {ready && (
