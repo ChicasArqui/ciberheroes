@@ -46,6 +46,10 @@ function storeAttempt(profileId, requestId = 'request-123') {
   return key;
 }
 
+function createApiError(code, status) {
+  return Object.assign(new Error(code), { code, status });
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   window.localStorage.clear();
@@ -387,6 +391,74 @@ describe('tienda de accesorios infantiles', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Confirmar canje' }));
     expect(await screen.findByRole('button', { name: 'Reintentar confirmación' })).toBeTruthy();
     expect(JSON.parse(localStorage.getItem(key)).requestId).toBe('request-123');
+  });
+
+  it.each([
+    ['el comprobante guardado pertenece a otro accesorio', () => {
+      api.getChildRedemptionReceipt.mockResolvedValueOnce({
+        accessoryId: 'estrella', chargedGems: 30, gems: 0, ownedAccessoryIds: ['estrella']
+      });
+    }, 1],
+    ['la consulta del comprobante repite el conflicto', () => {
+      api.getChildRedemptionReceipt.mockRejectedValueOnce(createApiError('REQUEST_ID_CONFLICT', 409));
+    }, 1],
+    ['el reenvío con la misma clave repite el conflicto', () => {
+      api.getChildRedemptionReceipt.mockRejectedValueOnce(createApiError('REDEMPTION_NOT_FOUND', 404));
+      api.redeemChildAccessory.mockRejectedValueOnce(createApiError('REQUEST_ID_CONFLICT', 409));
+    }, 2]
+  ])('cierra un conflicto de clave persistente tras recargar si %s', async (_, arrangeRetry, submissions) => {
+    const key = storeAttempt('profile-1');
+    const otherKey = storeAttempt('profile-2', 'other-request');
+    const otherPending = localStorage.getItem(otherKey);
+    const onPurchased = vi.fn().mockResolvedValue(true);
+    api.getChildRedemptionReceipt.mockRejectedValueOnce(createApiError('REDEMPTION_NOT_FOUND', 404));
+    api.redeemChildAccessory.mockRejectedValueOnce(createApiError('REQUEST_ID_CONFLICT', 409));
+    const first = render(<ChildShopPanel active profileId="profile-1" onPurchased={onPurchased} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar canje' }));
+    expect(await screen.findByRole('button', { name: 'Reintentar confirmación' })).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(key))).toMatchObject({
+      requestId: 'request-123', conflicted: true
+    });
+    expect(onPurchased).not.toHaveBeenCalled();
+    first.unmount();
+
+    arrangeRetry();
+    api.getChildShop.mockResolvedValue({ ...initialShop, gems: 40 });
+    render(<ChildShopPanel active profileId="profile-1" onPurchased={onPurchased} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar canje' }));
+
+    expect(await screen.findByText(/la cerramos sin cobrar de nuevo/)).toBeTruthy();
+    expect(api.redeemChildAccessory).toHaveBeenCalledTimes(submissions);
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(localStorage.getItem(otherKey)).toBe(otherPending);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByLabelText('40 gemas disponibles')).toBeTruthy();
+    expect(onPurchased).toHaveBeenCalledOnce();
+
+    vi.stubGlobal('crypto', { randomUUID: () => 'next-request' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Canjear' }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Canjear' }));
+    expect(JSON.parse(localStorage.getItem(key))).toEqual({
+      accessoryId: 'hoja', priceGems: 15, requestId: 'next-request', attempted: false
+    });
+  });
+
+  it('conserva una solicitud en conflicto si el servidor no vuelve a confirmarlo', async () => {
+    const key = 'ciberheroes:shop:pending:profile-1';
+    const pending = JSON.stringify({
+      accessoryId: 'hoja', priceGems: 15, requestId: 'request-123', attempted: true, conflicted: true
+    });
+    localStorage.setItem(key, pending);
+    const onPurchased = vi.fn().mockResolvedValue(true);
+    api.getChildRedemptionReceipt.mockRejectedValueOnce(createApiError('SHOP_SERVICE_UNAVAILABLE', 503));
+    render(<ChildShopPanel active profileId="profile-1" onPurchased={onPurchased} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar canje' }));
+    expect(await screen.findByRole('button', { name: 'Reintentar confirmación' })).toBeTruthy();
+    expect(localStorage.getItem(key)).toBe(pending);
+    expect(api.redeemChildAccessory).not.toHaveBeenCalled();
+    expect(onPurchased).not.toHaveBeenCalled();
   });
 
   it('no reenvía una solicitud antigua si la consulta del recibo termina después de cambiar de perfil', async () => {

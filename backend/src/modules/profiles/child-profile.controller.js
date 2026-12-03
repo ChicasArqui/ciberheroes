@@ -209,6 +209,7 @@ async function getChildRedemptionReceiptController(req, res) {
     const statusByCode = {
       INVALID_INPUT: 400,
       INVALID_PROFILE_ID: 401,
+      REQUEST_ID_CONFLICT: 409,
       SHOP_SERVICE_UNAVAILABLE: 503
     };
     return res.status(statusByCode[error.code] || 500).json({

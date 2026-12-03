@@ -76,22 +76,35 @@ function normalizeShop(response) {
   return { gems: response.gems, accessories };
 }
 
+function isReceipt(response) {
+  return Boolean(response) &&
+    typeof response.accessoryId === 'string' &&
+    Number.isSafeInteger(response.chargedGems) &&
+    response.chargedGems >= 0 &&
+    Number.isSafeInteger(response.gems) &&
+    response.gems >= 0 &&
+    Array.isArray(response.ownedAccessoryIds) &&
+    response.ownedAccessoryIds.every(id => typeof id === 'string') &&
+    response.ownedAccessoryIds.includes(response.accessoryId);
+}
+
 function normalizeReceipt(response, pendingRedemption) {
-  if (
-    !response ||
-    response.accessoryId !== pendingRedemption.accessoryId ||
-    !Number.isSafeInteger(response.chargedGems) ||
-    response.chargedGems < 0 ||
-    !Number.isSafeInteger(response.gems) ||
-    response.gems < 0 ||
-    !Array.isArray(response.ownedAccessoryIds) ||
-    !response.ownedAccessoryIds.every(id => typeof id === 'string') ||
-    !response.ownedAccessoryIds.includes(pendingRedemption.accessoryId)
-  ) {
+  if (!isReceipt(response) || response.accessoryId !== pendingRedemption.accessoryId) {
     throw new Error('REDEMPTION_RESPONSE_INVALID');
   }
 
   return response;
+}
+
+function isRequestIdConflict(error) {
+  return error.code === 'REQUEST_ID_CONFLICT' && error.status === 409;
+}
+
+function createRequestIdConflict() {
+  return Object.assign(new Error('REQUEST_ID_CONFLICT'), {
+    code: 'REQUEST_ID_CONFLICT',
+    status: 409
+  });
 }
 
 function getLoadErrorMessage(error) {
@@ -104,7 +117,10 @@ function getLoadErrorMessage(error) {
   return 'No pudimos cargar la tienda. Inténtalo nuevamente.';
 }
 
-function getRedemptionErrorMessage(error) {
+function getRedemptionErrorMessage(error, { conflictReleased = false } = {}) {
+  if (conflictReleased) {
+    return 'Esta solicitud ya no se puede completar, así que la cerramos sin cobrar de nuevo. Revisa tu saldo y tu inventario antes de iniciar otro canje.';
+  }
   if (error.code === 'INSUFFICIENT_GEMS') {
     return 'No tienes gemas suficientes para este accesorio. Tu saldo no cambió.';
   }
@@ -302,6 +318,10 @@ function ChildShopSession({ active, profileId, onPurchased }) {
         } catch (error) {
           if (error.code !== 'REDEMPTION_NOT_FOUND') throw error;
         }
+        // Un comprobante válido de otro accesorio equivale al conflicto de clave del POST.
+        if (isReceipt(rawReceipt) && rawReceipt.accessoryId !== pendingRedemption.accessoryId) {
+          throw createRequestIdConflict();
+        }
       }
       if (!rawReceipt) {
         if (!mounted.current) return;
@@ -321,13 +341,31 @@ function ChildShopSession({ active, profileId, onPurchased }) {
       );
       await synchronizeShop();
     } catch (error) {
-      if (submitted && FINAL_REDEMPTION_REJECTIONS.has(error.code) &&
-          FINAL_REDEMPTION_REJECTIONS.get(error.code) === error.status) {
+      const conflict = isRequestIdConflict(error);
+      // La clave pertenece a otra operación: repetirla nunca cobrará esta solicitud.
+      const conflictReleased = conflict && pendingRedemption.conflicted === true;
+      const finalRejection = submitted && FINAL_REDEMPTION_REJECTIONS.has(error.code) &&
+        FINAL_REDEMPTION_REJECTIONS.get(error.code) === error.status;
+      if (conflictReleased || finalRejection) {
         clearResolvedRedemption(pendingRedemption);
         if (!mounted.current) return;
         await synchronizeShop();
+      } else if (conflict && mounted.current) {
+        const conflictedRedemption = {
+          ...pendingRedemption,
+          attempted: true,
+          conflicted: true
+        };
+        setPendingRedemption(conflictedRedemption);
+        try {
+          persistPendingRedemption(conflictedRedemption);
+        } catch {
+          // El estado en memoria basta para cerrar la solicitud en el siguiente intento.
+        }
       }
-      if (mounted.current) setRedemptionError(getRedemptionErrorMessage(error));
+      if (mounted.current) {
+        setRedemptionError(getRedemptionErrorMessage(error, { conflictReleased }));
+      }
     } finally {
       if (mounted.current) setIsRedeeming(false);
     }
@@ -453,7 +491,9 @@ function ChildShopSession({ active, profileId, onPurchased }) {
           >
             <h3 id="child-shop-confirm-title">Confirmar canje</h3>
             <p>
-              {pendingRedemption.attempted
+              {pendingRedemption.conflicted === true
+                ? <>Comprobaremos una vez más la solicitud de <strong>{pendingAccessoryName}</strong>. Si el servidor confirma que no se puede completar, la cerraremos sin cobrar y actualizaremos tu saldo e inventario.</>
+                : pendingRedemption.attempted
                 ? <>Recuperaremos el comprobante de <strong>{pendingAccessoryName}</strong> o repetiremos la solicitud con la misma clave. El servidor informará las gemas cobradas.</>
                 : <>¿Quieres canjear <strong>{pendingAccessoryName}</strong> por{' '}
                   <strong>{pendingRedemption.priceGems} gemas</strong>?</>}
