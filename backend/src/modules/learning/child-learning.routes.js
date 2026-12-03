@@ -2,6 +2,11 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { requireCompletedChildSetup } = require('../profiles/child-auth.middleware');
 
+const { startOrResumeAttempt } = require('./learning-attempt.service');
+const { answerAttempt } = require('./learning-answer.service');
+
+const { getCompletedLevelIds, getLevelState } = require('./learning-progress');
+
 const router = express.Router();
 
 router.get('/modules', requireCompletedChildSetup, async (req, res, next) => {
@@ -17,6 +22,7 @@ router.get('/modules', requireCompletedChildSetup, async (req, res, next) => {
       return res.status(503).json({ error: 'LEARNING_SERVICE_UNAVAILABLE' });
     }
 
+    const completedLevelIds = await getCompletedLevelIds(req.childProfile._id);
     const modules = catalog.modules
       .sort((a, b) => a.order - b.order)
       .map(module => ({
@@ -29,11 +35,47 @@ router.get('/modules', requireCompletedChildSetup, async (req, res, next) => {
             id: level.id,
             title: level.title,
             order: level.order,
-            state: level.requiresLevelIds.length === 0 ? 'AVAILABLE' : 'LOCKED'
+            objective: level.objective,
+            state: getLevelState(level, completedLevelIds)
           }))
       }));
 
     return res.json({ catalogVersion: catalog._id, modules });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/attempts', requireCompletedChildSetup, async (req, res, next) => {
+  const { levelId } = req.body || {};
+  if (typeof levelId !== 'string' || !levelId.trim()) {
+    return res.status(400).json({ error: 'INVALID_INPUT' });
+  }
+
+  try {
+    const result = await startOrResumeAttempt(req.childProfile._id, levelId);
+    return res.status(result.status).json(result.body);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/attempts/:attemptId/answers', requireCompletedChildSetup, async (req, res, next) => {
+  const body = req.body || {};
+  const fields = ['questionId', 'optionId', 'requestId'];
+  const { questionId, optionId, requestId } = body;
+  const values = [questionId, optionId, requestId];
+
+  if (!values.every(value => typeof value === 'string' && value.trim()) ||
+      Object.keys(body).some(key => !fields.includes(key))) {
+    return res.status(400).json({ error: 'INVALID_INPUT' });
+  }
+
+  try {
+    const result = await answerAttempt(req.childProfile._id, req.params.attemptId, {
+      questionId, optionId, requestId
+    });
+    return res.status(result.status).json(result.body);
   } catch (error) {
     return next(error);
   }

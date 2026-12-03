@@ -1,39 +1,31 @@
+const path = require('node:path');
 const mongoose = require('mongoose');
-
-const uri = 'mongodb://127.0.0.1:27017/ciberheroes_cib35_dev?replicaSet=rs0&directConnection=true';
-
-const modules = [
-  {
-    id: 'contacto-seguro',
-    title: 'Contacto seguro',
-    order: 1,
-    levels: [
-      {
-        id: 'desconocidos',
-        title: 'Contacto con desconocidos',
-        order: 1,
-        requiresLevelIds: []
-      },
-      {
-        id: 'regalos',
-        title: 'Regalos falsos',
-        order: 2,
-        requiresLevelIds: ['desconocidos']
-      }
-    ]
-  }
-];
+const catalog = require('../src/modules/learning/learning-catalog.us05-v2.json');
+const { publishLearningCatalog } = require('../src/modules/learning/learning-catalog');
 
 async function seed() {
-  try {
-    await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
-    const result = await mongoose.connection.db.collection('learning_catalogs').updateOne(
-      { _id: 'mapa-demo-1' },
-      { $setOnInsert: { modules, publishedAt: new Date() } },
-      { upsert: true }
-    );
+  require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
+  const uri = process.env.MONGODB_URI;
+  const target = uri && new URL(uri);
+  if (
+    process.env.NODE_ENV === 'production' ||
+    target?.protocol !== 'mongodb:' ||
+    !['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) ||
+    target.pathname.length < 2
+  ) {
+    throw new Error('Configura MONGODB_URI con una base de MongoDB local para el catálogo de prueba.');
+  }
 
-    console.log(result.upsertedCount ? 'mapa-demo-1 creado' : 'mapa-demo-1 ya existe');
+  try {
+    await mongoose.connect(uri, { directConnection: true, serverSelectionTimeoutMS: 5000 });
+    const { setName, isWritablePrimary } = await mongoose.connection.db.admin().command({ hello: 1 });
+    if (!setName || !isWritablePrimary) {
+      throw new Error('Las misiones requieren el primario de un replica set local.');
+    }
+
+    const created = await publishLearningCatalog(mongoose.connection.db, catalog);
+    const status = created ? 'publicado' : 'ya publicado';
+    console.log(`${catalog._id} ${status} en ${mongoose.connection.name}`);
   } finally {
     await mongoose.disconnect();
   }

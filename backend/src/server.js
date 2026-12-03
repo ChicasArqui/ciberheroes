@@ -6,6 +6,8 @@ const { connectDB } = require('./config/database');
 const { createSessionMiddleware } = require('./config/session');
 const { isValidOrigin } = require('./config/origin');
 const mongoose = require('mongoose');
+const LearningAttempt = require('./modules/learning/learning-attempt.model');
+const LearningAnswerRequest = require('./modules/learning/learning-answer-request.model');
 
 const { createAuthRateLimiters } = require('./modules/auth/auth-rate-limit');
 const { ensureAuthIndexes } = require('./modules/auth/auth-indexes');
@@ -35,6 +37,8 @@ async function startServer() {
   await connectDB();
   await ensureChildProfileIndexes();
   await ensureAuthIndexes();
+  await LearningAttempt.createIndexes();
+  await LearningAnswerRequest.createIndexes();
 
   const storeClient = mongoose.connection.getClient();
   const dbName = mongoose.connection.name;

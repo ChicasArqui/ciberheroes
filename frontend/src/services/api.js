@@ -201,3 +201,17 @@ export function changeChildPin({ newPin, confirmationPin }) {
 export function getChildLearningMap() {
   return apiRequest('/api/child/learning/modules');
 }
+
+export function startChildMission(levelId) {
+  return apiRequest('/api/child/learning/attempts', {
+    method: 'POST',
+    body: JSON.stringify({ levelId })
+  });
+}
+
+export function submitChildMissionAnswer(attemptId, { questionId, optionId, requestId }) {
+  return apiRequest(`/api/child/learning/attempts/${encodeURIComponent(attemptId)}/answers`, {
+    method: 'POST',
+    body: JSON.stringify({ questionId, optionId, requestId })
+  });
+}

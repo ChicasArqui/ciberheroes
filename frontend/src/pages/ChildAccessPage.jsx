@@ -10,13 +10,8 @@ import {
   selectChildFamily
 } from '../services/api.js';
 import { findChildAvatar } from '../services/childAvatars.js';
+import ChildLearningSpace from './ChildLearningSpace.jsx';
 import './ChildAccessPage.css';
-
-const levelStateLabels = {
-  AVAILABLE: 'Disponible',
-  LOCKED: 'Bloqueado',
-  COMPLETED: 'Completado'
-};
 
 export default function ChildAccessPage({ onExit }) {
   const [phase, setPhase] = useState('checking');
@@ -427,7 +422,6 @@ export default function ChildAccessPage({ onExit }) {
 
   function continueToLessons() {
     setPhase('space');
-    // Se conserva la navegación educativa existente de main; su integración queda sujeta al acuerdo del equipo.
     void loadLessons();
   }
 
@@ -697,63 +691,17 @@ export default function ChildAccessPage({ onExit }) {
   }
 
   return (
-    <section className="guardian-register child-access-page">
-      <div className="child-space-heading">
-        <div>
-          <p className="eyebrow"><span /> ¡MISIÓN LISTA!</p>
-          <h1 className="form-title">¡Hola, {profile.nickname}!</h1>
-          <p className="guardian-hint">Elige una aventura para seguir aprendiendo.</p>
-        </div>
-        <div className="child-space-actions">
-          <button
-            className="button button-secondary"
-            type="button"
-            onClick={changeProfile}
-            disabled={isRetrying || lessonsStatus === 'loading'}
-          >
-            Cambiar perfil
-          </button>
-          <button className="button button-secondary" type="button" onClick={onExit} disabled={isRetrying}>
-            Cerrar sesión
-          </button>
-        </div>
-      </div>
-      <div className="child-lesson-list" aria-label="Aventuras disponibles">
-        {lessonsStatus === 'loading' && (
-          <p className="guardian-hint" role="status">Cargando tus aventuras...</p>
-        )}
-        {lessonsStatus === 'error' && (
-          <div className="child-access-actions">
-            <p className="guardian-error" role="alert">{lessonsError}</p>
-            <button
-              className="button button-primary"
-              type="button"
-              onClick={handleRecoveryRetry}
-              disabled={isRetrying}
-            >
-              {isRetrying ? 'Reintentando…' : 'Reintentar'}
-            </button>
-          </div>
-        )}
-        {lessonsStatus === 'empty' && (
-          <p className="guardian-hint" role="status">Todavía no hay aventuras disponibles. Vuelve pronto.</p>
-        )}
-        {lessonsStatus === 'success' && lessons.map((module) => (
-          <section className="child-lesson-card" key={module.id}>
-            <div>
-              <h2>{module.title}</h2>
-              <ol>
-                {module.levels.map((level) => (
-                  <li key={level.id}>
-                    <span>{level.title}</span> — <span>{levelStateLabels[level.state]}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </section>
-        ))}
-      </div>
-      {message && <p className="guardian-error" role="alert">{message}</p>}
-    </section>
+    <ChildLearningSpace
+      profile={profile}
+      modules={lessons}
+      loadStatus={lessonsStatus}
+      loadError={lessonsError}
+      isRetrying={isRetrying}
+      message={message}
+      onRetry={handleRecoveryRetry}
+      onRefresh={loadLessons}
+      onChangeProfile={changeProfile}
+      onExit={onExit}
+    />
   );
 }

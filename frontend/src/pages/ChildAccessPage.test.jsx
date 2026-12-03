@@ -33,6 +33,11 @@ function learningMap(...levels) {
   };
 }
 
+async function openMapLessonList() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Explorar Mapa' }));
+  fireEvent.click(screen.getByRole('button', { name: /Mundo 1 Mapa de prueba/ }));
+}
+
 const unauthenticated = () => Object.assign(
   new Error('CHILD_AUTHENTICATION_REQUIRED'),
   { code: 'CHILD_AUTHENTICATION_REQUIRED', status: 401 }
@@ -351,6 +356,7 @@ describe('CIB-22 observation contracts', () => {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   api.getChildSession.mockRejectedValue(unauthenticated());
   api.getChildLearningMap.mockResolvedValue(learningMap());
   api.logoutChild.mockResolvedValue({ message: 'SesiÃ³n cerrada' });
@@ -388,16 +394,16 @@ describe('restauración de sesión infantil', () => {
       { id: 1, title: 'Aventura del perfil', description: 'Lista.' }
     ));
     render(<ChildAccessPage onExit={onExit} />);
-    await screen.findByText('Aventura del perfil');
+    await screen.findByRole('region', { name: 'Progreso del CiberHéroe' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar Perfil' }));
     expect(api.logoutChild).not.toHaveBeenCalled();
-    expect(screen.getByText('Aventura del perfil')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Progreso del CiberHéroe' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar Perfil' }));
     const familyCode = await screen.findByLabelText('Código familiar');
     expect(familyCode.value).toBe('');
-    expect(screen.queryByText('Aventura del perfil')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Progreso del CiberHéroe' })).toBeNull();
     expect(screen.queryByRole('heading', { name: /Hola, Pipo/ })).toBeNull();
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(api.logoutChild).toHaveBeenCalledOnce();
@@ -413,7 +419,7 @@ describe('restauración de sesión infantil', () => {
     render(<ChildAccessPage onExit={vi.fn()} />);
     await screen.findByText(/Todavía no hay aventuras disponibles/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar Perfil' }));
     expect((await screen.findByRole('alert')).textContent).toContain('No se pudo cerrar la sesión');
     expect(screen.queryByLabelText('Código familiar')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
@@ -434,7 +440,8 @@ describe('restauración de sesión infantil', () => {
 
     expect(await screen.findByRole('heading', { name: /Hola, Pipo/ })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
-    expect(await screen.findByText('Aventura restaurada')).toBeTruthy();
+    await openMapLessonList();
+    expect(screen.getByRole('heading', { name: 'Aventura restaurada' })).toBeTruthy();
     expect(api.getChildLearningMap).toHaveBeenCalledOnce();
   });
 
@@ -510,7 +517,8 @@ describe('acceso de CiberHéroe', () => {
     expect(confirmationHeading).toBeTruthy();
     expect(document.activeElement).toBe(confirmationHeading);
     fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
-    expect(await screen.findByText('Contraseñas seguras')).toBeTruthy();
+    await openMapLessonList();
+    expect(screen.getByRole('heading', { name: 'Contraseñas seguras' })).toBeTruthy();
     expect(api.changeChildPin).toHaveBeenCalledWith({
       newPin: '654321',
       confirmationPin: '654321'
@@ -690,7 +698,8 @@ describe('verificación final de CIB-22', () => {
     expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
     expect(screen.queryByText('Crea tu PIN personal')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
-    expect(await screen.findByText('Aventura segura')).toBeTruthy();
+    await openMapLessonList();
+    expect(screen.getByRole('heading', { name: 'Aventura segura' })).toBeTruthy();
     expect(api.loginChild).toHaveBeenCalledWith({ profileId: 'profile-1', pin: '654321' });
   });
 
@@ -942,7 +951,8 @@ describe('verificación final de CIB-22', () => {
     await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('No pudimos cargar tus aventuras');
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('Aventura recuperada')).toBeTruthy();
+    await openMapLessonList();
+    expect(screen.getByRole('heading', { name: 'Aventura recuperada' })).toBeTruthy();
     expect(api.getChildLearningMap).toHaveBeenCalledTimes(2);
     expect(api.logoutChild).not.toHaveBeenCalled();
   });
