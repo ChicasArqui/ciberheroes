@@ -203,6 +203,14 @@ export function getChildLearningMap() {
   return apiRequest('/api/child/learning/modules');
 }
 
+export function getChildProgress({ signal } = {}) {
+  return apiRequest('/api/child/me/progress', { signal });
+}
+
+export function getChildAchievements({ signal } = {}) {
+  return apiRequest('/api/child/me/achievements', { signal });
+}
+
 export function getLatestChildMissionAttempt(levelId) {
   return apiRequest(`/api/child/learning/levels/${encodeURIComponent(levelId)}/attempt`);
 }

@@ -11,6 +11,7 @@ vi.mock('../services/api.js', async (importOriginal) => ({
   getChildSession: vi.fn(),
   getChildLearningMap: vi.fn(),
   getChildProgress: vi.fn(),
+  getChildAchievements: vi.fn(),
   getLatestChildMissionAttempt: vi.fn(),
   startChildMission: vi.fn(),
   submitChildMissionAnswer: vi.fn(),
@@ -388,6 +389,24 @@ async function reachConfirmedAccess() {
 }
 
 describe('restauración de sesión infantil', () => {
+  it.each([
+    { status: 401, code: 'SESSION_EXPIRED', target: /C.digo familiar/ },
+    { status: 403, code: 'PIN_CHANGE_REQUIRED', target: /Nuevo PIN/ }
+  ])('vuelve al acceso correcto si la sala de trofeos responde $status', async ({ status, code, target }) => {
+    const user = userEvent.setup();
+    const profile = { id: 'perfil-1', nickname: 'Pipo', avatarId: 'zorro', mustChangePin: false };
+    api.getChildSession.mockResolvedValueOnce({ profile })
+      .mockResolvedValue({ profile: { ...profile, mustChangePin: true } });
+    api.getChildLearningMap.mockResolvedValue(learningMap({ id: 1, title: 'Contacto seguro' }));
+    api.getChildAchievements.mockRejectedValue(Object.assign(new Error(code), { status, code }));
+    api.getChildProgress.mockResolvedValue({ progress: { xp: 0, gems: 0, completedLevelIds: [] } });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Ver trofeos' }));
+    expect(await screen.findByLabelText(target)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Sala de Trofeos' })).toBeNull();
+  });
+
   it('mantiene el saldo y los desbloqueos de la misma lectura al recuperar un recibo histórico', async () => {
     api.getChildSession.mockResolvedValue({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
