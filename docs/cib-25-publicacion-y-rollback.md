@@ -13,7 +13,7 @@ Esta publicación cubre el MVP de acceso. El smoke de Dev sigue comprobando el c
 ## Publicación manual tras la aprobación
 
 1. Ejecutar el workflow `CI/CD CiberHeroes` en `main` con el parámetro `candidate_sha` igual al SHA aprobado. Revisar el resultado de CI y del smoke de Dev antes de aprobar el job del entorno `production`. El hook usa el SHA aprobado como `ref`. [Deploys de Render](https://render.com/docs/deploys).
-2. Confirmar que el job final validó HTTPS, activos de React, `/health` con el SHA exacto, conexión a MongoDB y rechazo 401 de las rutas de aprendizaje sin sesión. La prueba automatizada del smoke de Prod simula el contrato de `/health` del MVP de acceso con los mismos argumentos que usa el workflow.
+2. Confirmar que **Deploy to production** terminó con **Success** y validó HTTPS, activos de React, `/health` con el SHA exacto, conexión a MongoDB y rechazo 401 de las rutas de aprendizaje sin sesión. Si el job figura como **Skipped**, consultar el SHA servido por Prod antes de registrar la publicación. La prueba automatizada del smoke de Prod simula el contrato de `/health` del MVP de acceso con los mismos argumentos que usa el workflow.
 3. Con una familia ficticia, validar en móvil y escritorio el registro e inicio del Guardián, código familiar, alta y selección de perfil, PIN temporal, cambio obligatorio, confirmación, recarga y cierre. Registrar URL, SHA, workflow, resultados y limitaciones en CIB-25.
 
 ## Rollback manual

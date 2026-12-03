@@ -178,7 +178,12 @@ jobs:
   deploy-prod:
     name: Deploy to production
     needs: [test-build, smoke-test]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      !cancelled() &&
+      needs.test-build.result == 'success' &&
+      needs.smoke-test.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
