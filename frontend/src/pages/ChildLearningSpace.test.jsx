@@ -282,6 +282,42 @@ describe('mapa y misión infantil', () => {
     expect(onRefresh).toHaveBeenCalledTimes(2);
   });
 
+  it('permite reenviar la respuesta pendiente tras volver al módulo y reabrir la misión', async () => {
+    const user = userEvent.setup();
+    const saved = {
+      ...attempt, revision: 1,
+      currentQuestion: { ...question, id: 'segunda', text: 'Siguiente pregunta' }
+    };
+    getLatestChildMissionAttempt
+      .mockResolvedValueOnce({ attempt })
+      .mockResolvedValueOnce({ attempt })
+      .mockResolvedValueOnce({ attempt: saved });
+    submitChildMissionAnswer.mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ attempt: saved, correct: true, feedback: 'Respuesta guardada.' });
+    showSpace();
+
+    await openContactModule(user);
+    const levelButton = { name: /Contacto con desconocidos.*Disponible/ };
+    await user.click(screen.getByRole('button', levelButton));
+    await user.click(await screen.findByRole('button', { name: 'Pedir ayuda' }));
+    expect(await screen.findByRole('button', { name: 'Reintentar respuesta' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Volver al módulo' }));
+    await user.click(screen.getByRole('button', levelButton));
+    const retry = await screen.findByRole('button', { name: 'Reintentar respuesta' });
+    expect(retry.disabled).toBe(false);
+    expect(screen.getByRole('alert').textContent).toContain('respuesta pendiente');
+    expect(screen.getByRole('button', { name: 'Pedir ayuda' }).disabled).toBe(true);
+
+    await user.click(retry);
+    expect(await screen.findByText('Respuesta guardada.')).toBeTruthy();
+    expect(submitChildMissionAnswer).toHaveBeenCalledTimes(2);
+    expect(submitChildMissionAnswer.mock.calls[1]).toEqual(submitChildMissionAnswer.mock.calls[0]);
+    await user.click(screen.getByRole('button', { name: 'Continuar aventura' }));
+    expect(await screen.findByText('Siguiente pregunta')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pedir ayuda' }).disabled).toBe(false);
+  });
+
   it('sincroniza la pestaña desactualizada y solo usa la revisión nueva al volver a responder', async () => {
     const user = userEvent.setup();
     const current = {
