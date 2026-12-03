@@ -260,7 +260,7 @@ describe('servicio de perfiles infantiles', () => {
 
   test('notifica si falla la devolución de cuota tras un error de persistencia', async () => {
     const rateLimiter = createRateLimiter({
-      refund: jest.fn().mockRejectedValue(new Error('Mongo unavailable'))
+      refund: jest.fn().mockRejectedValue(new Error('PIN=123456 pinHash=HASH_FICTICIO'))
     });
     const logError = jest.spyOn(console, 'error').mockImplementation(() => {});
     ChildProfile.create.mockRejectedValue(new Error('Mongo unavailable'));
@@ -274,7 +274,10 @@ describe('servicio de perfiles infantiles', () => {
       }, rateLimiter)).rejects.toMatchObject({
         code: 'PROFILE_RATE_LIMIT_UNAVAILABLE'
       });
-      expect(logError).toHaveBeenCalled();
+      expect(logError).toHaveBeenCalledTimes(1);
+      expect(logError).toHaveBeenCalledWith('PROFILE_RATE_LIMIT_REFUND_FAILED');
+      expect(JSON.stringify(logError.mock.calls)).not.toContain('123456');
+      expect(JSON.stringify(logError.mock.calls)).not.toContain('HASH_FICTICIO');
     } finally {
       logError.mockRestore();
     }

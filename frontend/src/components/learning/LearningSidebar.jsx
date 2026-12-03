@@ -13,7 +13,7 @@ import {
 const navigation = [
   { id: 'home', label: 'Inicio', Icon: House },
   { id: 'map', label: 'Mapa', Icon: Compass },
-  { id: 'hero', label: 'Mi Héroe', Icon: Shirt },
+  { id: 'hero', label: 'Mi Héroe', Icon: Shirt, reserved: true },
   { id: 'shop', label: 'Tienda Mágica', Icon: Store, reserved: true },
   {
     id: 'trophies',
@@ -31,7 +31,6 @@ export default function LearningSidebar({
   busy,
   isRetrying,
   onNavigate,
-  onOpenHero,
   onChangeProfile,
   onExit
 }) {
@@ -90,7 +89,7 @@ export default function LearningSidebar({
                   : undefined
               }
               disabled={busy || reserved}
-              onClick={() => id === 'hero' ? onOpenHero() : onNavigate(id)}
+              onClick={() => onNavigate(id)}
             >
               <span className={`sidebar-icon sidebar-icon-${index + 1}`}>
                 <Icon aria-hidden="true" />

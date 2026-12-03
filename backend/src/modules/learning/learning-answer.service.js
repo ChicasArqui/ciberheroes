@@ -9,41 +9,46 @@ function failure(status, error) {
   return { status, body: { error } };
 }
 
-function replay(receipt, { questionId, optionId }) {
-  if (receipt.request.questionId !== questionId || receipt.request.optionId !== optionId) {
+function replay(receipt, { questionId, optionId, expectedRevision }) {
+  if (receipt.request.questionId !== questionId || receipt.request.optionId !== optionId ||
+      receipt.request.expectedRevision !== expectedRevision) {
     return failure(409, 'REQUEST_ID_CONFLICT');
   }
 
   return { status: receipt.httpStatus, body: receipt.result };
 }
 
-async function answerAttempt(profileId, attemptId, { questionId, optionId, requestId }) {
-  const request = { questionId, optionId };
+function revisionConflict(attempt, level) {
+  return { status: 409, body: { error: 'QUESTION_NOT_CURRENT', attempt: toAttemptDto(attempt, level) } };
+}
+
+async function answerAttempt(profileId, attemptId, { questionId, optionId, requestId, expectedRevision }) {
+  const request = { questionId, optionId, expectedRevision };
   const key = { profileId, attemptId, requestId };
   const ownerFilter = { _id: attemptId, profileId };
 
   const previous = await LearningAnswerRequest.findOne(key).lean();
   if (previous) return replay(previous, request);
 
-  // Mantener la revision original incluso si MongoDB reintenta la transaccion.
-  const initial = await LearningAttempt.findOne(ownerFilter).select('revision').lean();
-  if (!initial) return failure(404, 'ATTEMPT_NOT_FOUND');
-
   const db = mongoose.connection.db;
+  async function loadLevel(attempt, session) {
+    const catalog = await db.collection('learning_catalogs')
+      .findOne({ _id: attempt.catalogVersion }, { session });
+    return findLevel(catalog, attempt.levelId);
+  }
+
   const runTransaction = () => mongoose.connection.transaction(async session => {
     const receipt = await LearningAnswerRequest.findOne(key).session(session).lean();
     if (receipt) return replay(receipt, request);
 
     const attempt = await LearningAttempt.findOne(ownerFilter).session(session).lean();
     if (!attempt) return failure(404, 'ATTEMPT_NOT_FOUND');
-    if (attempt.revision !== initial.revision) return failure(409, 'QUESTION_NOT_CURRENT');
-
-    const catalog = await db.collection('learning_catalogs')
-      .findOne({ _id: attempt.catalogVersion }, { session });
-    const level = findLevel(catalog, attempt.levelId);
+    const level = await loadLevel(attempt, session);
     if (!level) return failure(503, 'LEARNING_SERVICE_UNAVAILABLE');
 
+    if (attempt.revision !== expectedRevision) return revisionConflict(attempt, level);
     const plan = planAnswer(attempt, level, request);
+    if (plan.error === 'QUESTION_NOT_CURRENT') return revisionConflict(attempt, level);
     if (plan.error) {
       return failure(plan.error === 'INVALID_INPUT' ? 400 : 409, plan.error);
     }
@@ -76,7 +81,8 @@ async function answerAttempt(profileId, attemptId, { questionId, optionId, reque
       {
         ...ownerFilter,
         status: 'ACTIVE',
-        revision: initial.revision,
+        revision: expectedRevision,
+        catalogVersion: attempt.catalogVersion,
         questionIndex: attempt.questionIndex
       },
       { $set: plan.changes, $inc: { revision: 1 } },
@@ -111,8 +117,16 @@ async function answerAttempt(profileId, attemptId, { questionId, optionId, reque
       return runTransaction();
     });
   } catch (error) {
-    if (error.code === 'QUESTION_NOT_CURRENT') return failure(409, error.code);
-    throw error;
+    if (error.code !== 'QUESTION_NOT_CURRENT') throw error;
+
+    // La escritura condicional falló y la transacción se abortó. Lee el estado
+    // autorizado fuera de ese snapshot, después de comprobar el recibo.
+    const receipt = await LearningAnswerRequest.findOne(key).lean();
+    if (receipt) return replay(receipt, request);
+    const current = await LearningAttempt.findOne(ownerFilter).lean();
+    if (!current) return failure(404, 'ATTEMPT_NOT_FOUND');
+    const level = await loadLevel(current);
+    return level ? revisionConflict(current, level) : failure(503, 'LEARNING_SERVICE_UNAVAILABLE');
   }
 }
 

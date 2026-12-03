@@ -29,7 +29,6 @@ export default function ChildLearningSpace({
   onRetry,
   onRefresh,
   onChangeProfile,
-  onOpenHero,
   onExit
 }) {
   // Navegación
@@ -125,11 +124,6 @@ export default function ChildLearningSpace({
 
   function navigate(view) {
     if (inFlight.current) return;
-
-    if (view === 'hero') {
-      onOpenHero();
-      return;
-    }
 
     setError('');
     setCurrentView(view);
@@ -272,6 +266,17 @@ export default function ChildLearningSpace({
       onRefresh({ background: result.attempt.status !== 'PASSED' });
 
     } catch (cause) {
+      if (cause.status === 409 && cause.code === 'QUESTION_NOT_CURRENT' &&
+          cause.attempt?.id === mission.attempt.id) {
+        setMission({ level: mission.level, attempt: cause.attempt });
+        setRetry(null);
+        setFeedback(null);
+        setPreviousFeedback(cause.attempt.lastFeedback);
+        setError('La misión se sincronizó con tu progreso actual.');
+        onRefresh({ background: cause.attempt.status !== 'PASSED' });
+        return;
+      }
+
       const canRetry =
         !cause.status ||
         cause.status >= 500 ||
@@ -313,6 +318,7 @@ export default function ChildLearningSpace({
     void sendAnswer({
       optionId,
       questionId: mission.attempt.currentQuestion.id,
+      expectedRevision: mission.attempt.revision,
       requestId: globalThis.crypto.randomUUID()
     });
   }
@@ -334,7 +340,6 @@ export default function ChildLearningSpace({
         busy={navigationBusy}
         isRetrying={isRetrying}
         onNavigate={navigate}
-        onOpenHero={onOpenHero}
         onChangeProfile={onChangeProfile}
         onExit={onExit}
       />
@@ -352,7 +357,6 @@ export default function ChildLearningSpace({
           navigationBusy={navigationBusy}
           accountBusy={accountBusy}
           onNavigate={navigate}
-          onOpenHero={onOpenHero}
           onChangeProfile={onChangeProfile}
           onExit={onExit}
         />

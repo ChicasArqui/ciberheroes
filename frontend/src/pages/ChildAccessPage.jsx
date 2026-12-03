@@ -4,13 +4,11 @@ import {
   changeChildPin,
   getApiErrorMessage,
   getChildLearningMap,
-  getChildProgress,
   getChildSession,
   loginChild,
   logoutChild,
   selectChildFamily
 } from '../services/api.js';
-import ChildHeroPage from './ChildHeroPage.jsx';
 import { findChildAvatar } from '../services/childAvatars.js';
 import ChildLearningSpace from './ChildLearningSpace.jsx';
 import './ChildAccessPage.css';
@@ -28,7 +26,6 @@ export default function ChildAccessPage({ onExit }) {
   const [showNewPin, setShowNewPin] = useState(false);
   const [showConfirmationPin, setShowConfirmationPin] = useState(false);
   const [lessons, setLessons] = useState([]);
-  const [spaceTab, setSpaceTab] = useState('adventures');
   const [progress, setProgress] = useState(null);
   const [lessonsStatus, setLessonsStatus] = useState('idle');
   const [lessonsError, setLessonsError] = useState('');
@@ -56,7 +53,6 @@ export default function ChildAccessPage({ onExit }) {
     setShowNewPin(false);
     setShowConfirmationPin(false);
     setLessons([]);
-    setSpaceTab('adventures');
     setProgress(null);
     setLessonsStatus('idle');
     setLessonsError('');
@@ -68,7 +64,6 @@ export default function ChildAccessPage({ onExit }) {
     setMessage('');
     setProfile(nextProfile);
     setLessons([]);
-    setSpaceTab('adventures');
     setProgress(null);
     setLessonsStatus('idle');
     setLessonsError('');
@@ -128,18 +123,12 @@ export default function ChildAccessPage({ onExit }) {
     }
 
     try {
-      const [{ modules }, current] = await Promise.all([
-        getChildLearningMap(),
-        getChildProgress()
-      ]);
+      const { modules, progress } = await getChildLearningMap();
       if (request !== learningRequestRef.current) return;
-      setProgress(current.progress);
+      setProgress(progress);
       setLessons(modules);
       setLessonsError('');
       setLessonsStatus(modules.length ? 'success' : 'empty');
-      setSpaceTab('adventures');
-      setPhase('space');
-      setMessage('');
     } catch (error) {
       if (request !== learningRequestRef.current) return;
       if (error.status === 403 && error.code === 'PIN_CHANGE_REQUIRED') {
@@ -717,17 +706,6 @@ export default function ChildAccessPage({ onExit }) {
     );
   }
 
-  if (spaceTab === 'hero') {
-    return (
-      <ChildHeroPage
-        key={profile.id}
-        profile={profile}
-        onBack={() => setSpaceTab('adventures')}
-        onExit={onExit}
-      />
-    );
-  }
-
   return (
     <ChildLearningSpace
       key={profile.id}
@@ -741,7 +719,6 @@ export default function ChildAccessPage({ onExit }) {
       onRetry={handleRecoveryRetry}
       onRefresh={loadLessons}
       onChangeProfile={changeProfile}
-      onOpenHero={() => setSpaceTab('hero')}
       onExit={onExit}
     />
   );

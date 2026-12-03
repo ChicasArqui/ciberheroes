@@ -19,6 +19,8 @@ describeWithMongo('integración real: registro, MongoDB y sesión', () => {
   let agent;
   let sessionStore;
   let sessionMiddleware;
+  let restartedStore;
+  let restartedApp;
   const previousAutoIndex = mongoose.get('autoIndex');
   function mongoRateLimiters(challengeVerifier) {
     return createAuthRateLimiters({
@@ -64,6 +66,19 @@ describeWithMongo('integración real: registro, MongoDB y sesión', () => {
     await authRateLimiters.ready;
     app = baseApp.createApp({ sessionMiddleware, authRateLimiters });
     agent = request.agent(app);
+
+    // La segunda aplicación abre su propia conexión de sesiones a la misma base.
+    restartedStore = MongoStore.create({
+      clientPromise: mongoose.mongo.MongoClient.connect(process.env.MONGODB_URI, {
+        serverSelectionTimeoutMS: 10000,
+        runtimeAdapters: { os }
+      }),
+      collectionName: 'sessions',
+      ttl: 60 * 60
+    });
+    restartedApp = baseApp.createApp({
+      sessionMiddleware: createSessionMiddleware({ store: restartedStore })
+    });
   }, 30000);
 
   beforeEach(async () => {
@@ -76,6 +91,10 @@ describeWithMongo('integración real: registro, MongoDB y sesión', () => {
   afterAll(async () => {
     if (mongoose.connection.readyState === 1) {
       await mongoose.connection.dropDatabase();
+    }
+
+    if (restartedStore) {
+      await restartedStore.close();
     }
 
     if (sessionStore) {
@@ -232,20 +251,27 @@ describeWithMongo('integración real: registro, MongoDB y sesión', () => {
       .toBe(404);
     expect((await request(app).get('/api/guardian/family')).status).toBe(401);
 
-    // Una nueva instancia del cliente representa una recarga con la misma cookie.
     const cookie = firstRegistration.headers['set-cookie'][0].split(';')[0];
-    const restored = await request(app).get('/api/guardian/family').set('Cookie', cookie);
+    const restored = await request(restartedApp)
+      .get('/api/guardian/family').set('Cookie', cookie).expect(200);
     expect(restored.body).toEqual(firstFamily.body);
     await first.post('/api/auth/logout').expect(200);
-    await request(app).get('/api/guardian/family').set('Cookie', cookie).expect(401);
+    await request(restartedApp).get('/api/guardian/family').set('Cookie', cookie).expect(401);
     expect((await second.get('/api/guardian/family')).body).toEqual(secondFamily.body);
   });
 
   test('un fallo al persistir el Guardián revierte también la familia', async () => {
     const guardianCount = await Guardian.countDocuments();
     const familyCount = await Family.countDocuments();
-    const failingWrite = jest.spyOn(Guardian, 'create')
-      .mockRejectedValueOnce(new Error('fallo ficticio de escritura MongoDB'));
+    const db = mongoose.connection.db;
+    const collection = Guardian.collection.collectionName;
+    // MongoDB rechaza la segunda escritura de la transacción, tras crear la familia.
+    await db.command({
+      collMod: collection,
+      validator: { $jsonSchema: { required: ['cib23TestOnly'] } },
+      validationLevel: 'strict',
+      validationAction: 'error'
+    });
     try {
       const response = await request(app).post('/api/auth/register').send({
         email: 'rollback@example.com', password: 'ClaveFicticiaParaPruebas!123'
@@ -255,7 +281,7 @@ describeWithMongo('integración real: registro, MongoDB y sesión', () => {
       expect(await Guardian.countDocuments()).toBe(guardianCount);
       expect(await Family.countDocuments()).toBe(familyCount);
     } finally {
-      failingWrite.mockRestore();
+      await db.command({ collMod: collection, validator: {} });
     }
   });
 

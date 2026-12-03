@@ -152,8 +152,8 @@ export default function MissionBoard({
               : 'Cada intento te ayuda a aprender. Pipo confía en ti.'}
           </p>
 
-          {feedback && (
-            <p role="status">{feedback.feedback}</p>
+          {(feedback || previousFeedback) && (
+            <p role="status">{feedback?.feedback ?? previousFeedback?.text}</p>
           )}
 
           {passed && feedback?.reward?.firstCompletion && (

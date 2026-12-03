@@ -3,7 +3,19 @@ const release = require('./learning-catalog.us05-v2.json');
 
 const devOrigin = 'https://miapp-dev-0pav.onrender.com';
 const moduleOrder = ['contacto-seguro', 'contrasenas', 'privacidad', 'phishing'];
-const releaseNumber = id => Number(/^us05-v([0-9]+)$/.exec(id)?.at(1));
+const releasePattern = /^us05-v([1-9][0-9]*)$/;
+
+function releaseNumber(id) {
+  const match = typeof id === 'string' && releasePattern.exec(id);
+  return match && match[0] === id ? BigInt(match.at(1)) : null;
+}
+
+class CatalogDowngradeError extends Error {
+  constructor(version, activeVersion) {
+    super(`No se puede publicar ${version}: la versión activa es ${activeVersion}.`);
+  }
+}
+
 function isId(value) {
   return typeof value === 'string' && value.split('-').every(part => /^[a-z0-9]+$/.test(part));
 }
@@ -30,7 +42,10 @@ function isQuestion(question) {
 }
 
 function validateLearningCatalog({ _id, modules }) {
-  if (!isId(_id) || !hasUniqueIds(modules) || modules.length !== moduleOrder.length) {
+  if (releaseNumber(_id) === null) {
+    throw new Error('La versión del catálogo debe tener el formato us05-vN con N positivo.');
+  }
+  if (!hasUniqueIds(modules) || modules.length !== moduleOrder.length) {
     throw new Error('El catálogo debe contener Contacto seguro, Contraseñas, Privacidad y Phishing.');
   }
 
@@ -63,29 +78,49 @@ async function publishLearningCatalog(db, catalog) {
   validateLearningCatalog(catalog);
   const { _id, modules } = catalog;
   const collection = db.collection('learning_catalogs');
-  const result = await collection.updateOne(
-    { _id },
-    { $setOnInsert: { modules, publishedAt: new Date() } },
-    { upsert: true }
-  );
-  if (result.upsertedCount) return true;
+  const publish = () => db.client.withSession(session => session.withTransaction(async () => {
+    const existing = await collection.findOne({ _id }, { session });
+    const identical = existing && isDeepStrictEqual(
+      structuredClone(existing.modules), structuredClone(modules)
+    );
+    if (identical && existing.publishedAt instanceof Date) return false;
 
-  const existing = await collection.findOne({ _id });
-  if (!existing || !isDeepStrictEqual(structuredClone(existing.modules), structuredClone(modules))) {
-    throw new Error(`El catálogo ${_id} ya existe con otros datos. Publica una versión nueva.`);
+    const active = await findPublishedLearningCatalog(db, { session });
+    if (active && releaseNumber(_id) < releaseNumber(active._id)) {
+      throw new CatalogDowngradeError(_id, active._id);
+    }
+    if (existing && !identical) {
+      throw new Error(`El catálogo ${_id} ya existe con otros datos. Publica una versión nueva.`);
+    }
+    if (existing && Object.hasOwn(existing, 'publishedAt')) {
+      throw new Error(`El catálogo ${_id} tiene una fecha de publicación inválida.`);
+    }
+
+    // Todas las versiones escriben el mismo documento para que MongoDB detecte
+    // una publicación simultánea y reintente la transacción con una nueva vista.
+    await db.collection('learning_catalog_publication').updateOne(
+      { _id: 'publisher' }, { $inc: { revision: 1 } }, { upsert: true, session }
+    );
+    const publishedAt = new Date();
+    if (existing) {
+      await collection.updateOne({ _id }, { $set: { publishedAt } }, { session });
+    } else {
+      await collection.insertOne({ _id, modules, publishedAt }, { session });
+    }
+    return true;
+  }, {
+    readPreference: 'primary',
+    readConcern: { level: 'snapshot' },
+    writeConcern: { w: 'majority' }
+  }));
+
+  try {
+    return await publish();
+  } catch (error) {
+    // Dos transacciones pueden intentar crear por primera vez el documento compartido.
+    if (error.code !== 11000) throw error;
+    return publish();
   }
-  if (existing.publishedAt instanceof Date) return false;
-
-  // Una misma versión puede existir como borrador. Publica solo el contenido validado.
-  const draft = { _id, modules: existing.modules, publishedAt: { $exists: false } };
-  const published = await collection.updateOne(draft, { $set: { publishedAt: new Date() } });
-  if (published.modifiedCount) return true;
-
-  const concurrentlyPublished = await collection.findOne({
-    _id, modules: existing.modules, publishedAt: { $type: 'date' }
-  });
-  if (concurrentlyPublished) return false;
-  throw new Error(`El catálogo ${_id} cambió durante la publicación o tiene una fecha inválida.`);
 }
 
 async function publishRenderDevCatalog(db, env = process.env) {
@@ -97,21 +132,33 @@ async function publishRenderDevCatalog(db, env = process.env) {
     throw new Error('DEV_CATALOG_TARGET_MISMATCH');
   }
 
-  const active = await findPublishedLearningCatalog(db);
-  if (releaseNumber(active?._id) > releaseNumber(release._id)) {
-    validateLearningCatalog(active);
-    return true;
+  try {
+    await publishLearningCatalog(db, release);
+  } catch (error) {
+    if (!(error instanceof CatalogDowngradeError)) throw error;
   }
-
-  await publishLearningCatalog(db, release);
   return true;
 }
 
-function findPublishedLearningCatalog(db) {
-  return db.collection('learning_catalogs').findOne(
-    { publishedAt: { $type: 'date' } },
-    { sort: { publishedAt: -1, _id: -1 } }
+async function findPublishedLearningCatalog(db, { session } = {}) {
+  const catalogs = db.collection('learning_catalogs').find(
+    { _id: releasePattern, publishedAt: { $type: 'date' } }, { session }
   );
+  let active = null;
+  let highest = 0n;
+  for await (const catalog of catalogs) {
+    const version = releaseNumber(catalog._id);
+    if (version === null || version <= highest || !(catalog.publishedAt instanceof Date)) continue;
+    try {
+      validateLearningCatalog(catalog);
+      active = catalog;
+      highest = version;
+    } catch {
+      // Un documento inválido no desplaza una versión publicada utilizable.
+      continue;
+    }
+  }
+  return active;
 }
 
 module.exports = {
