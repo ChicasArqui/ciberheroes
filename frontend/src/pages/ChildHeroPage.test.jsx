@@ -66,7 +66,9 @@ describe('personalización de Mi héroe', () => {
     fireEvent.click(items[0]);
     expect(onNavigate).toHaveBeenCalledWith('home');
     await waitFor(() => expect(items[3].disabled).toBe(false));
-    expect(items[4].disabled).toBe(true);
+    expect(items[4].disabled).toBe(false);
+    fireEvent.click(items[4]);
+    expect(onNavigate).toHaveBeenCalledWith('trophies');
   });
 
   it('abre la tienda desde Mi héroe y vuelve al vestidor', async () => {

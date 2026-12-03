@@ -1,4 +1,5 @@
 const { isDeepStrictEqual } = require('node:util');
+const { validateAchievementLevels } = require('../progress/child-achievements');
 const release = require('./learning-catalog.us05-v2.json');
 
 const devOrigin = 'https://miapp-dev-0pav.onrender.com';
@@ -72,6 +73,7 @@ function validateLearningCatalog({ _id, modules }) {
       previousId = id;
     });
   });
+  validateAchievementLevels(seenLevelIds);
 }
 
 async function publishLearningCatalog(db, catalog) {

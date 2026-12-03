@@ -25,6 +25,7 @@ export default function LearningHeader({
     { label: 'Mapa', action: () => onNavigate('map'), current: view === 'map', disabled: navigationBusy },
     { label: 'Mi héroe', action: onOpenHero, disabled: accountBusy },
     { label: 'Tienda Mágica', action: onOpenShop, disabled: accountBusy },
+    { label: 'Sala de Trofeos', action: () => onNavigate('trophies'), current: view === 'trophies', disabled: navigationBusy },
     { label: 'Cambiar Perfil', action: onChangeProfile, disabled: accountBusy },
     { label: 'Cerrar sesión', action: onExit, disabled: accountBusy }
   ];
@@ -44,7 +45,7 @@ export default function LearningHeader({
             <Sparkles aria-hidden="true" />
             ¡Mundo CiberHéroe!
           </h2>
-        ) : (
+        ) : title && (
           <h2>{title}</h2>
         )}
       </div>

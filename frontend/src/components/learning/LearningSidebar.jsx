@@ -19,8 +19,7 @@ const navigation = [
   {
     id: 'trophies',
     label: 'Sala de Trofeos',
-    Icon: Trophy,
-    reserved: true
+    Icon: Trophy
   }
 ];
 

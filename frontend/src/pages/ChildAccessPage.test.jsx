@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChildAccessPage from './ChildAccessPage.jsx';
 import * as api from '../services/api.js';
@@ -16,6 +16,7 @@ vi.mock('../services/api.js', async (importOriginal) => ({
   redeemChildAccessory: vi.fn(),
   updateChildProfilePersonalization: vi.fn(),
   getChildProgress: vi.fn(),
+  getChildAchievements: vi.fn(),
   getLatestChildMissionAttempt: vi.fn(),
   startChildMission: vi.fn(),
   submitChildMissionAnswer: vi.fn(),
@@ -395,6 +396,58 @@ async function reachConfirmedAccess() {
 }
 
 describe('restauración de sesión infantil', () => {
+  it.each([
+    { status: 401, code: 'SESSION_EXPIRED', target: /C.digo familiar/ },
+    { status: 403, code: 'PIN_CHANGE_REQUIRED', target: /Nuevo PIN/ }
+  ])('prioriza $status tardío de trofeos frente a un error de servicio', async ({ status, code, target }) => {
+    const user = userEvent.setup();
+    const profile = { id: 'perfil-1', nickname: 'Pipo', avatarId: 'zorro', mustChangePin: false };
+    api.getChildSession.mockResolvedValueOnce({ profile })
+      .mockResolvedValue({ profile: { ...profile, mustChangePin: true } });
+    api.getChildLearningMap.mockResolvedValue(learningMap({ id: 1, title: 'Contacto seguro' }));
+    let rejectSession;
+    api.getChildAchievements.mockRejectedValue(Object.assign(new Error('service unavailable'), { status: 500 }));
+    api.getChildProgress.mockImplementation(() => new Promise((_, reject) => { rejectSession = reject; }));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Ver trofeos' }));
+    await waitFor(() => expect(api.getChildProgress).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    await act(async () => rejectSession(Object.assign(new Error(code), { status, code })));
+    expect(await screen.findByLabelText(target)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Sala de Trofeos' })).toBeNull();
+  });
+
+  it.each([
+    { endpoint: 'trofeos', status: 401, code: 'SESSION_EXPIRED', target: /C.digo familiar/ },
+    { endpoint: 'saldo', status: 401, code: 'SESSION_EXPIRED', target: /C.digo familiar/ },
+    { endpoint: 'saldo', status: 403, code: 'PIN_CHANGE_REQUIRED', target: /Nuevo PIN/ }
+  ])('atiende $status de $endpoint y cancela la otra consulta pendiente', async ({ endpoint, status, code, target }) => {
+    const user = userEvent.setup();
+    const profile = { id: 'perfil-1', nickname: 'Pipo', avatarId: 'zorro', mustChangePin: false };
+    api.getChildSession.mockResolvedValueOnce({ profile })
+      .mockResolvedValue({ profile: { ...profile, mustChangePin: true } });
+    api.getChildLearningMap.mockResolvedValue(learningMap({ id: 1, title: 'Contacto seguro' }));
+    const [fails, pending] = endpoint === 'trofeos'
+      ? [api.getChildAchievements, api.getChildProgress]
+      : [api.getChildProgress, api.getChildAchievements];
+    const onAbort = vi.fn();
+    fails.mockRejectedValue(Object.assign(new Error(code), { status, code }));
+    pending.mockImplementation(({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => {
+        onAbort();
+        reject(signal.reason);
+      }, { once: true });
+    }));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Ver trofeos' }));
+    expect(await screen.findByLabelText(target)).toBeTruthy();
+    expect(pending).toHaveBeenCalledOnce();
+    expect(onAbort).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('heading', { name: 'Sala de Trofeos' })).toBeNull();
+  });
+
   it('mantiene el saldo y los desbloqueos de la misma lectura al recuperar un recibo histórico', async () => {
     api.getChildSession.mockResolvedValue({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
@@ -714,7 +767,7 @@ describe('acceso de CiberHéroe', () => {
     expect(screen.queryByText('Escala 1.2× · Hoja')).toBeNull();
   });
 
-  it('vuelve al mapa desde Mi Héroe y refresca el progreso del perfil', async () => {
+  it('vuelve al mapa desde Mi Héroe, refresca el saldo y permite abrir Trofeos desde Mi Héroe', async () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: {
         id: 'profile-1',
@@ -755,6 +808,17 @@ describe('acceso de CiberHéroe', () => {
     expect(api.getChildLearningMap).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole('button', { name: '1. Inicio' }));
     expect(await screen.findByText('5 Gemas')).toBeTruthy();
+
+    api.getChildAchievements.mockResolvedValue({ achievements: [], revision: 'revision-1' });
+    api.getChildProgress.mockResolvedValue({
+      progress: { xp: 10, gems: 5, completedLevelIds: [] },
+      revision: 'revision-1'
+    });
+    fireEvent.click(screen.getByRole('button', { name: '3. Mi Héroe' }));
+    await screen.findByRole('heading', { name: /Vestidor.*Personalización/ });
+    fireEvent.click(screen.getByRole('button', { name: '5. Sala de Trofeos' }));
+    expect(await screen.findByRole('heading', { name: 'Sala de Trofeos' })).toBeTruthy();
+    expect(await screen.findByText('Todavía no hay trofeos disponibles.')).toBeTruthy();
   });
 });
 

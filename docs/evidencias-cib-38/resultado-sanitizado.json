@@ -1,0 +1,129 @@
+{
+  "entorno": "Chrome y MongoDB local con perfiles ficticios",
+  "catalogVersion": "us05-v2",
+  "perfilConMisionCompletada": {
+    "antes": {
+      "achievements": [
+        {
+          "id": "desconocidos",
+          "title": "Contacto seguro",
+          "conditionLabel": "Completa «Un mensaje de alguien nuevo».",
+          "unlocked": false
+        },
+        {
+          "id": "regalos",
+          "title": "Detector de regalos falsos",
+          "conditionLabel": "Completa «El regalo demasiado bueno».",
+          "unlocked": false
+        },
+        {
+          "id": "contrasenas",
+          "title": "Guardián de contraseñas",
+          "conditionLabel": "Completa «Tu contraseña es un secreto».",
+          "unlocked": false
+        },
+        {
+          "id": "ruta",
+          "title": "Una ruta segura",
+          "conditionLabel": "Completa las tres misiones de los trofeos anteriores.",
+          "unlocked": false
+        }
+      ],
+      "progress": {
+        "xp": 0,
+        "gems": 0,
+        "completedLevelIds": []
+      }
+    },
+    "despuesDeRecargar": {
+      "achievements": [
+        {
+          "id": "desconocidos",
+          "title": "Contacto seguro",
+          "conditionLabel": "Completa «Un mensaje de alguien nuevo».",
+          "unlocked": true
+        },
+        {
+          "id": "regalos",
+          "title": "Detector de regalos falsos",
+          "conditionLabel": "Completa «El regalo demasiado bueno».",
+          "unlocked": false
+        },
+        {
+          "id": "contrasenas",
+          "title": "Guardián de contraseñas",
+          "conditionLabel": "Completa «Tu contraseña es un secreto».",
+          "unlocked": false
+        },
+        {
+          "id": "ruta",
+          "title": "Una ruta segura",
+          "conditionLabel": "Completa las tres misiones de los trofeos anteriores.",
+          "unlocked": false
+        }
+      ],
+      "progress": {
+        "xp": 50,
+        "gems": 20,
+        "completedLevelIds": [
+          "desconocidos"
+        ]
+      }
+    }
+  },
+  "segundoPerfilLuegoDeVolverAIngresar": {
+    "achievements": [
+      {
+        "id": "desconocidos",
+        "title": "Contacto seguro",
+        "conditionLabel": "Completa «Un mensaje de alguien nuevo».",
+        "unlocked": false
+      },
+      {
+        "id": "regalos",
+        "title": "Detector de regalos falsos",
+        "conditionLabel": "Completa «El regalo demasiado bueno».",
+        "unlocked": false
+      },
+      {
+        "id": "contrasenas",
+        "title": "Guardián de contraseñas",
+        "conditionLabel": "Completa «Tu contraseña es un secreto».",
+        "unlocked": false
+      },
+      {
+        "id": "ruta",
+        "title": "Una ruta segura",
+        "conditionLabel": "Completa las tres misiones de los trofeos anteriores.",
+        "unlocked": false
+      }
+    ],
+    "progress": {
+      "xp": 0,
+      "gems": 0,
+      "completedLevelIds": []
+    }
+  },
+  "salaMovilSinDesbordamiento": true,
+  "commitBase": "6b44a4e8cb7adf0987189cff0bf0344e60e44878",
+  "arbolGitDelCodigoProbadoSinEvidencia": "4923816c55e7e8d24663d9268a0e98c57f065af2",
+  "commitDeLasCapturas": "3fbd0d2de92ed7ae48d83171c03a836ab56b05e4",
+  "revisionSesion": {
+    "entorno": "Chrome local con una sesión ficticia vencida en MongoDB",
+    "commitBaseDelAjuste": "5fc4a6569770ccb49709fdb1ea0f843c7779fef3",
+    "arbolGitDelCodigoProbadoSinActualizarEsteRegistro": "970d59b15d1ba03c2847fb4aaf3eaa7e05d28782",
+    "casos": [
+      {
+        "rutaQueRespondio401": "/api/child/me/achievements",
+        "rutaCancelada": "/api/child/me/progress",
+        "resultado": "Volvió al acceso familiar y canceló la consulta pendiente."
+      },
+      {
+        "rutaQueRespondio401": "/api/child/me/progress",
+        "rutaCancelada": "/api/child/me/achievements",
+        "resultado": "Volvió al acceso familiar y canceló la consulta pendiente."
+      }
+    ],
+    "pruebasFrontendAprobadas": 109
+  }
+}

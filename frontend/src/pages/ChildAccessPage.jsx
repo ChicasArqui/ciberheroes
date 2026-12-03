@@ -121,8 +121,43 @@ export default function ChildAccessPage({ onExit }) {
     }
   }, [clearChildData]);
 
+  const recoverLearningAccess = useCallback(async (error, isCurrent) => {
+    if (!isCurrent()) return;
+    if (error.status === 403 && error.code === 'PIN_CHANGE_REQUIRED') {
+      try {
+        const session = await getChildSession();
+        if (!isCurrent()) return;
+        if (session.profile.mustChangePin) {
+          showValidatedSession(session.profile);
+          setMessage('Por seguridad, cambia tu PIN temporal antes de entrar a tus aventuras.');
+          return;
+        }
+      } catch (sessionError) {
+        if (!isCurrent()) return;
+        if (sessionError.status === 401) error = sessionError;
+      }
+    }
+
+    if (error.status === 403) {
+      await returnToFamilyAfterLogout(
+        'lessons',
+        getApiErrorMessage(error, 'No tienes permiso para acceder a estas aventuras. Ingresa nuevamente.')
+      );
+      return;
+    }
+
+    clearChildData();
+    setFamilyCode('');
+    setFamilyCodeInvalid(false);
+    setPhase('family');
+    setMessage(error.code === 'CHILD_AUTHENTICATION_REQUIRED' ? '' : getApiErrorMessage(
+      error, 'Tu sesión ya no está vigente. Ingresa nuevamente para continuar.'
+    ));
+  }, [clearChildData, returnToFamilyAfterLogout, showValidatedSession]);
+
   const loadLessons = useCallback(async ({ background = false } = {}) => {
     const request = ++learningRequestRef.current;
+    const isCurrent = () => request === learningRequestRef.current;
     if (!background) {
       setLessonsStatus('loading');
       setLessonsError('');
@@ -130,76 +165,15 @@ export default function ChildAccessPage({ onExit }) {
 
     try {
       const { modules, progress } = await getChildLearningMap();
-      if (request !== learningRequestRef.current) return;
+      if (!isCurrent()) return;
       setProgress(progress);
       setLessons(modules);
       setLessonsError('');
       setLessonsStatus(modules.length ? 'success' : 'empty');
     } catch (error) {
-      if (request !== learningRequestRef.current) return;
-      if (error.status === 403 && error.code === 'PIN_CHANGE_REQUIRED') {
-        try {
-          const session = await getChildSession();
-          if (request !== learningRequestRef.current) return;
-          if (session.profile.mustChangePin) {
-            setProfile(session.profile);
-            setLessons([]);
-            setProgress(null);
-            setLessonsStatus('idle');
-            setLessonsError('');
-            setMessage('Por seguridad, cambia tu PIN temporal antes de entrar a tus aventuras.');
-            setPhase('change-pin');
-            return;
-          }
-        } catch (sessionError) {
-          if (request !== learningRequestRef.current) return;
-          if (sessionError.status === 401 && sessionError.code === 'SESSION_EXPIRED') {
-            clearChildData();
-            setFamilyCode('');
-            setFamilyCodeInvalid(false);
-            setPhase('family');
-            setMessage(getApiErrorMessage(sessionError, 'Tu sesión venció. Ingresa de nuevo con tu código familiar.'));
-            return;
-          }
-        }
-      }
-
-      if (error.status === 401 && error.code === 'CHILD_AUTHENTICATION_REQUIRED') {
-        clearChildData();
-        setFamilyCode('');
-        setFamilyCodeInvalid(false);
-        setPhase('family');
-        setMessage('');
-        return;
-      }
-
-      if (error.status === 401 && error.code === 'SESSION_EXPIRED') {
-        clearChildData();
-        setFamilyCode('');
-        setFamilyCodeInvalid(false);
-        setPhase('family');
-        setMessage(getApiErrorMessage(error, 'Tu sesión venció. Ingresa de nuevo con tu código familiar.'));
-        return;
-      }
-
-      if (error.status === 403) {
-        await returnToFamilyAfterLogout(
-          'lessons',
-          getApiErrorMessage(error, 'No tienes permiso para acceder a estas aventuras. Ingresa nuevamente.')
-        );
-        return;
-      }
-
+      if (!isCurrent()) return;
       if (error.status === 401 || error.status === 403) {
-        clearChildData();
-        setFamilyCode('');
-        setPhase('family');
-        setMessage(getApiErrorMessage(
-          error,
-          error.status === 403
-            ? 'No tienes permiso para acceder a estas aventuras. Ingresa nuevamente.'
-            : 'Tu sesión ya no está vigente. Ingresa nuevamente para continuar.'
-        ));
+        await recoverLearningAccess(error, isCurrent);
         return;
       }
 
@@ -211,10 +185,10 @@ export default function ChildAccessPage({ onExit }) {
       setLessonsStatus('error');
       setRecoveryAction('lessons');
     }
-  }, [clearChildData, returnToFamilyAfterLogout]);
+  }, [recoverLearningAccess]);
 
   const rememberAdventureView = useCallback((view) => {
-    setAdventureView(view === 'home' ? 'home' : 'map');
+    setAdventureView(view === 'home' || view === 'trophies' ? view : 'map');
   }, []);
 
   const returnToAdventures = useCallback(async (view = adventureView) => {
@@ -758,6 +732,7 @@ export default function ChildAccessPage({ onExit }) {
       message={message}
       onRetry={handleRecoveryRetry}
       onRefresh={loadLessons}
+      onAccessError={recoverLearningAccess}
       onChangeProfile={changeProfile}
       onOpenHero={() => setSpaceTab('hero')}
       onOpenShop={() => setSpaceTab('shop')}

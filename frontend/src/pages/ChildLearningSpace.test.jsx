@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChildLearningSpace from './ChildLearningSpace.jsx';
-import { getLatestChildMissionAttempt, startChildMission, submitChildMissionAnswer } from '../services/api.js';
+import { getChildAchievements, getChildProgress, getLatestChildMissionAttempt, startChildMission, submitChildMissionAnswer } from '../services/api.js';
 
 vi.mock('../services/api.js', async (importOriginal) => ({
   ...await importOriginal(),
+  getChildAchievements: vi.fn(),
+  getChildProgress: vi.fn(),
   getLatestChildMissionAttempt: vi.fn(),
   startChildMission: vi.fn(),
   submitChildMissionAnswer: vi.fn()
@@ -225,7 +227,7 @@ describe('mapa y misión infantil', () => {
     expect(onExit).toHaveBeenCalledOnce();
   });
 
-  it('abre Mi Héroe y la tienda, y mantiene bloqueadas las secciones reservadas', async () => {
+  it('habilita Mi Héroe, Tienda y Trofeos y mantiene bloqueados los niveles pendientes', async () => {
     const user = userEvent.setup();
     const onOpenHero = vi.fn();
     const onOpenShop = vi.fn();
@@ -239,7 +241,16 @@ describe('mapa y misión infantil', () => {
     expect(shop.disabled).toBe(false);
     await user.click(shop);
     expect(onOpenShop).toHaveBeenCalledOnce();
-    expect(screen.getByRole('button', { name: /Sala de Trofeos/ }).disabled).toBe(true);
+    getChildAchievements.mockResolvedValue({ achievements: [], revision: 'revision-1' });
+    getChildProgress.mockResolvedValue({
+      progress: { xp: 0, gems: 0, completedLevelIds: [] },
+      revision: 'revision-1'
+    });
+    const trophies = screen.getByRole('button', { name: /Sala de Trofeos/ });
+    expect(trophies.disabled).toBe(false);
+    await user.click(trophies);
+    expect(await screen.findByText('Todavía no hay trofeos disponibles.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '1. Inicio' }));
     await openContactModule(user);
     const locked = screen.getByRole('button', { name: /Regalos falsos.*Bloqueado/ });
     expect(locked.disabled).toBe(true);
