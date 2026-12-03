@@ -15,6 +15,7 @@ export default function LearningHome({
   playableLevel,
   activeLevel,
   busy,
+  mapBusy,
   onOpenModule,
   onOpenMission,
   onOpenMap
@@ -59,7 +60,7 @@ export default function LearningHome({
               type="button"
               className="learning-button-glass"
               onClick={onOpenMap}
-              disabled={busy}
+              disabled={mapBusy}
             >
               <Compass />
               Explorar Mapa
@@ -99,7 +100,7 @@ export default function LearningHome({
             type="button"
             className="learning-text-button"
             onClick={onOpenMap}
-            disabled={busy}
+            disabled={mapBusy}
           >
             Ver mapa completo
             <ArrowRight />

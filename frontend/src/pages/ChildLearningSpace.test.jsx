@@ -28,12 +28,18 @@ const attempt = {
   id: 'intento-1', status: 'ACTIVE', shieldsRemaining: 2, lastFeedback: null, currentQuestion: question
 };
 
-function showSpace({ onChangeProfile = vi.fn(), onExit = vi.fn() } = {}) {
+function showSpace({
+  onChangeProfile = vi.fn(),
+  onExit = vi.fn(),
+  catalog = modules,
+  loadStatus = 'success',
+  onRetry = vi.fn()
+} = {}) {
   const onRefresh = vi.fn();
   render(
     <ChildLearningSpace
-      profile={{ nickname: 'Pipo', avatarId: 'zorro' }} modules={modules} loadStatus="success"
-      onRefresh={onRefresh} onChangeProfile={onChangeProfile} onExit={onExit}
+      profile={{ nickname: 'Pipo', avatarId: 'zorro' }} modules={catalog} loadStatus={loadStatus}
+      onRefresh={onRefresh} onChangeProfile={onChangeProfile} onExit={onExit} onRetry={onRetry}
     />
   );
   return onRefresh;
@@ -54,6 +60,73 @@ async function openContactModule(user) {
 }
 
 describe('mapa y misión infantil', () => {
+  const homeMapButtons = ['Explorar Mapa', 'Ver mapa completo'];
+
+  it.each([...homeMapButtons, '2. Mapa'])('muestra las cuatro islas y sus estados al pulsar %s', async (entry) => {
+    const user = userEvent.setup();
+    const catalog = [
+      { id: 'contacto-seguro', title: 'Contacto seguro', states: ['COMPLETED', 'AVAILABLE', 'LOCKED'] },
+      { id: 'contrasenas', title: 'Contraseñas', states: ['LOCKED'] },
+      { id: 'privacidad', title: 'Privacidad', states: ['LOCKED'] },
+      { id: 'phishing', title: 'Phishing', states: ['LOCKED'] }
+    ].map(({ id, title, states }) => ({
+      id, title, levels: states.map((state, index) => ({ id: `${id}-${index}`, state }))
+    }));
+    showSpace({ catalog });
+    await user.click(screen.getByRole('button', { name: entry }));
+
+    expect(screen.getByText('1/6')).toBeTruthy();
+    const contact = screen.getByRole('button', { name: /Mundo 1 Contacto seguro/ });
+    expect(contact.disabled).toBe(false);
+    expect(contact.querySelectorAll('.learning-crown')).toHaveLength(3);
+    expect(contact.querySelectorAll('.learning-crown.completed')).toHaveLength(1);
+
+    const assets = [
+      [/Mundo 1 Contacto seguro/, 'contacto-seguro.png'],
+      [/Mundo 2 Contraseñas/, 'castillo-de-claves.png'],
+      [/Mundo 3 Privacidad/, 'bosque-de-huellas.png'],
+      [/Mundo 4 Phishing/, 'cazador-de-anzuelos.png']
+    ];
+    assets.forEach(([name, image], index) => {
+      const island = screen.getByRole('button', { name });
+      expect(island.disabled).toBe(index > 0);
+      expect(island.querySelector('img').getAttribute('src')).toBe(`/assets/worlds/${image}`);
+    });
+    const map = contact.closest('.learning-island-map');
+    expect(map.querySelectorAll('path[stroke-dasharray="4 13"]')).toHaveLength(3);
+  });
+
+  it.each(homeMapButtons)('permite abrir el mapa con %s mientras carga el catálogo', async (entry) => {
+    const user = userEvent.setup();
+    const profile = { nickname: 'Pipo', avatarId: 'zorro' };
+    const { rerender } = render(
+      <ChildLearningSpace profile={profile} modules={[]} loadStatus="loading" />
+    );
+    await user.click(screen.getByRole('button', { name: entry }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Mapa de aventuras' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Cargando tus aventuras');
+
+    rerender(<ChildLearningSpace profile={profile} modules={modules} loadStatus="success" />);
+    expect(screen.getByRole('button', { name: /Mundo 1 Contacto seguro/ }).disabled).toBe(false);
+  });
+
+  it.each(['empty', 'error'])('muestra un estado informativo para el catálogo %s en vez del mapa', async (loadStatus) => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    showSpace({ catalog: loadStatus === 'empty' ? [] : modules, loadStatus, onRetry });
+    await user.click(screen.getByRole('button', { name: 'Ver mapa completo' }));
+
+    const heading = screen.getByRole('heading', { level: 1, name: 'Mapa de aventuras' });
+    expect(heading.closest('.learning-map-page').querySelector('.learning-island-map')).toBeNull();
+    if (loadStatus === 'empty') {
+      expect(screen.getByRole('status').textContent).toContain('Todavía no hay aventuras disponibles');
+    } else {
+      expect(screen.getByRole('alert').textContent).toContain('No pudimos cargar tus aventuras');
+      await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+      expect(onRetry).toHaveBeenCalledOnce();
+    }
+  });
+
   it('navega desde Inicio al módulo y desde el mapa a la misión, reiniciando el desplazamiento central', async () => {
     const user = userEvent.setup();
     startChildMission.mockResolvedValue({ attempt });

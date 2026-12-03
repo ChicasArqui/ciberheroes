@@ -81,6 +81,28 @@ export default function ChildLearningSpace({
   const attemptStatus = mission?.attempt.status;
   const navigationBusy = busy || loadStatus === 'loading';
   const accountBusy = navigationBusy || isRetrying;
+  const mapReady = loadStatus === 'success' && modules.length > 0;
+  let catalogStatus = null;
+
+  if (loadStatus === 'loading' || loadStatus === 'idle') {
+    catalogStatus = <p className="learning-loading" role="status">Cargando tus aventuras...</p>;
+  } else if (loadStatus === 'error') {
+    catalogStatus = (
+      <div className="child-mission-error">
+        <p role="alert">{loadError || 'No pudimos cargar tus aventuras. Reintenta en un momento.'}</p>
+        <button
+          type="button"
+          className="learning-button-purple"
+          onClick={onRetry}
+          disabled={isRetrying}
+        >
+          {isRetrying ? 'Reintentando…' : 'Reintentar'}
+        </button>
+      </div>
+    );
+  } else if (loadStatus === 'empty' || !modules.length) {
+    catalogStatus = <p role="status">Todavía no hay aventuras disponibles. Vuelve pronto.</p>;
+  }
 
   const viewTitles = new Map([
     ['home', 'Espacio del Héroe'],
@@ -341,41 +363,7 @@ export default function ChildLearningSpace({
             </p>
           )}
 
-          {currentView !== 'mission' &&
-            loadStatus === 'loading' && (
-              <p
-                className="learning-loading"
-                role="status"
-              >
-                Cargando tus aventuras...
-              </p>
-            )}
-
-          {currentView !== 'mission' &&
-            loadStatus === 'empty' && (
-              <p role="status">
-                Todavía no hay aventuras disponibles.
-                Vuelve pronto.
-              </p>
-            )}
-
-          {currentView !== 'mission' &&
-            loadStatus === 'error' && (
-              <div className="child-mission-error">
-                <p role="alert">{loadError}</p>
-
-                <button
-                  type="button"
-                  className="learning-button-purple"
-                  onClick={onRetry}
-                  disabled={isRetrying}
-                >
-                  {isRetrying
-                    ? 'Reintentando…'
-                    : 'Reintentar'}
-                </button>
-              </div>
-            )}
+          {currentView !== 'mission' && currentView !== 'map' && catalogStatus}
           {currentView === 'home' && loadStatus === 'success' && (
           <LearningStats
              modules={modules}
@@ -389,6 +377,7 @@ export default function ChildLearningSpace({
               playableLevel={playableLevel}
               activeLevel={activeLevel}
               busy={busy || loadStatus !== 'success'}
+              mapBusy={busy}
               onOpenModule={openModule}
               onOpenMission={openMission}
               onOpenMap={() => navigate('map')}
@@ -397,8 +386,9 @@ export default function ChildLearningSpace({
 
           {currentView === 'map' && (
             <LearningMap
-              modules={modules}
-              busy={busy || loadStatus !== 'success'}
+              modules={mapReady ? modules : []}
+              catalogStatus={catalogStatus}
+              busy={busy}
               onOpenModule={openModule}
               onBack={() => navigate('home')}
             />
