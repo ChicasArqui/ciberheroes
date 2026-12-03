@@ -15,6 +15,7 @@ import LearningHeader from '../components/learning/LearningHeader.jsx';
 import LearningHome from '../components/learning/LearningHome.jsx';
 import LearningMap from '../components/learning/LearningMap.jsx';
 import LearningModule from '../components/learning/LearningModule.jsx';
+import LearningTrophies from '../components/learning/LearningTrophies.jsx';
 import MissionBoard from '../components/learning/MissionBoard.jsx';
 
 import './ChildLearningSpace.css';
@@ -29,6 +30,7 @@ export default function ChildLearningSpace({
   message,
   onRetry,
   onRefresh,
+  onAccessError,
   onChangeProfile,
   onExit
 }) {
@@ -408,11 +410,12 @@ export default function ChildLearningSpace({
             </p>
           )}
 
-          {currentView !== 'mission' && currentView !== 'map' && catalogStatus}
+          {currentView !== 'mission' && currentView !== 'map' && currentView !== 'trophies' && catalogStatus}
           {currentView === 'home' && loadStatus === 'success' && (
           <LearningStats
              modules={modules}
              progress={progress}
+             onOpenTrophies={() => navigate('trophies')}
            />
           )}
           {currentView === 'home' && (
@@ -437,6 +440,10 @@ export default function ChildLearningSpace({
               onOpenModule={openModule}
               onBack={() => navigate('home')}
             />
+          )}
+
+          {currentView === 'trophies' && (
+            <LearningTrophies key={profile.id} onAccessError={onAccessError} />
           )}
 
           {currentView === 'module' &&
