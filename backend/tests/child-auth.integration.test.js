@@ -414,8 +414,14 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     const base = '/api/child/learning';
     const start = () => child.post(`${base}/attempts`).send({ levelId: 'desconocidos' });
+    const latestUrl = `${base}/levels/desconocidos/attempt`;
+    const progressUrl = '/api/child/me/progress';
     const cookie = setup.headers['set-cookie'].find(value => value.startsWith('ciberheroes.sid=')).split(';')[0];
     const otherTab = url => request(app).post(url).set('Cookie', cookie);
+    await request(app).get(latestUrl).expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
+    await child.get(latestUrl).expect('Cache-Control', 'no-store').expect(200, { attempt: null });
+    await child.get(`${base}/levels/no-existe/attempt`).expect(404, { error: 'LEVEL_NOT_FOUND' });
+    expect(await LearningAttempt.countDocuments()).toBe(0);
     await child.post(`${base}/attempts`).send({})
       .expect(400, { error: 'INVALID_INPUT' });
     await child.post(`${base}/attempts`).send({ levelId: 'no-existe' })
@@ -472,6 +478,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
     await foreign.post(answers).send(staleRequest).expect(404, { error: 'ATTEMPT_NOT_FOUND' });
     await foreign.post(answers).send(wrong).expect(404, { error: 'ATTEMPT_NOT_FOUND' });
+    await foreign.get(latestUrl).expect(200, { attempt: null });
 
     const replayed = await otherTab(answers).send(wrong).expect(200);
     expect(replayed.body).toEqual(failed.body);
@@ -490,6 +497,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const resumed = await start().expect(200);
     expect(resumed.body.attempt).toEqual(failed.body.attempt);
     expect(resumed.body.attempt.catalogVersion).toBe(original._id);
+    await request(app).get(latestUrl).set('Cookie', cookie).expect(200, resumed.body);
+    expect(await LearningAttempt.countDocuments()).toBe(1);
 
     await child.post(answers).send({ ...wrong, optionId: 'pedir-ayuda' })
       .expect(409, { error: 'REQUEST_ID_CONFLICT' });
@@ -511,6 +520,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .toMatchObject({ status: 'PASSED', questionIndex: 1, revision: 2, shieldsRemaining: 1 });
     expect(await db.collection('child_progress').findOne({}))
       .toMatchObject({ xp: 50, gems: 20, completedLevelIds: ['desconocidos'], revision: 1 });
+    await child.get(latestUrl).expect(200, { attempt: passed.body.attempt });
+    await child.get(progressUrl).expect(200, { progress: passed.body.progress });
 
     const map = await child.get(`${base}/modules`).expect(200);
     expect(map.body.modules[0].levels.map(level => level.state))
@@ -522,15 +533,36 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       catalogVersion: newer._id,
       currentQuestion: { text: 'Pregunta revisada' }
     });
-    const again = await child.post(`${base}/attempts/${next.body.attempt.id}/answers`)
-      .send({ ...correct, questionId: 'invitacion-revisada', expectedRevision: next.body.attempt.revision })
-      .expect(200);
+    await child.get(latestUrl).expect(200, next.body);
+    const winningRequest = results[0].status === 200
+      ? correct
+      : { ...correct, requestId: 'acierto-otra-pestana' };
+    const [repeat, again] = await Promise.all([
+      otherTab(answers).send(winningRequest).expect(200),
+      child.post(`${base}/attempts/${next.body.attempt.id}/answers`)
+        .send({ ...correct, questionId: 'invitacion-revisada', expectedRevision: next.body.attempt.revision })
+        .expect(200)
+    ]);
+    expect(repeat.body).toEqual(passed.body);
     expect(again.body.reward).toEqual({ xp: 0, gems: 0, firstCompletion: false });
     expect(again.body.progress).toEqual({
       xp: 50, gems: 20, completedLevelIds: ['desconocidos']
     });
 
     expect(await db.collection('learning_answer_requests').countDocuments()).toBe(3);
+
+    // Simula un débito confirmado en la colección que consumirá la tienda.
+    await db.collection('child_progress').updateOne(
+      { _id: new mongoose.Types.ObjectId(profile.id), gems: { $gte: 5 } },
+      { $inc: { gems: -5 } }
+    );
+    await otherTab(answers).send(winningRequest).expect(200, passed.body);
+    await child.get(progressUrl).expect(200, {
+      progress: { xp: 50, gems: 15, completedLevelIds: ['desconocidos'] }
+    });
+    await foreign.get(progressUrl).expect(200, {
+      progress: { xp: 0, gems: 0, completedLevelIds: [] }
+    });
 
     await child.post(answers).send({
       ...correct, requestId: 'despues-de-aprobar', expectedRevision: passed.body.attempt.revision
@@ -940,6 +972,59 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .send({ profileId, pin })
       .expect(expectedStatus);
   }
+
+  test('consulta el progreso confirmado de cada perfil con sesión plena', async () => {
+    const progressUrl = '/api/child/me/progress';
+    const emptyProgress = { progress: { xp: 0, gems: 0, completedLevelIds: [] } };
+    const guardian = await registerGuardian('guardian-child-progress@example.com');
+    const firstProfile = await createChildProfile(guardian);
+    const second = await guardian.post('/api/guardian/profiles')
+      .send({
+        nickname: 'Luna',
+        avatarId: 'gato',
+        temporaryPin: '123456',
+        confirmationPin: '123456'
+      })
+      .expect(201);
+
+    await request(app).get(progressUrl)
+      .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
+    await guardian.get(progressUrl)
+      .expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
+
+    const firstChild = request.agent(app);
+    await loginChild(firstChild, firstProfile.id, '123456');
+    await firstChild.get(progressUrl).expect(403, { error: 'PIN_CHANGE_REQUIRED' });
+    await firstChild.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' })
+      .expect(200);
+    await firstChild.get(progressUrl).expect('Cache-Control', 'no-store')
+      .expect(200, emptyProgress);
+    const collection = mongoose.connection.db.collection('child_progress');
+    const id = new mongoose.Types.ObjectId(firstProfile.id);
+    expect(await collection.findOne({ _id: id })).toBeNull();
+
+    await collection.insertOne({
+      _id: id,
+      xp: 50,
+      gems: 20,
+      completedLevelIds: ['desconocidos'],
+      ownedAccessoryIds: ['hoja'],
+      revision: 1
+    });
+    await firstChild.get(progressUrl).expect(200, {
+      progress: { xp: 50, gems: 20, completedLevelIds: ['desconocidos'] }
+    });
+
+    const secondChild = request.agent(app);
+    await loginChild(secondChild, second.body.profile.id, '123456');
+    await secondChild.post('/api/child/pin/change')
+      .send({ newPin: '654321', confirmationPin: '654321' })
+      .expect(200);
+    await secondChild.get(progressUrl)
+      .query({ profileId: firstProfile.id })
+      .expect(200, emptyProgress);
+  });
 
   test('la sesión restringida solo restaura el perfil propio y no otorga permisos de Guardián', async () => {
     const guardian = await registerGuardian('guardian-restricted@example.com');

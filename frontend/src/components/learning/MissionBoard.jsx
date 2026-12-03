@@ -98,11 +98,13 @@ export default function MissionBoard({
 
       {/* Error de conexión */}
 
-      {error && (
+      {(error || retry) && (
         <div className="learning-mission-error">
           <AlertCircle size={24} />
 
-          <p role="alert">{error}</p>
+          <p role="alert">
+            {error || 'Quedó una respuesta pendiente. Reinténtala para continuar.'}
+          </p>
 
           {retry && (
             <button
