@@ -1,19 +1,27 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  BookOpen,
   Check,
-  Gamepad2,
-  Home,
+  Compass,
+  House,
+  LogOut,
   RotateCcw,
   Save,
   ShieldCheck,
+  Shirt,
   Sparkles,
   Store,
-  Trophy
+  Trophy,
+  Users
 } from 'lucide-react';
 import Brand from '../components/Brand.jsx';
+import ChildShopPanel from './ChildShopPanel.jsx';
 import {
+  getChildAccessoryImage,
+  getChildAccessoryPlacement
+} from './childAccessoryImages.js';
+import {
+  getChildAccessories,
   getChildProfile,
   updateChildProfilePersonalization
 } from '../services/api.js';
@@ -37,6 +45,16 @@ const SCALES = [
 ];
 const AVATAR_IDS = new Set(AVATARS.map(({ id }) => id));
 const SCALE_VALUES = new Set(SCALES.map(({ value }) => value));
+const DEFAULT_ACCESSORY_POSITION = Object.freeze({ x: 50, y: 25 });
+const ACCESSORY_POSITION_BOUNDS = Object.freeze({ min: 5, max: 95 });
+const ACCESSORY_POSITION_STEP = 2;
+
+function clampAccessoryPosition(value) {
+  return Math.min(
+    ACCESSORY_POSITION_BOUNDS.max,
+    Math.max(ACCESSORY_POSITION_BOUNDS.min, Math.round(value * 10) / 10)
+  );
+}
 
 function normalizeProfile(profile) {
   if (
@@ -52,9 +70,17 @@ function normalizeProfile(profile) {
   const equippedAccessoryId = profile.equippedAccessoryId === undefined
     ? null
     : profile.equippedAccessoryId;
+  const equippedAccessoryPosition = profile.equippedAccessoryPosition ?? DEFAULT_ACCESSORY_POSITION;
   if (
     !SCALE_VALUES.has(scale) ||
-    (equippedAccessoryId !== null && typeof equippedAccessoryId !== 'string')
+    (equippedAccessoryId !== null && typeof equippedAccessoryId !== 'string') ||
+    !equippedAccessoryPosition ||
+    !Number.isFinite(equippedAccessoryPosition.x) ||
+    !Number.isFinite(equippedAccessoryPosition.y) ||
+    equippedAccessoryPosition.x < ACCESSORY_POSITION_BOUNDS.min ||
+    equippedAccessoryPosition.x > ACCESSORY_POSITION_BOUNDS.max ||
+    equippedAccessoryPosition.y < ACCESSORY_POSITION_BOUNDS.min ||
+    equippedAccessoryPosition.y > ACCESSORY_POSITION_BOUNDS.max
   ) {
     throw new Error('La respuesta del perfil no tiene el formato esperado.');
   }
@@ -64,8 +90,37 @@ function normalizeProfile(profile) {
     nickname: profile.nickname,
     avatarId: profile.avatarId,
     scale,
-    equippedAccessoryId
+    equippedAccessoryId,
+    equippedAccessoryPosition: {
+      x: equippedAccessoryPosition.x,
+      y: equippedAccessoryPosition.y
+    }
   };
+}
+
+function normalizeAccessories(accessories) {
+  if (!Array.isArray(accessories)) {
+    throw new Error('La respuesta de accesorios no tiene el formato esperado.');
+  }
+
+  return accessories.map((accessory) => {
+    if (
+      !accessory ||
+      typeof accessory.id !== 'string' ||
+      !Array.isArray(accessory.compatibleAvatarIds) ||
+      !accessory.compatibleAvatarIds.every((id) => typeof id === 'string')
+    ) {
+      throw new Error('La respuesta de accesorios no tiene el formato esperado.');
+    }
+
+    return {
+      id: accessory.id,
+      name: typeof accessory.name === 'string' && accessory.name.trim()
+        ? accessory.name.trim()
+        : accessory.id,
+      compatibleAvatarIds: accessory.compatibleAvatarIds
+    };
+  });
 }
 
 function getErrorMessage(error) {
@@ -77,6 +132,9 @@ function getErrorMessage(error) {
   }
   if (error.code === 'INCOMPATIBLE_ACCESSORY') {
     return 'Ese accesorio no combina con el avatar elegido. Desequípalo o elige otro avatar.';
+  }
+  if (error.code === 'ACCESSORY_CATALOG_UNAVAILABLE') {
+    return 'El catálogo de accesorios aún no está disponible. Tu selección se conserva.';
   }
   if (error.status === 401 || error.status === 403) {
     return 'Tu sesión ya no está disponible. Cierra sesión e ingresa nuevamente.';
@@ -91,12 +149,23 @@ function ChildHeroDashboard({
   profile,
   nickname = profile.nickname,
   avatarId = profile.avatarId,
+  modules = [],
   onBack,
+  onChangeProfile,
   onExit,
+  activePanel = 'hero',
+  shopAvailable = false,
+  onOpenHero = () => {},
+  onOpenShop = () => {},
   children
 }) {
   const displayName = nickname.trim() || 'Tu héroe';
   const avatarSrc = `/assets/avatars/${avatarId}.png`;
+  const levels = modules.flatMap((module) => module.levels ?? []);
+  const completedLevels = levels.filter((level) => level.state === 'COMPLETED').length;
+  const progressPercentage = levels.length
+    ? Math.round((completedLevels / levels.length) * 100)
+    : 0;
 
   return (
     <div className="child-hero-dashboard">
@@ -112,19 +181,38 @@ function ChildHeroDashboard({
           </span>
           <span className="child-hero-sidebar-name">
             <strong>{displayName}</strong>
-            <small>Perfil infantil</small>
+            <small><Sparkles size={11} aria-hidden="true" /> CiberHéroe</small>
           </span>
-          <ShieldCheck size={18} aria-label="Perfil protegido" />
         </div>
 
         <nav className="child-hero-navigation" aria-label="Navegación del espacio del héroe">
           <button type="button" className="child-hero-nav-item" onClick={onBack}>
-            <span className="child-hero-nav-icon"><Home size={18} aria-hidden="true" /></span>
+            <span className="child-hero-nav-icon child-hero-nav-icon-1"><House size={18} aria-hidden="true" /></span>
             <span>1. Inicio</span>
           </button>
           <button type="button" className="child-hero-nav-item" onClick={onBack}>
-            <span className="child-hero-nav-icon"><BookOpen size={18} aria-hidden="true" /></span>
-            <span>2. Lecciones y Mapa</span>
+            <span className="child-hero-nav-icon child-hero-nav-icon-2"><Compass size={18} aria-hidden="true" /></span>
+            <span>2. Mapa</span>
+          </button>
+          <button
+            type="button"
+            className={`child-hero-nav-item${activePanel === 'hero' ? ' active' : ''}`}
+            aria-current={activePanel === 'hero' ? 'page' : undefined}
+            onClick={onOpenHero}
+          >
+            <span className="child-hero-nav-icon child-hero-nav-icon-3"><Shirt size={18} aria-hidden="true" /></span>
+            <span>3. Mi Héroe</span>
+          </button>
+          <button
+            type="button"
+            className={`child-hero-nav-item${activePanel === 'shop' ? ' active' : ''}`}
+            aria-current={activePanel === 'shop' ? 'page' : undefined}
+            disabled={!shopAvailable}
+            onClick={onOpenShop}
+            title={!shopAvailable ? 'La tienda requiere una sesión infantil activa.' : undefined}
+          >
+            <span className="child-hero-nav-icon child-hero-nav-icon-4"><Store size={18} aria-hidden="true" /></span>
+            <span>4. Tienda Mágica</span>
           </button>
           <button
             type="button"
@@ -132,36 +220,43 @@ function ChildHeroDashboard({
             disabled
             title="Esta sección todavía no está disponible"
           >
-            <span className="child-hero-nav-icon"><Gamepad2 size={18} aria-hidden="true" /></span>
-            <span>3. Jugar Misión 20</span>
-          </button>
-          <button type="button" className="child-hero-nav-item active" aria-current="page">
-            <span className="child-hero-nav-icon"><Sparkles size={18} aria-hidden="true" /></span>
-            <span>4. Mi Héroe</span>
-          </button>
-          <button
-            type="button"
-            className="child-hero-nav-item"
-            disabled
-            title="La tienda se integrará en otra etapa"
-          >
-            <span className="child-hero-nav-icon"><Store size={18} aria-hidden="true" /></span>
-            <span>5. Tienda Mágica</span>
-          </button>
-          <button
-            type="button"
-            className="child-hero-nav-item"
-            disabled
-            title="Esta sección todavía no está disponible"
-          >
-            <span className="child-hero-nav-icon"><Trophy size={18} aria-hidden="true" /></span>
-            <span>6. Sala de Trofeos</span>
+            <span className="child-hero-nav-icon child-hero-nav-icon-5"><Trophy size={18} aria-hidden="true" /></span>
+            <span>5. Sala de Trofeos</span>
           </button>
         </nav>
 
-        <div className="child-hero-sidebar-footer">
-          <ShieldCheck size={17} aria-hidden="true" />
-          <span>Tu espacio seguro</span>
+        <div className="child-hero-sidebar-bottom">
+          <section className="child-hero-sidebar-progress" aria-label="Progreso de seguridad">
+            <div className="child-hero-sidebar-progress-label">
+              <strong>Escudo CiberSeguro</strong>
+              <span>{progressPercentage}%</span>
+            </div>
+            <div
+              className="child-hero-sidebar-progress-track"
+              role="progressbar"
+              aria-label="Escudo CiberSeguro"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPercentage}
+            >
+              <span style={{ width: `${progressPercentage}%` }} />
+            </div>
+          </section>
+          <div className="child-hero-sidebar-actions">
+            <button type="button" onClick={onChangeProfile}>
+              <Users aria-hidden="true" />
+              Cambiar Perfil
+            </button>
+            <button
+              className="child-hero-sidebar-logout"
+              type="button"
+              aria-label="Cerrar sesión"
+              title="Cerrar sesión"
+              onClick={onExit}
+            >
+              <LogOut aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -169,12 +264,24 @@ function ChildHeroDashboard({
         <header className="child-hero-topbar">
           <div className="child-hero-topbar-title">
             <Sparkles size={20} aria-hidden="true" />
-            <h1>Vestidor &amp; Podio de Personalización</h1>
+            <h1>{activePanel === 'shop' ? 'Tienda Mágica' : 'Vestidor & Podio de Personalización'}</h1>
           </div>
           <div className="child-hero-topbar-actions">
             <button type="button" className="child-hero-back-top" onClick={onBack}>
               <ArrowLeft size={16} aria-hidden="true" /> Aventuras
             </button>
+            {shopAvailable && (
+              <button
+                type="button"
+                className="child-hero-mobile-shop"
+                aria-label={activePanel === 'shop' ? 'Volver a Mi Héroe' : 'Abrir Tienda Mágica'}
+                onClick={activePanel === 'shop' ? onOpenHero : onOpenShop}
+              >
+                {activePanel === 'shop'
+                  ? <><Shirt size={16} aria-hidden="true" /> Mi Héroe</>
+                  : <><Store size={16} aria-hidden="true" /> Tienda Mágica</>}
+              </button>
+            )}
             <div className="child-hero-topbar-profile">
               <img src={avatarSrc} alt="" />
               <span>{displayName}</span>
@@ -190,14 +297,46 @@ function ChildHeroDashboard({
   );
 }
 
-export default function ChildHeroPage({ profile, onBack, onExit }) {
+export default function ChildHeroPage({
+  profile,
+  modules = [],
+  initialPanel = 'hero',
+  onBack,
+  onChangeProfile,
+  onExit
+}) {
   const [savedProfile, setSavedProfile] = useState(null);
   const [draft, setDraft] = useState(null);
   const [loadState, setLoadState] = useState('loading');
   const [serverAvailable, setServerAvailable] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [accessories, setAccessories] = useState([]);
+  const [accessoryLoadState, setAccessoryLoadState] = useState('loading');
+  const [accessoryLoadError, setAccessoryLoadError] = useState('');
+  const [accessorySaveError, setAccessorySaveError] = useState('');
+  const [isDraggingAccessory, setIsDraggingAccessory] = useState(false);
   const [fieldError, setFieldError] = useState('');
   const [message, setMessage] = useState('');
+  const [activePanel, setActivePanel] = useState(initialPanel);
+
+  const loadAccessories = useCallback(async (isActive = () => true) => {
+    setAccessoryLoadState('loading');
+    setAccessoryLoadError('');
+    try {
+      const result = await getChildAccessories();
+      const ownedAccessories = normalizeAccessories(result?.accessories);
+      if (!isActive()) return;
+      setAccessories(ownedAccessories);
+      setAccessoryLoadState('ready');
+    } catch (error) {
+      if (!isActive()) return;
+      const catalogUnavailable = error.code === 'ACCESSORY_CATALOG_UNAVAILABLE';
+      setAccessoryLoadError(catalogUnavailable
+        ? 'El catálogo de accesorios aún no está disponible.'
+        : 'No pudimos cargar tus accesorios. Inténtalo nuevamente.');
+      setAccessoryLoadState(catalogUnavailable ? 'catalog-unavailable' : 'unavailable');
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -206,6 +345,7 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
       setLoadState('loading');
       setMessage('');
       setFieldError('');
+      setAccessorySaveError('');
       try {
         const result = await getChildProfile();
         const confirmedProfile = normalizeProfile(result?.profile);
@@ -214,6 +354,7 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
         setDraft(confirmedProfile);
         setServerAvailable(true);
         setLoadState('ready');
+        await loadAccessories(() => active);
       } catch (error) {
         if (!active) return;
         if (error.status === 404) {
@@ -228,6 +369,8 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
             setSavedProfile(previewProfile);
             setDraft(previewProfile);
             setServerAvailable(false);
+            setAccessoryLoadState('catalog-unavailable');
+            setAccessoryLoadError('El catálogo de accesorios aún no está disponible.');
             setLoadState('ready');
           } catch (invalidProfileError) {
             setMessage(invalidProfileError.message);
@@ -248,7 +391,7 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
     return () => {
       active = false;
     };
-  }, [profile.avatarId, profile.id, profile.nickname]);
+  }, [loadAccessories, profile.avatarId, profile.id, profile.nickname]);
 
   const hasChanges = useMemo(() => {
     if (!savedProfile || !draft) return false;
@@ -256,19 +399,73 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
       draft.nickname.trim() !== savedProfile.nickname ||
       draft.avatarId !== savedProfile.avatarId ||
       draft.scale !== savedProfile.scale ||
-      draft.equippedAccessoryId !== savedProfile.equippedAccessoryId
+      draft.equippedAccessoryId !== savedProfile.equippedAccessoryId ||
+      draft.equippedAccessoryPosition.x !== savedProfile.equippedAccessoryPosition.x ||
+      draft.equippedAccessoryPosition.y !== savedProfile.equippedAccessoryPosition.y
     );
   }, [draft, savedProfile]);
 
   function updateDraft(changes) {
     setDraft((current) => ({ ...current, ...changes }));
     setFieldError('');
+    setAccessorySaveError('');
     setMessage('');
+  }
+
+  function moveAccessoryToPoint(clientX, clientY, bounds) {
+    if (!bounds.width || !bounds.height) return;
+    updateDraft({
+      equippedAccessoryPosition: {
+        x: clampAccessoryPosition(((clientX - bounds.left) / bounds.width) * 100),
+        y: clampAccessoryPosition(((clientY - bounds.top) / bounds.height) * 100)
+      }
+    });
+  }
+
+  function handleAccessoryPointerDown(event) {
+    if (isSaving) return;
+    event.preventDefault();
+    event.currentTarget.parentElement?.setPointerCapture?.(event.pointerId);
+    setIsDraggingAccessory(true);
+  }
+
+  function handleAccessoryPointerMove(event) {
+    if (!isDraggingAccessory || isSaving) return;
+    moveAccessoryToPoint(
+      event.clientX,
+      event.clientY,
+      event.currentTarget.getBoundingClientRect()
+    );
+  }
+
+  function finishAccessoryPointer(event) {
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture?.(event.pointerId);
+    }
+    setIsDraggingAccessory(false);
+  }
+
+  function handleAccessoryKeyDown(event) {
+    const movement = {
+      ArrowUp: { x: 0, y: -ACCESSORY_POSITION_STEP },
+      ArrowDown: { x: 0, y: ACCESSORY_POSITION_STEP },
+      ArrowLeft: { x: -ACCESSORY_POSITION_STEP, y: 0 },
+      ArrowRight: { x: ACCESSORY_POSITION_STEP, y: 0 }
+    }[event.key];
+    if (!movement) return;
+    event.preventDefault();
+    updateDraft({
+      equippedAccessoryPosition: {
+        x: clampAccessoryPosition(draft.equippedAccessoryPosition.x + movement.x),
+        y: clampAccessoryPosition(draft.equippedAccessoryPosition.y + movement.y)
+      }
+    });
   }
 
   function discardChanges() {
     setDraft(savedProfile);
     setFieldError('');
+    setAccessorySaveError('');
     setMessage(serverAvailable
       ? 'Restauramos la última personalización guardada.'
       : 'Restauramos la vista previa inicial. Estos datos no se han guardado en el servidor.');
@@ -296,6 +493,12 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
     if (draft.equippedAccessoryId !== savedProfile.equippedAccessoryId) {
       updates.equippedAccessoryId = draft.equippedAccessoryId;
     }
+    if (
+      draft.equippedAccessoryPosition.x !== savedProfile.equippedAccessoryPosition.x ||
+      draft.equippedAccessoryPosition.y !== savedProfile.equippedAccessoryPosition.y
+    ) {
+      updates.equippedAccessoryPosition = draft.equippedAccessoryPosition;
+    }
     if (Object.keys(updates).length === 0) return;
 
     setIsSaving(true);
@@ -310,6 +513,12 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
     } catch (error) {
       if (error.code === 'NICKNAME_ALREADY_EXISTS') {
         setFieldError(getErrorMessage(error));
+      } else if ([
+        'ACCESSORY_NOT_OWNED',
+        'INCOMPATIBLE_ACCESSORY',
+        'ACCESSORY_CATALOG_UNAVAILABLE'
+      ].includes(error.code)) {
+        setAccessorySaveError(getErrorMessage(error));
       } else {
         setMessage(getErrorMessage(error));
       }
@@ -320,7 +529,14 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
 
   if (loadState === 'loading') {
     return (
-      <ChildHeroDashboard profile={profile} onBack={onBack} onExit={onExit}>
+      <ChildHeroDashboard
+        profile={profile}
+        modules={modules}
+        activePanel={activePanel}
+        onBack={onBack}
+        onChangeProfile={onChangeProfile}
+        onExit={onExit}
+      >
         <p className="child-hero-status" role="status">Cargando tu héroe…</p>
       </ChildHeroDashboard>
     );
@@ -328,7 +544,14 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
 
   if (loadState === 'error') {
     return (
-      <ChildHeroDashboard profile={profile} onBack={onBack} onExit={onExit}>
+      <ChildHeroDashboard
+        profile={profile}
+        modules={modules}
+        activePanel={activePanel}
+        onBack={onBack}
+        onChangeProfile={onChangeProfile}
+        onExit={onExit}
+      >
         <div className="child-hero-error-state">
           <p role="alert">{message}</p>
           <button className="button button-secondary" type="button" onClick={onBack}>
@@ -340,15 +563,41 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
   }
 
   const selectedAvatar = AVATARS.find(({ id }) => id === draft.avatarId);
+  const selectedAccessory = accessories.find(
+    ({ id }) => id === draft.equippedAccessoryId
+  );
+  const selectedAccessoryImage = getChildAccessoryImage(selectedAccessory?.id);
+  const selectedAccessoryPlacement = getChildAccessoryPlacement(selectedAccessory?.id);
+  const equippedAccessoryPosition = selectedAccessoryPlacement.position
+    ?? draft.equippedAccessoryPosition;
+  const equippedAccessoryLabel = `Accesorio equipado: ${selectedAccessory?.name ?? draft.equippedAccessoryId}`;
+  const equippedAccessoryContents = selectedAccessoryImage ? (
+    <img src={selectedAccessoryImage} alt="" draggable="false" />
+  ) : (
+    <Sparkles size={25} aria-hidden="true" />
+  );
   return (
     <ChildHeroDashboard
       profile={profile}
       nickname={draft.nickname}
       avatarId={draft.avatarId}
+      modules={modules}
+      activePanel={activePanel}
+      shopAvailable={serverAvailable}
       onBack={onBack}
+      onChangeProfile={onChangeProfile}
       onExit={onExit}
+      onOpenHero={() => setActivePanel('hero')}
+      onOpenShop={() => setActivePanel('shop')}
     >
-      <section className="child-hero-page">
+      <div hidden={activePanel !== 'shop'}>
+        <ChildShopPanel
+          active={activePanel === 'shop'}
+          onPurchased={loadAccessories}
+        />
+      </div>
+      <div hidden={activePanel !== 'hero'}>
+        <section className="child-hero-page">
         {!serverAvailable && (
           <p className="child-hero-notice" role="status">
             La API de personalización aún no está disponible. Puedes probar la vista previa, pero no se guardará.
@@ -366,14 +615,61 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
             </div>
             <div className="child-hero-podium">
               <div className="child-hero-sparkle" aria-hidden="true">✦</div>
-              <div className="child-hero-avatar" style={{ transform: `scale(${draft.scale})` }}>
-                <img src={`/assets/avatars/${draft.avatarId}.png`} alt={`Avatar ${selectedAvatar.label}`} />
+              <div
+                className="child-hero-avatar"
+                style={{ transform: `scale(${draft.scale})` }}
+                onPointerMove={handleAccessoryPointerMove}
+                onPointerUp={finishAccessoryPointer}
+                onPointerCancel={finishAccessoryPointer}
+                onLostPointerCapture={() => setIsDraggingAccessory(false)}
+              >
+                <img
+                  className="child-hero-avatar-image"
+                  src={`/assets/avatars/${draft.avatarId}.png`}
+                  alt={`Avatar ${selectedAvatar.label}`}
+                />
+                {draft.equippedAccessoryId && selectedAccessoryPlacement.position && (
+                  <span
+                    className={`child-hero-equipped ${selectedAccessoryPlacement.type} fixed`}
+                    role="img"
+                    aria-label={equippedAccessoryLabel}
+                    style={{
+                      left: `${equippedAccessoryPosition.x}%`,
+                      top: `${equippedAccessoryPosition.y}%`
+                    }}
+                  >
+                    {equippedAccessoryContents}
+                  </span>
+                )}
+                {draft.equippedAccessoryId && !selectedAccessoryPlacement.position && (
+                  <button
+                    className={`child-hero-equipped movable${isDraggingAccessory ? ' dragging' : ''}`}
+                    type="button"
+                    aria-label={equippedAccessoryLabel}
+                    aria-describedby="child-hero-accessory-placement-help"
+                    aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+                    title="Arrastra para mover o usa las flechas del teclado"
+                    style={{
+                      left: `${equippedAccessoryPosition.x}%`,
+                      top: `${equippedAccessoryPosition.y}%`
+                    }}
+                    onPointerDown={handleAccessoryPointerDown}
+                    onKeyDown={handleAccessoryKeyDown}
+                    disabled={isSaving}
+                  >
+                    {equippedAccessoryContents}
+                  </button>
+                )}
               </div>
               <div className="child-hero-podium-base" aria-hidden="true" />
-              {draft.equippedAccessoryId && (
-                <span className="child-hero-equipped" aria-label="Tienes un accesorio equipado">✨</span>
-              )}
             </div>
+            {draft.equippedAccessoryId && (
+              <p className="child-hero-placement-hint" id="child-hero-accessory-placement-help">
+                {selectedAccessoryPlacement.position
+                  ? 'Este accesorio se coloca automáticamente en tu héroe.'
+                  : 'Arrastra el accesorio sobre tu héroe para colocarlo o muévelo con las flechas.'}
+              </p>
+            )}
             <fieldset className="child-hero-scales">
               <legend>Escala del héroe</legend>
               {SCALES.map(({ value, label }) => (
@@ -456,19 +752,86 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
             </section>
 
             <section className="child-hero-card child-hero-accessory">
-              <div>
-                <h3>Accesorio equipado</h3>
-                {draft.equippedAccessoryId ? (
-                  <p>Accesorio guardado: <strong>{draft.equippedAccessoryId}</strong></p>
-                ) : (
-                  <p>El catálogo y tus accesorios estarán disponibles cuando se integre la tienda.</p>
-                )}
+              <div className="child-hero-accessory-heading">
+                <h3>Accesorios adquiridos</h3>
+                <p>Solo puedes equipar accesorios de tu inventario que combinen con tu avatar.</p>
               </div>
+              {accessoryLoadState === 'loading' && (
+                <p className="child-hero-accessory-status" role="status">Cargando tus accesorios…</p>
+              )}
+              {(accessoryLoadState === 'unavailable' || accessoryLoadState === 'catalog-unavailable') && (
+                <div className="child-hero-accessory-unavailable">
+                  <div className="child-hero-accessory-unavailable-copy">
+                    <p role="status">{accessoryLoadError}</p>
+                  </div>
+                  {serverAvailable && (
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      onClick={() => loadAccessories()}
+                    >
+                      Reintentar
+                    </button>
+                  )}
+                </div>
+              )}
+              {accessoryLoadState === 'ready' && accessories.length === 0 && (
+                <p className="child-hero-accessory-status">
+                  No tienes accesorios adquiridos disponibles todavía.
+                </p>
+              )}
+              {accessoryLoadState === 'ready' && accessories.length > 0 && (
+                <div className="child-hero-accessory-grid" role="group" aria-label="Accesorios adquiridos">
+                  {accessories.map((accessory) => {
+                    const isCompatible = accessory.compatibleAvatarIds.includes(draft.avatarId);
+                    const accessoryImage = getChildAccessoryImage(accessory.id);
+                    return (
+                      <button
+                        className={draft.equippedAccessoryId === accessory.id ? 'selected' : ''}
+                        type="button"
+                        key={accessory.id}
+                        aria-label={`${accessory.name}${isCompatible ? '' : ', incompatible con este avatar'}`}
+                        aria-pressed={draft.equippedAccessoryId === accessory.id}
+                        disabled={!isCompatible || isSaving}
+                        onClick={() => updateDraft({
+                          equippedAccessoryId: accessory.id,
+                          ...(draft.equippedAccessoryId !== accessory.id
+                            ? {
+                                equippedAccessoryPosition: getChildAccessoryPlacement(accessory.id).position
+                                  ?? DEFAULT_ACCESSORY_POSITION
+                              }
+                            : {})
+                        })}
+                      >
+                        {accessoryImage ? (
+                          <img src={accessoryImage} alt="" />
+                        ) : (
+                          <Sparkles size={20} aria-hidden="true" />
+                        )}
+                        <span>{accessory.name}</span>
+                        {!isCompatible && <small>No compatible</small>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {accessorySaveError && (
+                <p className="child-hero-accessory-error" role="alert">{accessorySaveError}</p>
+              )}
+              {draft.equippedAccessoryId && (
+                <p className="child-hero-equipped-name">
+                  Equipado: <strong>{selectedAccessory?.name ?? draft.equippedAccessoryId}</strong>
+                </p>
+              )}
               {draft.equippedAccessoryId && (
                 <button
                   className="button button-secondary"
                   type="button"
-                  onClick={() => updateDraft({ equippedAccessoryId: null })}
+                  onClick={() => updateDraft({
+                    equippedAccessoryId: null,
+                    equippedAccessoryPosition: DEFAULT_ACCESSORY_POSITION
+                  })}
+                  disabled={isSaving}
                 >
                   Desequipar
                 </button>
@@ -476,7 +839,8 @@ export default function ChildHeroPage({ profile, onBack, onExit }) {
             </section>
           </div>
         </form>
-      </section>
+        </section>
+      </div>
     </ChildHeroDashboard>
   );
 }

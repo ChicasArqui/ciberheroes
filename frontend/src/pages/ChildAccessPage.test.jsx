@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChildAccessPage from './ChildAccessPage.jsx';
 import * as api from '../services/api.js';
@@ -10,6 +10,11 @@ vi.mock('../services/api.js', async (importOriginal) => ({
   ...await importOriginal(),
   getChildSession: vi.fn(),
   getChildLearningMap: vi.fn(),
+  getChildProfile: vi.fn(),
+  getChildAccessories: vi.fn(),
+  getChildShop: vi.fn(),
+  redeemChildAccessory: vi.fn(),
+  updateChildProfilePersonalization: vi.fn(),
   startChildMission: vi.fn(),
   submitChildMissionAnswer: vi.fn(),
   selectChildFamily: vi.fn(),
@@ -362,6 +367,8 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   api.getChildSession.mockRejectedValue(unauthenticated());
   api.getChildLearningMap.mockResolvedValue(learningMap());
+  api.getChildAccessories.mockResolvedValue({ accessories: [] });
+  api.getChildShop.mockResolvedValue({ gems: 0, accessories: [] });
   api.logoutChild.mockResolvedValue({ message: 'SesiÃ³n cerrada' });
 });
 
@@ -593,6 +600,37 @@ describe('acceso de CiberHéroe', () => {
     fireEvent.click(await screen.findByRole('button', { name: '← Volver a los roles' }));
 
     await waitFor(() => expect(onExit).toHaveBeenCalledOnce());
+  });
+
+  it('abre Mi héroe desde el espacio infantil y consulta la personalización', async () => {
+    const onExit = vi.fn();
+    api.getChildSession.mockResolvedValueOnce({
+      profile: {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        mustChangePin: false
+      }
+    });
+    api.getChildLearningMap.mockResolvedValueOnce(learningMap());
+    api.getChildProfile.mockResolvedValueOnce({
+      profile: {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        scale: 1,
+        equippedAccessoryId: null
+      }
+    });
+
+    render(<ChildAccessPage onExit={onExit} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Mi Héroe/i }));
+
+    expect(await screen.findByRole('heading', { name: /Vestidor.*Personalización/ })).toBeTruthy();
+    expect(api.getChildProfile).toHaveBeenCalledOnce();
+    fireEvent.click(within(screen.getByRole('complementary'))
+      .getByRole('button', { name: 'Cerrar sesión' }));
+    expect(onExit).toHaveBeenCalledOnce();
   });
 });
 

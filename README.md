@@ -208,6 +208,8 @@ Antes de desplegar CIB-35 en Render Dev, configura `LEARNING_DEV_DATABASE` con e
 
 CIB-37 comparte el archivo `backend/src/modules/learning/learning-catalog.us05-v2.json` y su publicador. La versión activa es la publicación válida con el número `N` más alto en `us05-vN`. Una repetición idéntica conserva los datos y la fecha. Tanto el seed local como Render Dev impiden publicar versiones inferiores, y los intentos existentes conservan su versión original. Para cambiar el contenido publicado, se agrega una versión superior con los mismos IDs de los niveles existentes. El comando `node backend/scripts/seed-learning-map.cjs` sigue reservado para un replica set local.
 
+CIB-39 publica localmente el catálogo de 13 accesorios con `npm run seed:accessories` (después de configurar `backend/.env` y levantar MongoDB con `npm run mongo:up`). El seed es idempotente y solo acepta MongoDB local; conserva `hoja` (15), `estrella` (30) y `escudo` (55), agrega efectos (15), wearables y emblemas (30) y marcos (55), todos compatibles con los nueve avatares oficiales. No agrega gemas ni compras a perfiles: el saldo continúa viniendo de `child_progress` y de las recompensas de CIB-36.
+
 Para exigir aprobación antes de que se ejecute el job, una persona administradora debe configurar en GitHub **Settings → Environments → production → Required reviewers** y guardar `RENDER_PROD_HOOK` como secreto de ese Environment (no como secreto general del repositorio). La protección del Environment es una configuración de GitHub y debe verificarse allí; el archivo del workflow por sí solo no puede imponerla.
 
 

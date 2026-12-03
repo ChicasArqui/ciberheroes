@@ -36,6 +36,13 @@ const childProfileSchema = new mongoose.Schema({
     type: String,
     default: null
   },
+  equippedAccessoryPosition: {
+    type: new mongoose.Schema({
+      x: { type: Number, min: 5, max: 95, default: 50 },
+      y: { type: Number, min: 5, max: 95, default: 25 }
+    }, { _id: false }),
+    default: () => ({ x: 50, y: 25 })
+  },
   pinHash: {
     type: String,
     required: true,

@@ -10,11 +10,13 @@ import {
   selectChildFamily
 } from '../services/api.js';
 import { findChildAvatar } from '../services/childAvatars.js';
+import ChildHeroPage from './ChildHeroPage.jsx';
 import ChildLearningSpace from './ChildLearningSpace.jsx';
 import './ChildAccessPage.css';
 
 export default function ChildAccessPage({ onExit }) {
   const [phase, setPhase] = useState('checking');
+  const [spaceTab, setSpaceTab] = useState('adventures');
   const [profile, setProfile] = useState(null);
   const [profiles, setProfiles] = useState([]);
   const [selectedProfile, setSelectedProfile] = useState(null);
@@ -44,6 +46,7 @@ export default function ChildAccessPage({ onExit }) {
     learningRequestRef.current += 1;
     pendingConfirmationRef.current = false;
     setProfile(null);
+    setSpaceTab('adventures');
     setProfiles([]);
     setSelectedProfile(null);
     setPin('');
@@ -706,6 +709,20 @@ export default function ChildAccessPage({ onExit }) {
     );
   }
 
+  if (spaceTab === 'hero' || spaceTab === 'shop') {
+    return (
+      <ChildHeroPage
+        key={profile.id}
+        profile={profile}
+        modules={lessons}
+        initialPanel={spaceTab === 'shop' ? 'shop' : 'hero'}
+        onBack={() => setSpaceTab('adventures')}
+        onChangeProfile={changeProfile}
+        onExit={onExit}
+      />
+    );
+  }
+
   return (
     <ChildLearningSpace
       key={profile.id}
@@ -719,6 +736,8 @@ export default function ChildAccessPage({ onExit }) {
       onRetry={handleRecoveryRetry}
       onRefresh={loadLessons}
       onChangeProfile={changeProfile}
+      onOpenHero={() => setSpaceTab('hero')}
+      onOpenShop={() => setSpaceTab('shop')}
       onExit={onExit}
     />
   );

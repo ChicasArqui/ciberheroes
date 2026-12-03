@@ -1,0 +1,32 @@
+.child-shop-panel{display:grid;gap:18px;margin:8px 0 0;color:#29243a}
+.child-shop-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px;border:1.5px solid #ede5ff;border-radius:22px;background:#fff;box-shadow:0 6px 18px -4px rgba(80,53,142,.1)}
+.child-shop-eyebrow{display:flex;align-items:center;gap:7px;color:#7956c8;font-size:11px;font-weight:900;letter-spacing:.08em}
+.child-shop-heading h2{margin:5px 0 0;font:800 27px/1.15 'Baloo 2',sans-serif}
+.child-shop-heading p{margin:6px 0 0;color:#77728a;font-size:14px;line-height:1.45}
+.child-shop-balance{display:grid;min-width:110px;justify-items:center;gap:3px;padding:12px 18px;border:1px solid #f3df9e;border-radius:18px;background:#fff7d8;color:#8a6413}
+.child-shop-balance strong{font:800 27px/1 'Baloo 2',sans-serif}
+.child-shop-balance span{font-size:11px;font-weight:900}
+.child-shop-status{margin:0;color:#50358e;font-size:14px;font-weight:800}
+.child-shop-error{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border:1px solid #f0caca;border-radius:16px;background:#fff7f7}
+.child-shop-error p,.child-shop-error-message{margin:0;color:#a52828;font-size:13px;font-weight:800;line-height:1.45}
+.child-shop-error .button{min-height:40px;padding:8px 13px}
+.child-shop-message{margin:0;padding:12px 14px;border:1px solid #bfe7d2;border-radius:14px;background:#effbf4;color:#237047;font-size:13px;font-weight:800}
+.child-shop-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.child-shop-card{display:grid;justify-items:center;align-content:start;gap:9px;padding:18px;border:1.5px solid #ede5ff;border-radius:20px;background:#fff;box-shadow:0 6px 18px -4px rgba(80,53,142,.08)}
+.child-shop-preview{display:grid;width:100%;height:150px;place-items:center;overflow:hidden;border:1px solid #ede5ff;border-radius:16px;background:radial-gradient(circle at 50% 40%,#fff 0,transparent 58%),linear-gradient(145deg,#f1ecfa,#e7f6ff)}
+.child-shop-preview img{width:75%;height:75%;object-fit:contain}
+.child-shop-card h3{margin:2px 0 0;font:800 19px/1.2 'Baloo 2',sans-serif}
+.child-shop-price{margin:0;color:#50358e;font-size:14px;font-weight:900}
+.child-shop-badge{display:flex;align-items:center;gap:5px;margin:0;color:#348052;font-size:12px;font-weight:900}
+.child-shop-badge.is-owned{color:#237047}
+.child-shop-buy{width:100%;min-height:44px}
+.child-shop-buy:disabled{opacity:.62}
+.child-shop-dialog-backdrop{position:fixed;z-index:10;inset:0;display:grid;place-items:center;padding:20px;background:rgba(35,27,51,.42)}
+.child-shop-confirmation{width:min(100%,440px);padding:24px;border:1px solid #e6d9fc;border-radius:22px;background:#fff;box-shadow:0 18px 50px rgba(35,27,51,.2)}
+.child-shop-confirmation h3{margin:0;font:800 23px/1.2 'Baloo 2',sans-serif}
+.child-shop-confirmation>p{margin:10px 0 0;color:#625b6e;line-height:1.5}
+.child-shop-confirmation .child-shop-error-message{margin-top:12px}
+.child-shop-confirm-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+.child-shop-confirm-actions .button{min-height:44px;padding:9px 14px}
+.child-shop-confirmation button:focus-visible,.child-shop-card button:focus-visible{outline:3px solid #7956c8;outline-offset:3px}
+@media(max-width:600px){.child-shop-heading{align-items:flex-start;padding:16px}.child-shop-heading h2{font-size:22px}.child-shop-balance{min-width:78px;padding:10px}.child-shop-grid{grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}.child-shop-card{padding:12px}.child-shop-preview{height:120px}.child-shop-confirm-actions{flex-direction:column-reverse}.child-shop-confirm-actions .button{width:100%}}

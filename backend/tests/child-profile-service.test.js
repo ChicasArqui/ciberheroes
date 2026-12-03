@@ -348,7 +348,8 @@ describe('servicio de perfiles infantiles', () => {
       nickname: 'Pipo',
       avatarId: 'zorro',
       scale: 1,
-      equippedAccessoryId: null
+      equippedAccessoryId: null,
+      equippedAccessoryPosition: { x: 50, y: 25 }
     });
     expect(ChildProfile.findOne).toHaveBeenCalledWith({
       _id: PROFILE_ID,
@@ -368,7 +369,8 @@ describe('servicio de perfiles infantiles', () => {
       nickname: 'Luna Nueva',
       avatarId: 'gato',
       scale: 1.2,
-      equippedAccessoryId: null
+      equippedAccessoryId: null,
+      equippedAccessoryPosition: { x: 50, y: 25 }
     });
 
     await expect(updateChildPersonalization(PROFILE_ID, {
@@ -380,7 +382,8 @@ describe('servicio de perfiles infantiles', () => {
       nickname: 'Luna Nueva',
       avatarId: 'gato',
       scale: 1.2,
-      equippedAccessoryId: null
+      equippedAccessoryId: null,
+      equippedAccessoryPosition: { x: 50, y: 25 }
     });
 
     expect(ChildProfile.findOneAndUpdate).toHaveBeenCalledWith(
@@ -409,13 +412,42 @@ describe('servicio de perfiles infantiles', () => {
     ['avatar desconocido', { avatarId: 'dragon' }],
     ['escala no permitida', { scale: 1.1 }],
     ['accesorio con tipo inválido', { equippedAccessoryId: 123 }],
-    ['accesorio con formato inválido', { equippedAccessoryId: 'sombrero estrella' }]
+    ['accesorio con formato inválido', { equippedAccessoryId: 'sombrero estrella' }],
+    ['posición de accesorio incompleta', { equippedAccessoryPosition: { x: 55 } }],
+    ['posición de accesorio fuera de límites', { equippedAccessoryPosition: { x: 100, y: 25 } }],
+    ['posición de accesorio con tipo inválido', { equippedAccessoryPosition: { x: '55', y: 25 } }]
   ])('rechaza %s sin consultar ni cambiar perfiles', async (_label, input) => {
     await expect(updateChildPersonalization(PROFILE_ID, input))
       .rejects.toMatchObject({ code: 'INVALID_INPUT' });
 
     expect(ChildProfile.findOne).not.toHaveBeenCalled();
     expect(ChildProfile.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  test('guarda y devuelve la posición elegida para el accesorio', async () => {
+    mockExistingProfile({
+      _id: PROFILE_ID,
+      profileVersion: 4,
+      avatarId: 'zorro',
+      equippedAccessoryId: null
+    });
+    mockProfileUpdate({
+      _id: PROFILE_ID,
+      nickname: 'Pipo',
+      avatarId: 'zorro',
+      scale: 1,
+      equippedAccessoryId: null,
+      equippedAccessoryPosition: { x: 63.5, y: 41 }
+    });
+
+    await expect(updateChildPersonalization(PROFILE_ID, {
+      equippedAccessoryPosition: { x: 63.5, y: 41 }
+    })).resolves.toMatchObject({
+      equippedAccessoryId: null,
+      equippedAccessoryPosition: { x: 63.5, y: 41 }
+    });
+    expect(ChildProfile.findOneAndUpdate.mock.calls[0][1].$set)
+      .toEqual({ equippedAccessoryPosition: { x: 63.5, y: 41 } });
   });
 
   test('convierte una colisión de apodo concurrente en NICKNAME_ALREADY_EXISTS', async () => {
@@ -484,10 +516,19 @@ describe('servicio de perfiles infantiles', () => {
   });
 
   test('permite desequipar explícitamente y rechaza equipar sin el catálogo CIB-39', async () => {
+    mockExistingProfile({
+      _id: PROFILE_ID,
+      profileVersion: 0,
+      avatarId: 'zorro',
+      equippedAccessoryId: null
+    });
     await expect(updateChildPersonalization(PROFILE_ID, {
       equippedAccessoryId: 'sombrero_estrella'
     })).rejects.toMatchObject({ code: 'ACCESSORY_CATALOG_UNAVAILABLE' });
-    expect(ChildProfile.findOne).not.toHaveBeenCalled();
+    expect(ChildProfile.findOne).toHaveBeenCalledWith({
+      _id: PROFILE_ID,
+      active: true
+    });
 
     mockExistingProfile({
       _id: PROFILE_ID,

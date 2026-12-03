@@ -1,8 +1,8 @@
 # Informe de avance — CIB-40
 
 **Proyecto:** Ciberhéroes
-**Fecha:** 1 de diciembre de 2026
-**Estado:** Avance parcial; personalización básica integrada. Accesorios pendientes de CIB-39.
+**Fecha:** 2 de diciembre de 2026
+**Estado:** Personalización y tienda CIB-39 integradas en local.
 
 ## Alcance implementado
 
@@ -23,24 +23,27 @@
 - La actualización usa `profileVersion` para detectar modificaciones concurrentes y evitar sobrescribir cambios recientes.
 - También se impide cambiar el avatar desde la edición adulta cuando hay un accesorio equipado cuya compatibilidad no se puede comprobar.
 
-## Dependencia pendiente: accesorios
+## Integración con el contrato de CIB-39
 
-No se encontró implementado el catálogo de accesorios ni `child_progress.ownedAccessoryIds` de CIB-39. Por ello no se inventó ni se duplicó inventario:
-
-- `equippedAccessoryId: null` permite desequipar; omitir el campo conserva el accesorio actual.
-- No se permite equipar un accesorio no verificable: la API responde `503 ACCESSORY_CATALOG_UNAVAILABLE`.
-- Si hay un accesorio equipado, cambiar el avatar también se rechaza mientras no se pueda validar su compatibilidad.
-- La comprobación de propiedad y compatibilidad y las respuestas `409 ACCESSORY_NOT_OWNED` / `409 INCOMPATIBLE_ACCESSORY` quedan pendientes de integrar con CIB-39. El `503` es una respuesta temporal por esa dependencia no disponible, no reemplaza esos casos de negocio.
+- `GET /api/child/me/accessories` usa exclusivamente el perfil de la sesión y devuelve los elementos de `accessory_catalog` cuyos `_id` aparecen en `child_progress.ownedAccessoryIds`.
+- El equipamiento valida que el accesorio exista, pertenezca al mismo perfil y permita el avatar en `compatibleAvatarIds`. También se valida un cambio de avatar si se conserva un accesorio equipado; la edición del Guardián usa la misma comprobación.
+- `equippedAccessoryId: null` permite desequipar; omitir el campo conserva el accesorio actual. Las validaciones ocurren antes de persistir.
+- `equippedAccessoryPosition` guarda las coordenadas de accesorios movibles (5–95%). Las alas y los marcos se fijan detrás del avatar; los demás accesorios equipables se pueden arrastrar o mover con flechas.
+- `GET /api/child/me/shop` devuelve el saldo real y los accesorios con precio, disponibilidad y propiedad. El seed conserva los 13 recursos locales, pero publica nueve productos: `hoja` (15), `estrella` (30), efectos a 15, alas y lazo a 30, y marcos a 55 gemas. Los cuatro emblemas se reservan para la sección de trofeos y se ocultan de la tienda y de los canjes. Los productos de tienda son compatibles con los nueve avatares oficiales.
+- `POST /api/child/me/shop/redemptions` acepta únicamente `accessoryId` y `requestId`; la identidad sale de la sesión y el precio del catálogo. El débito, `ownedAccessoryIds` y el recibo idempotente se guardan en una transacción sobre el mismo `child_progress`. El índice único `(profileId, requestId)` permite reproducir el resultado sin volver a cobrar.
+- El seed repetible `npm run seed:accessories` solo escribe el catálogo en MongoDB local. No concede gemas ni inventario; los perfiles conservan su saldo de CIB-36.
+- La Tienda Mágica está disponible dentro de Mi Héroe. La vista previa usa los assets locales asociados a los IDs reales; el canje requiere confirmación, bloquea envíos duplicados y conserva la clave para reintentar una respuesta incierta. Tras confirmación, actualiza saldo y vuelve a consultar el inventario para el vestidor.
+- Un catálogo vacío produce `503 ACCESSORY_CATALOG_UNAVAILABLE`; un perfil sin compras continúa recibiendo `200` con inventario vacío. No se crean compras ni accesorios ficticios.
 
 ## Validación ejecutada
 
-- **Frontend:** `npm test` — 40 pruebas aprobadas; `npm run lint` y `npm run build` aprobados.
-- **Backend:** suite completa — 391 pruebas aprobadas y 28 omitidas; en la verificación final de CIB-40 — 60 pruebas aprobadas en modelo, servicio y rutas.
-- Las pruebas de rutas y servicio usan mocks; la integración de accesorios con persistencia real queda pendiente del catálogo CIB-39.
+- **Frontend:** `npm test` — 113 pruebas aprobadas; `npm run lint` y `npm run build` aprobados.
+- **Backend:** `npm run test:mongo` — 491 pruebas aprobadas en 41 suites; cobertura total de 93.26% de sentencias, 86.08% de ramas, 98.67% de funciones y 94.20% de líneas.
+- La integración Mongo verifica catálogo/saldo, canje `20 → 5`, rechazo de campos manipulados, replays idempotentes, duplicados, carreras entre compras, concurrencia con un crédito de gemas y persistencia de la posición del accesorio.
 
-## Pendiente para completar CIB-40
+## Puesta en marcha local
 
-1. Integrar la consulta de propiedad desde `child_progress.ownedAccessoryIds`.
-2. Consultar `compatibleAvatarIds` del catálogo CIB-39 al equipar un accesorio o cambiar de avatar.
-3. Habilitar el equipamiento de accesorios adquiridos y compatibles y devolver los errores de conflicto definidos por la especificación.
-4. Completar pruebas de integración con el catálogo y la persistencia conectados.
+1. Levantar MongoDB local como replica set y configurar `backend/.env`.
+2. Ejecutar `npm run seed:accessories` desde la raíz para publicar el catálogo local.
+3. Ganar gemas mediante las misiones de CIB-36; el seed no modifica el saldo inicial de los perfiles.
+4. Canjear en Tienda Mágica y volver a Mi Héroe para equipar un accesorio adquirido y compatible; las posiciones fijas se aplican automáticamente y los demás se pueden mover antes de guardar.

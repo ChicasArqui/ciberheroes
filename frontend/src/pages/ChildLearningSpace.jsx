@@ -29,6 +29,8 @@ export default function ChildLearningSpace({
   onRetry,
   onRefresh,
   onChangeProfile,
+  onOpenHero,
+  onOpenShop,
   onExit
 }) {
   // Navegación
@@ -340,6 +342,8 @@ export default function ChildLearningSpace({
         busy={navigationBusy}
         isRetrying={isRetrying}
         onNavigate={navigate}
+        onOpenHero={onOpenHero}
+        onOpenShop={onOpenShop}
         onChangeProfile={onChangeProfile}
         onExit={onExit}
       />
@@ -357,6 +361,8 @@ export default function ChildLearningSpace({
           navigationBusy={navigationBusy}
           accountBusy={accountBusy}
           onNavigate={navigate}
+          onOpenHero={onOpenHero}
+          onOpenShop={onOpenShop}
           onChangeProfile={onChangeProfile}
           onExit={onExit}
         />

@@ -187,6 +187,32 @@ export function getChildSession() {
   return apiRequest('/api/child/session');
 }
 
+export function getChildProfile() {
+  return apiRequest('/api/child/me/profile');
+}
+
+export function getChildAccessories() {
+  return apiRequest('/api/child/me/accessories');
+}
+
+export function getChildShop() {
+  return apiRequest('/api/child/me/shop');
+}
+
+export function redeemChildAccessory({ accessoryId, requestId }) {
+  return apiRequest('/api/child/me/shop/redemptions', {
+    method: 'POST',
+    body: JSON.stringify({ accessoryId, requestId })
+  });
+}
+
+export function updateChildProfilePersonalization(updates) {
+  return apiRequest('/api/child/me/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(updates)
+  });
+}
+
 export function getChildLessons() {
   return apiRequest('/api/lecciones');
 }

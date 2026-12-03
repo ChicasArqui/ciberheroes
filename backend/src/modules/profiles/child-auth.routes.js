@@ -19,6 +19,9 @@ const {
 const { getClientIp } = require('../../config/client-ip');
 const {
   getChildPersonalizationController,
+  getChildAccessoriesController,
+  getChildShopController,
+  redeemChildAccessoryController,
   updateChildPersonalizationController
 } = require('./child-profile.controller');
 const { getChildProgress } = require('../learning/learning-progress');
@@ -88,6 +91,17 @@ function createChildAuthRoutes(
     '/me/profile',
     requireCompletedChildSetup,
     getChildPersonalizationController
+  );
+  router.get(
+    '/me/accessories',
+    requireCompletedChildSetup,
+    getChildAccessoriesController
+  );
+  router.get('/me/shop', requireCompletedChildSetup, getChildShopController);
+  router.post(
+    '/me/shop/redemptions',
+    requireCompletedChildSetup,
+    redeemChildAccessoryController
   );
   router.patch(
     '/me/profile',

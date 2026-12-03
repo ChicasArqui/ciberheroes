@@ -30,6 +30,8 @@ const attempt = {
 
 function showSpace({
   onChangeProfile = vi.fn(),
+  onOpenHero = vi.fn(),
+  onOpenShop = vi.fn(),
   onExit = vi.fn(),
   catalog = modules,
   loadStatus = 'success',
@@ -39,7 +41,8 @@ function showSpace({
   render(
     <ChildLearningSpace
       profile={{ nickname: 'Pipo', avatarId: 'zorro' }} modules={catalog} loadStatus={loadStatus}
-      onRefresh={onRefresh} onChangeProfile={onChangeProfile} onExit={onExit} onRetry={onRetry}
+      onRefresh={onRefresh} onChangeProfile={onChangeProfile} onOpenHero={onOpenHero}
+      onOpenShop={onOpenShop} onExit={onExit} onRetry={onRetry}
     />
   );
   return onRefresh;
@@ -165,8 +168,10 @@ describe('mapa y misión infantil', () => {
   it('ofrece navegación, cambio de perfil y cierre de sesión desde el menú móvil', async () => {
     const user = userEvent.setup();
     const onChangeProfile = vi.fn();
+    const onOpenHero = vi.fn();
+    const onOpenShop = vi.fn();
     const onExit = vi.fn();
-    showSpace({ onChangeProfile, onExit });
+    showSpace({ onChangeProfile, onOpenHero, onOpenShop, onExit });
     await openContactModule(user);
 
     const toggle = screen.getByRole('button', { name: 'Menú de aventuras' });
@@ -183,6 +188,16 @@ describe('mapa y misión infantil', () => {
 
     await user.click(toggle);
     await user.click(within(screen.getByRole('navigation', { name: 'Navegación móvil' }))
+      .getByRole('button', { name: 'Mi héroe' }));
+    expect(onOpenHero).toHaveBeenCalledOnce();
+
+    await user.click(toggle);
+    await user.click(within(screen.getByRole('navigation', { name: 'Navegación móvil' }))
+      .getByRole('button', { name: 'Tienda Mágica' }));
+    expect(onOpenShop).toHaveBeenCalledOnce();
+
+    await user.click(toggle);
+    await user.click(within(screen.getByRole('navigation', { name: 'Navegación móvil' }))
       .getByRole('button', { name: 'Cambiar Perfil' }));
     expect(onChangeProfile).toHaveBeenCalledOnce();
 
@@ -192,13 +207,21 @@ describe('mapa y misión infantil', () => {
     expect(onExit).toHaveBeenCalledOnce();
   });
 
-  it('respeta el bloqueo y mantiene visibles las secciones reservadas', async () => {
+  it('abre Mi Héroe y la tienda, y mantiene bloqueadas las secciones reservadas', async () => {
     const user = userEvent.setup();
-    showSpace();
+    const onOpenHero = vi.fn();
+    const onOpenShop = vi.fn();
+    showSpace({ onOpenHero, onOpenShop });
     expect(screen.getByRole('region', { name: 'Progreso del CiberHéroe' })).toBeTruthy();
-    for (const name of [/Mi Héroe/, /Tienda Mágica/, /Sala de Trofeos/]) {
-      expect(screen.getByRole('button', { name }).disabled).toBe(true);
-    }
+    const hero = screen.getByRole('button', { name: /Mi Héroe/i });
+    expect(hero.disabled).toBe(false);
+    await user.click(hero);
+    expect(onOpenHero).toHaveBeenCalledOnce();
+    const shop = screen.getByRole('button', { name: /Tienda Mágica/ });
+    expect(shop.disabled).toBe(false);
+    await user.click(shop);
+    expect(onOpenShop).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: /Sala de Trofeos/ }).disabled).toBe(true);
     await openContactModule(user);
     const locked = screen.getByRole('button', { name: /Regalos falsos.*Bloqueado/ });
     expect(locked.disabled).toBe(true);

@@ -8,6 +8,16 @@ jest.mock('../src/modules/profiles/child-profile.model', () => ({
   findById: jest.fn()
 }));
 
+jest.mock('../src/modules/profiles/child-accessory.service', () => ({
+  getOwnedChildAccessories: jest.fn(),
+  validateAccessoryForAvatar: jest.fn()
+}));
+
+jest.mock('../src/modules/profiles/child-shop.service', () => ({
+  getChildShop: jest.fn(),
+  redeemChildAccessory: jest.fn()
+}));
+
 jest.mock('../src/modules/profiles/child-profile.service', () => {
   const actual = jest.requireActual('../src/modules/profiles/child-profile.service');
   return {
@@ -25,6 +35,13 @@ const {
   updateChildPersonalization
 } = require('../src/modules/profiles/child-profile.service');
 const {
+  getOwnedChildAccessories
+} = require('../src/modules/profiles/child-accessory.service');
+const {
+  getChildShop,
+  redeemChildAccessory
+} = require('../src/modules/profiles/child-shop.service');
+const {
   getChildProfilesForFamily,
   authenticateChild
 } = require('../src/modules/profiles/child-auth.service');
@@ -32,10 +49,25 @@ const {
 const FAMILY_ID = '507f191e810c19729de860ea';
 const PROFILE_ID = '507f1f77bcf86cd799439011';
 
+function mockCompletedChildProfile() {
+  ChildProfile.findById.mockReturnValue({
+    select: jest.fn().mockReturnValue({
+      lean: jest.fn().mockResolvedValue({
+        _id: PROFILE_ID,
+        active: true,
+        pinVersion: 2,
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        mustChangePin: false
+      })
+    })
+  });
+}
+
 function sessionMiddleware(req, res, next) {
   const isChildSession = (
     req.originalUrl === '/api/child/session' ||
-    req.originalUrl.startsWith('/api/child/me/profile')
+    req.originalUrl.startsWith('/api/child/me/')
   );
   const mustChangePin = req.get('x-test-pin-change') === 'true';
   req.session = {
@@ -162,7 +194,8 @@ describe('rutas de acceso infantil', () => {
       nickname: 'Pipo',
       avatarId: 'zorro',
       scale: 1,
-      equippedAccessoryId: null
+      equippedAccessoryId: null,
+      equippedAccessoryPosition: { x: 50, y: 25 }
     });
 
     const response = await request(app)
@@ -175,9 +208,124 @@ describe('rutas de acceso infantil', () => {
       nickname: 'Pipo',
       avatarId: 'zorro',
       scale: 1,
-      equippedAccessoryId: null
+      equippedAccessoryId: null,
+      equippedAccessoryPosition: { x: 50, y: 25 }
     });
     expect(getChildPersonalization).toHaveBeenCalledWith(PROFILE_ID);
+  });
+
+  test('devuelve solo los accesorios adquiridos por el perfil de la sesión', async () => {
+    ChildProfile.findById.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue({
+          _id: PROFILE_ID,
+          active: true,
+          pinVersion: 2,
+          mustChangePin: false
+        })
+      })
+    });
+    getOwnedChildAccessories.mockResolvedValue([{
+      id: 'hoja',
+      name: 'Hoja',
+      compatibleAvatarIds: ['buho']
+    }]);
+
+    const response = await request(app)
+      .get('/api/child/me/accessories')
+      .expect(200);
+
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual({
+      accessories: [{
+        id: 'hoja',
+        name: 'Hoja',
+        compatibleAvatarIds: ['buho']
+      }]
+    });
+    expect(getOwnedChildAccessories).toHaveBeenCalledWith(PROFILE_ID);
+  });
+
+  test('indica que el catálogo aún no está disponible sin inventar accesorios', async () => {
+    ChildProfile.findById.mockReturnValue({
+      select: jest.fn().mockReturnValue({
+        lean: jest.fn().mockResolvedValue({
+          _id: PROFILE_ID,
+          active: true,
+          pinVersion: 2,
+          mustChangePin: false
+        })
+      })
+    });
+    getOwnedChildAccessories.mockRejectedValue({
+      code: 'ACCESSORY_CATALOG_UNAVAILABLE'
+    });
+
+    await request(app)
+      .get('/api/child/me/accessories')
+      .expect(503, { error: 'ACCESSORY_CATALOG_UNAVAILABLE' });
+  });
+
+  test('lee la tienda y canjea únicamente con la identidad de la sesión infantil', async () => {
+    mockCompletedChildProfile();
+    getChildShop.mockResolvedValue({
+      gems: 20,
+      accessories: [{
+        id: 'hoja',
+        name: 'Hoja',
+        priceGems: 15,
+        owned: false,
+        available: true
+      }]
+    });
+    redeemChildAccessory.mockResolvedValue({
+      accessoryId: 'hoja',
+      chargedGems: 15,
+      gems: 5,
+      ownedAccessoryIds: ['hoja']
+    });
+
+    await request(app)
+      .get('/api/child/me/shop')
+      .expect(200, {
+        gems: 20,
+        accessories: [{
+          id: 'hoja',
+          name: 'Hoja',
+          priceGems: 15,
+          owned: false,
+          available: true
+        }]
+      });
+
+    await request(app)
+      .post('/api/child/me/shop/redemptions')
+      .send({ accessoryId: 'hoja', requestId: 'canje-001' })
+      .expect(201, {
+        accessoryId: 'hoja',
+        chargedGems: 15,
+        gems: 5,
+        ownedAccessoryIds: ['hoja']
+      });
+
+    expect(getChildShop).toHaveBeenCalledWith(PROFILE_ID);
+    expect(redeemChildAccessory).toHaveBeenCalledWith(PROFILE_ID, {
+      accessoryId: 'hoja',
+      requestId: 'canje-001'
+    });
+  });
+
+  test('requiere finalizar el cambio de PIN antes de entrar a la tienda', async () => {
+    mockCompletedChildProfile();
+
+    const response = await request(app)
+      .post('/api/child/me/shop/redemptions')
+      .set('x-test-pin-change', 'true')
+      .send({ accessoryId: 'hoja', requestId: 'canje-001' })
+      .expect(403);
+
+    expect(response.body).toEqual({ error: 'PIN_CHANGE_REQUIRED' });
+    expect(redeemChildAccessory).not.toHaveBeenCalled();
   });
 
   test('actualiza la personalización con identidad de sesión y no acepta PIN pendiente', async () => {
@@ -196,7 +344,8 @@ describe('rutas de acceso infantil', () => {
       nickname: 'Pipo Nuevo',
       avatarId: 'gato',
       scale: 1.2,
-      equippedAccessoryId: null
+      equippedAccessoryId: null,
+      equippedAccessoryPosition: { x: 50, y: 25 }
     });
 
     const response = await request(app)
