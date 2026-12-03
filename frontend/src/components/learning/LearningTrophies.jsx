@@ -9,18 +9,26 @@ function isAccessError(error) {
   return error?.status === 401 || (error?.status === 403 && error.code === 'PIN_CHANGE_REQUIRED');
 }
 
+async function readTrophyEndpoint(read, signal) {
+  try {
+    return { value: await read({ signal }) };
+  } catch (error) {
+    if (isAccessError(error)) throw error;
+    // La otra consulta todavía puede detectar que la sesión cambió.
+    return { failed: true, error };
+  }
+}
+
 async function loadTrophySnapshot(signal) {
   for (let read = 0; read < maxSnapshotReads; read += 1) {
-    const results = await Promise.allSettled([
-      getChildAchievements({ signal }),
-      getChildProgress({ signal })
+    const results = await Promise.all([
+      readTrophyEndpoint(getChildAchievements, signal),
+      readTrophyEndpoint(getChildProgress, signal)
     ]);
     if (signal.aborted) return null;
 
-    const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
-    if (errors.length) {
-      throw errors.find(error => error?.status === 401) ?? errors.find(isAccessError) ?? errors[0];
-    }
+    const failure = results.find(result => result.failed);
+    if (failure) throw failure.error;
 
     const [{ value: trophies }, { value: totals }] = results;
     if (!Array.isArray(trophies.achievements) || !Array.isArray(totals.progress?.completedLevelIds) ||
@@ -42,17 +50,19 @@ export default function LearningTrophies({ onAccessError }) {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    let active = true;
 
     async function loadRoom() {
       try {
         const snapshot = await loadTrophySnapshot(signal);
-        if (!signal.aborted) setRoom({ status: 'ready', ...snapshot });
+        if (active) setRoom({ status: 'ready', ...snapshot });
       } catch (error) {
-        if (signal.aborted) return;
+        if (!active) return;
         if (isAccessError(error)) {
+          controller.abort();
           setRoom({ status: 'session' });
-          await onAccessError(error, () => !signal.aborted);
-          if (!signal.aborted) setRoom({ status: 'error' });
+          await onAccessError(error, () => active);
+          if (active) setRoom({ status: 'error' });
           return;
         }
         setRoom({ status: 'error' });
@@ -60,7 +70,10 @@ export default function LearningTrophies({ onAccessError }) {
     }
 
     void loadRoom();
-    return () => controller.abort();
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [request, onAccessError]);
 
   function reload() {

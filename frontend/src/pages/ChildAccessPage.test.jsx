@@ -411,6 +411,36 @@ describe('restauración de sesión infantil', () => {
     expect(screen.queryByRole('heading', { name: 'Sala de Trofeos' })).toBeNull();
   });
 
+  it.each([
+    { endpoint: 'trofeos', status: 401, code: 'SESSION_EXPIRED', target: /C.digo familiar/ },
+    { endpoint: 'saldo', status: 401, code: 'SESSION_EXPIRED', target: /C.digo familiar/ },
+    { endpoint: 'saldo', status: 403, code: 'PIN_CHANGE_REQUIRED', target: /Nuevo PIN/ }
+  ])('atiende $status de $endpoint y cancela la otra consulta pendiente', async ({ endpoint, status, code, target }) => {
+    const user = userEvent.setup();
+    const profile = { id: 'perfil-1', nickname: 'Pipo', avatarId: 'zorro', mustChangePin: false };
+    api.getChildSession.mockResolvedValueOnce({ profile })
+      .mockResolvedValue({ profile: { ...profile, mustChangePin: true } });
+    api.getChildLearningMap.mockResolvedValue(learningMap({ id: 1, title: 'Contacto seguro' }));
+    const [fails, pending] = endpoint === 'trofeos'
+      ? [api.getChildAchievements, api.getChildProgress]
+      : [api.getChildProgress, api.getChildAchievements];
+    const onAbort = vi.fn();
+    fails.mockRejectedValue(Object.assign(new Error(code), { status, code }));
+    pending.mockImplementation(({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => {
+        onAbort();
+        reject(signal.reason);
+      }, { once: true });
+    }));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Ver trofeos' }));
+    expect(await screen.findByLabelText(target)).toBeTruthy();
+    expect(pending).toHaveBeenCalledOnce();
+    expect(onAbort).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('heading', { name: 'Sala de Trofeos' })).toBeNull();
+  });
+
   it('mantiene el saldo y los desbloqueos de la misma lectura al recuperar un recibo histórico', async () => {
     api.getChildSession.mockResolvedValue({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
