@@ -66,6 +66,22 @@ async function openContactModule(user) {
 describe('mapa y misión infantil', () => {
   const homeMapButtons = ['Explorar Mapa', 'Ver mapa completo'];
 
+  it('mantiene el logo de CiberHéroes en Inicio y Mapa', async () => {
+    const user = userEvent.setup();
+    showSpace();
+
+    const expectBrand = () => {
+      const brand = screen.getByRole('complementary').querySelector('.learning-brand');
+      expect(brand.textContent).toContain('CiberHéroes.');
+      expect(brand.textContent).toContain('⭐ Espacio del Héroe ⭐');
+      expect(brand.querySelector('.learning-brand-shield svg').getAttribute('aria-hidden')).toBe('true');
+    };
+
+    expectBrand();
+    await user.click(screen.getByRole('button', { name: '2. Mapa' }));
+    expectBrand();
+  });
+
   it.each([...homeMapButtons, '2. Mapa'])('muestra las cuatro islas y sus estados al pulsar %s', async (entry) => {
     const user = userEvent.setup();
     const catalog = [

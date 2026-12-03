@@ -17,6 +17,7 @@ import './ChildAccessPage.css';
 export default function ChildAccessPage({ onExit }) {
   const [phase, setPhase] = useState('checking');
   const [spaceTab, setSpaceTab] = useState('adventures');
+  const [adventureView, setAdventureView] = useState('home');
   const [profile, setProfile] = useState(null);
   const [profiles, setProfiles] = useState([]);
   const [selectedProfile, setSelectedProfile] = useState(null);
@@ -47,6 +48,7 @@ export default function ChildAccessPage({ onExit }) {
     pendingConfirmationRef.current = false;
     setProfile(null);
     setSpaceTab('adventures');
+    setAdventureView('home');
     setProfiles([]);
     setSelectedProfile(null);
     setPin('');
@@ -66,6 +68,7 @@ export default function ChildAccessPage({ onExit }) {
     pendingConfirmationRef.current = false;
     setMessage('');
     setProfile(nextProfile);
+    setAdventureView('home');
     setLessons([]);
     setProgress(null);
     setLessonsStatus('idle');
@@ -209,6 +212,16 @@ export default function ChildAccessPage({ onExit }) {
       setRecoveryAction('lessons');
     }
   }, [clearChildData, returnToFamilyAfterLogout]);
+
+  const rememberAdventureView = useCallback((view) => {
+    setAdventureView(view === 'home' ? 'home' : 'map');
+  }, []);
+
+  const returnToAdventures = useCallback(async (view = adventureView) => {
+    await loadLessons({ background: true });
+    rememberAdventureView(view);
+    setSpaceTab('adventures');
+  }, [adventureView, loadLessons, rememberAdventureView]);
 
   const handleRecoveryRetry = useCallback(() => {
     if (isRetrying) return;
@@ -716,8 +729,16 @@ export default function ChildAccessPage({ onExit }) {
         profile={profile}
         modules={lessons}
         initialPanel={spaceTab === 'shop' ? 'shop' : 'hero'}
-        onBack={() => setSpaceTab('adventures')}
+        onBack={() => void returnToAdventures()}
+        onNavigate={(view) => void returnToAdventures(view)}
         onChangeProfile={changeProfile}
+        onProfileSaved={(updatedProfile) => {
+          setProfile((currentProfile) => (
+            currentProfile?.id === updatedProfile.id
+              ? { ...currentProfile, ...updatedProfile }
+              : currentProfile
+          ));
+        }}
         onExit={onExit}
       />
     );
@@ -731,6 +752,8 @@ export default function ChildAccessPage({ onExit }) {
       progress={progress}
       loadStatus={lessonsStatus}
       loadError={lessonsError}
+      initialView={adventureView}
+      onViewChange={rememberAdventureView}
       isRetrying={isRetrying}
       message={message}
       onRetry={handleRecoveryRetry}

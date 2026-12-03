@@ -22,6 +22,7 @@ const {
   getChildAccessoriesController,
   getChildShopController,
   redeemChildAccessoryController,
+  getChildRedemptionReceiptController,
   updateChildPersonalizationController
 } = require('./child-profile.controller');
 const { getChildProgress } = require('../learning/learning-progress');
@@ -102,6 +103,11 @@ function createChildAuthRoutes(
     '/me/shop/redemptions',
     requireCompletedChildSetup,
     redeemChildAccessoryController
+  );
+  router.get(
+    '/me/shop/redemptions/:requestId',
+    requireCompletedChildSetup,
+    getChildRedemptionReceiptController
   );
   router.patch(
     '/me/profile',

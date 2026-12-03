@@ -2,19 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Check,
-  Compass,
-  House,
-  LogOut,
   RotateCcw,
   Save,
   ShieldCheck,
   Shirt,
   Sparkles,
   Store,
-  Trophy,
-  Users
 } from 'lucide-react';
-import Brand from '../components/Brand.jsx';
+import LearningSidebar from '../components/learning/LearningSidebar.jsx';
 import ChildShopPanel from './ChildShopPanel.jsx';
 import {
   getChildAccessoryImage,
@@ -151,6 +146,7 @@ function ChildHeroDashboard({
   avatarId = profile.avatarId,
   modules = [],
   onBack,
+  onNavigate = () => {},
   onChangeProfile,
   onExit,
   activePanel = 'hero',
@@ -161,104 +157,23 @@ function ChildHeroDashboard({
 }) {
   const displayName = nickname.trim() || 'Tu héroe';
   const avatarSrc = `/assets/avatars/${avatarId}.png`;
-  const levels = modules.flatMap((module) => module.levels ?? []);
-  const completedLevels = levels.filter((level) => level.state === 'COMPLETED').length;
-  const progressPercentage = levels.length
-    ? Math.round((completedLevels / levels.length) * 100)
-    : 0;
 
   return (
     <div className="child-hero-dashboard">
-      <aside className="child-hero-sidebar">
-        <div className="child-hero-brand">
-          <Brand onHome={onBack} />
-          <small>⭐ Espacio del Héroe ⭐</small>
-        </div>
-
-        <div className="child-hero-sidebar-profile">
-          <span className="child-hero-sidebar-avatar">
-            <img src={avatarSrc} alt="" />
-          </span>
-          <span className="child-hero-sidebar-name">
-            <strong>{displayName}</strong>
-            <small><Sparkles size={11} aria-hidden="true" /> CiberHéroe</small>
-          </span>
-        </div>
-
-        <nav className="child-hero-navigation" aria-label="Navegación del espacio del héroe">
-          <button type="button" className="child-hero-nav-item" onClick={onBack}>
-            <span className="child-hero-nav-icon child-hero-nav-icon-1"><House size={18} aria-hidden="true" /></span>
-            <span>1. Inicio</span>
-          </button>
-          <button type="button" className="child-hero-nav-item" onClick={onBack}>
-            <span className="child-hero-nav-icon child-hero-nav-icon-2"><Compass size={18} aria-hidden="true" /></span>
-            <span>2. Mapa</span>
-          </button>
-          <button
-            type="button"
-            className={`child-hero-nav-item${activePanel === 'hero' ? ' active' : ''}`}
-            aria-current={activePanel === 'hero' ? 'page' : undefined}
-            onClick={onOpenHero}
-          >
-            <span className="child-hero-nav-icon child-hero-nav-icon-3"><Shirt size={18} aria-hidden="true" /></span>
-            <span>3. Mi Héroe</span>
-          </button>
-          <button
-            type="button"
-            className={`child-hero-nav-item${activePanel === 'shop' ? ' active' : ''}`}
-            aria-current={activePanel === 'shop' ? 'page' : undefined}
-            disabled={!shopAvailable}
-            onClick={onOpenShop}
-            title={!shopAvailable ? 'La tienda requiere una sesión infantil activa.' : undefined}
-          >
-            <span className="child-hero-nav-icon child-hero-nav-icon-4"><Store size={18} aria-hidden="true" /></span>
-            <span>4. Tienda Mágica</span>
-          </button>
-          <button
-            type="button"
-            className="child-hero-nav-item"
-            disabled
-            title="Esta sección todavía no está disponible"
-          >
-            <span className="child-hero-nav-icon child-hero-nav-icon-5"><Trophy size={18} aria-hidden="true" /></span>
-            <span>5. Sala de Trofeos</span>
-          </button>
-        </nav>
-
-        <div className="child-hero-sidebar-bottom">
-          <section className="child-hero-sidebar-progress" aria-label="Progreso de seguridad">
-            <div className="child-hero-sidebar-progress-label">
-              <strong>Escudo CiberSeguro</strong>
-              <span>{progressPercentage}%</span>
-            </div>
-            <div
-              className="child-hero-sidebar-progress-track"
-              role="progressbar"
-              aria-label="Escudo CiberSeguro"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progressPercentage}
-            >
-              <span style={{ width: `${progressPercentage}%` }} />
-            </div>
-          </section>
-          <div className="child-hero-sidebar-actions">
-            <button type="button" onClick={onChangeProfile}>
-              <Users aria-hidden="true" />
-              Cambiar Perfil
-            </button>
-            <button
-              className="child-hero-sidebar-logout"
-              type="button"
-              aria-label="Cerrar sesión"
-              title="Cerrar sesión"
-              onClick={onExit}
-            >
-              <LogOut aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </aside>
+      <LearningSidebar
+        className="child-hero-sidebar"
+        profile={{ ...profile, nickname: displayName, avatarId }}
+        avatar={{ image: avatarSrc }}
+        modules={modules}
+        currentView={activePanel}
+        shopAvailable={shopAvailable}
+        onNavigate={onNavigate}
+        onOpenHero={onOpenHero}
+        onOpenShop={onOpenShop}
+        onChangeProfile={onChangeProfile}
+        onExit={onExit}
+        onLogoHome={() => onNavigate('home')}
+      />
 
       <div className="child-hero-main">
         <header className="child-hero-topbar">
@@ -302,7 +217,9 @@ export default function ChildHeroPage({
   modules = [],
   initialPanel = 'hero',
   onBack,
+  onNavigate,
   onChangeProfile,
+  onProfileSaved,
   onExit
 }) {
   const [savedProfile, setSavedProfile] = useState(null);
@@ -406,6 +323,7 @@ export default function ChildHeroPage({
   }, [draft, savedProfile]);
 
   function updateDraft(changes) {
+    if (isSaving) return;
     setDraft((current) => ({ ...current, ...changes }));
     setFieldError('');
     setAccessorySaveError('');
@@ -446,6 +364,7 @@ export default function ChildHeroPage({
   }
 
   function handleAccessoryKeyDown(event) {
+    if (isSaving) return;
     const movement = {
       ArrowUp: { x: 0, y: -ACCESSORY_POSITION_STEP },
       ArrowDown: { x: 0, y: ACCESSORY_POSITION_STEP },
@@ -509,6 +428,7 @@ export default function ChildHeroPage({
       const confirmedProfile = normalizeProfile(result?.profile);
       setSavedProfile(confirmedProfile);
       setDraft(confirmedProfile);
+      onProfileSaved?.(confirmedProfile);
       setMessage('¡Tu héroe quedó guardado!');
     } catch (error) {
       if (error.code === 'NICKNAME_ALREADY_EXISTS') {
@@ -534,6 +454,7 @@ export default function ChildHeroPage({
         modules={modules}
         activePanel={activePanel}
         onBack={onBack}
+        onNavigate={onNavigate}
         onChangeProfile={onChangeProfile}
         onExit={onExit}
       >
@@ -549,6 +470,7 @@ export default function ChildHeroPage({
         modules={modules}
         activePanel={activePanel}
         onBack={onBack}
+        onNavigate={onNavigate}
         onChangeProfile={onChangeProfile}
         onExit={onExit}
       >
@@ -585,6 +507,7 @@ export default function ChildHeroPage({
       activePanel={activePanel}
       shopAvailable={serverAvailable}
       onBack={onBack}
+      onNavigate={onNavigate}
       onChangeProfile={onChangeProfile}
       onExit={onExit}
       onOpenHero={() => setActivePanel('hero')}
@@ -593,6 +516,7 @@ export default function ChildHeroPage({
       <div hidden={activePanel !== 'shop'}>
         <ChildShopPanel
           active={activePanel === 'shop'}
+          profileId={profile.id}
           onPurchased={loadAccessories}
         />
       </div>
@@ -670,7 +594,7 @@ export default function ChildHeroPage({
                   : 'Arrastra el accesorio sobre tu héroe para colocarlo o muévelo con las flechas.'}
               </p>
             )}
-            <fieldset className="child-hero-scales">
+            <fieldset className="child-hero-scales" disabled={isSaving}>
               <legend>Escala del héroe</legend>
               {SCALES.map(({ value, label }) => (
                 <label className={draft.scale === value ? 'selected' : ''} key={value}>
@@ -696,6 +620,7 @@ export default function ChildHeroPage({
                 <input
                   id="child-hero-nickname"
                   maxLength={20}
+                  disabled={isSaving}
                   value={draft.nickname}
                   onChange={(event) => updateDraft({ nickname: event.target.value })}
                   aria-invalid={Boolean(fieldError)}
@@ -741,6 +666,7 @@ export default function ChildHeroPage({
                     key={id}
                     aria-label={label}
                     aria-pressed={draft.avatarId === id}
+                    disabled={isSaving}
                     onClick={() => updateDraft({ avatarId: id })}
                   >
                     <img src={`/assets/avatars/${id}.png`} alt="" />

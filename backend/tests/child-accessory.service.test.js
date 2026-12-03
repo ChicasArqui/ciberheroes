@@ -92,7 +92,20 @@ describe('servicio de accesorios infantiles', () => {
 
     await expect(validateAccessoryForAvatar(PROFILE_ID, 'hoja', 'buho'))
       .rejects.toMatchObject({ code: 'ACCESSORY_NOT_OWNED' });
-    expect(catalog.findOne).toHaveBeenCalledTimes(1);
+    expect(catalog.findOne).toHaveBeenCalledTimes(2);
+  });
+
+  test('devuelve INVALID_INPUT si el accesorio indicado no existe', async () => {
+    const { catalog, progress } = setupDatabase();
+    catalog.findOne
+      .mockResolvedValueOnce({ _id: 'hoja' })
+      .mockResolvedValueOnce(null);
+    progress.findOne.mockResolvedValue({
+      ownedAccessoryIds: ['desconocido']
+    });
+
+    await expect(validateAccessoryForAvatar(PROFILE_ID, 'desconocido', 'buho'))
+      .rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
   test('rechaza un accesorio adquirido que no es compatible con el avatar', async () => {

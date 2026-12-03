@@ -300,7 +300,7 @@ describe('rutas de acceso infantil', () => {
 
     await request(app)
       .post('/api/child/me/shop/redemptions')
-      .send({ accessoryId: 'hoja', requestId: 'canje-001' })
+      .send({ accessoryId: 'hoja', requestId: 'canje-001', expectedPriceGems: 15 })
       .expect(201, {
         accessoryId: 'hoja',
         chargedGems: 15,
@@ -311,7 +311,8 @@ describe('rutas de acceso infantil', () => {
     expect(getChildShop).toHaveBeenCalledWith(PROFILE_ID);
     expect(redeemChildAccessory).toHaveBeenCalledWith(PROFILE_ID, {
       accessoryId: 'hoja',
-      requestId: 'canje-001'
+      requestId: 'canje-001',
+      expectedPriceGems: 15
     });
   });
 

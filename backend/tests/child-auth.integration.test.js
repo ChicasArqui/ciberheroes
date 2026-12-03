@@ -972,7 +972,14 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     }
     await request(app).get('/api/child/session').set('Cookie', cookie)
       .query({ profileId: otherProfile.id })
-      .expect(200, { profile: ownProfile });
+      .expect(200, {
+        profile: {
+          ...ownProfile,
+          scale: 1,
+          equippedAccessoryId: null,
+          equippedAccessoryPosition: { x: 50, y: 25 }
+        }
+      });
   });
 
   test('el vencimiento de la sesión restringida impide cambiar el PIN', async () => {
@@ -1071,7 +1078,10 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       id: createdProfile.id,
       nickname: 'Pipo',
       avatarId: 'zorro',
-      mustChangePin: true
+      mustChangePin: true,
+      scale: 1,
+      equippedAccessoryId: null,
+      equippedAccessoryPosition: { x: 50, y: 25 }
     });
 
     expect(login.body.profile).not.toHaveProperty('pinHash');
@@ -1083,7 +1093,12 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     const childSession = await childAgent.get('/api/child/session').expect(200);
     expect(childSession.headers['cache-control']).toBe('no-store');
-    expect(childSession.body.profile).toEqual(login.body.profile);
+    expect(childSession.body.profile).toMatchObject({
+      ...login.body.profile,
+      scale: 1,
+      equippedAccessoryId: null,
+      equippedAccessoryPosition: { x: 50, y: 25 }
+    });
     expect(JSON.stringify(childSession.body)).not.toMatch(
       /pinVersion|authVersion|pinHash/
     );
@@ -1186,6 +1201,42 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .expect(400, { error: 'INVALID_INPUT' });
     expect(malformed.text.includes('654321')).toBe(false);
   }, 30000);
+
+  test('permite al Guardián editar un perfil con accesorio equipado', async () => {
+    const guardianAgent = await registerGuardian('guardian-equipped-profile-edit@example.com');
+    const profile = await createChildProfile(guardianAgent);
+    const db = mongoose.connection.db;
+    await db.collection('accessory_catalog').insertOne({
+      _id: 'hoja',
+      name: 'Hoja',
+      compatibleAvatarIds: ['zorro', 'gato']
+    });
+    await db.collection('child_progress').insertOne({
+      _id: new mongoose.Types.ObjectId(profile.id),
+      ownedAccessoryIds: ['hoja']
+    });
+    await ChildProfile.findByIdAndUpdate(profile.id, {
+      $set: { equippedAccessoryId: 'hoja' }
+    });
+
+    await guardianAgent.patch(`/api/guardian/profiles/${profile.id}`)
+      .send({ nickname: 'Pipo renovado', avatarId: 'gato' })
+      .expect(200, {
+        profile: {
+          id: profile.id,
+          nickname: 'Pipo renovado',
+          avatarId: 'gato',
+          mustChangePin: true
+        }
+      });
+
+    await expect(ChildProfile.findById(profile.id).lean())
+      .resolves.toMatchObject({
+        nickname: 'Pipo renovado',
+        avatarId: 'gato',
+        equippedAccessoryId: 'hoja'
+      });
+  });
 
   test('impide que un Guardián consulte o modifique perfiles de otra familia', async () => {
     const firstGuardian = await registerGuardian(
@@ -1375,6 +1426,9 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .send({ equippedAccessoryId: 'estrellas' })
       .expect(409, { error: 'ACCESSORY_NOT_OWNED' });
     await childAgent.patch('/api/child/me/profile')
+      .send({ equippedAccessoryId: 'no-existe' })
+      .expect(400, { error: 'INVALID_INPUT' });
+    await childAgent.patch('/api/child/me/profile')
       .send({ equippedAccessoryId: 'hoja' })
       .expect(200, {
         profile: {
@@ -1439,6 +1493,34 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
           equippedAccessoryPosition: { x: 50, y: 25 }
         }
       });
+    await childAgent.get('/api/child/session')
+      .expect(200, {
+        profile: {
+          id: profile.id,
+          nickname: profile.nickname,
+          avatarId: 'zorro',
+          mustChangePin: false,
+          scale: 1.2,
+          equippedAccessoryId: null,
+          equippedAccessoryPosition: { x: 50, y: 25 }
+        }
+      });
+
+    await childAgent.post('/api/child/logout').expect(200);
+    const freshChildAgent = request.agent(app);
+    const reLogin = await loginChild(freshChildAgent, profile.id, '654321');
+    expect(reLogin.body).toEqual({
+      status: 'VERIFIED',
+      profile: {
+        id: profile.id,
+        nickname: profile.nickname,
+        avatarId: 'zorro',
+        mustChangePin: false,
+        scale: 1.2,
+        equippedAccessoryId: null,
+        equippedAccessoryPosition: { x: 50, y: 25 }
+      }
+    });
   });
 
   test('canjea desde el saldo real, valida el contrato y reproduce el comprobante', async () => {
@@ -1474,7 +1556,11 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       ]
     });
 
-    const requestBody = { accessoryId: 'hoja', requestId: 'canje-001' };
+    const requestBody = {
+      accessoryId: 'hoja',
+      requestId: 'canje-001',
+      expectedPriceGems: 15
+    };
     const purchase = {
       accessoryId: 'hoja',
       chargedGems: 15,
@@ -1484,14 +1570,20 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await childAgent.post('/api/child/me/shop/redemptions')
       .send(requestBody)
       .expect(201, purchase);
+    await db.collection('accessory_catalog').updateOne(
+      { _id: 'hoja' },
+      { $set: { priceGems: 55 } }
+    );
+    await childAgent.get('/api/child/me/shop/redemptions/canje-001')
+      .expect(200, purchase);
     await childAgent.post('/api/child/me/shop/redemptions')
       .send(requestBody)
       .expect(201, purchase);
     await childAgent.post('/api/child/me/shop/redemptions')
-      .send({ accessoryId: 'estrella', requestId: 'canje-001' })
+      .send({ accessoryId: 'estrella', requestId: 'canje-001', expectedPriceGems: 30 })
       .expect(409, { error: 'REQUEST_ID_CONFLICT' });
     await childAgent.post('/api/child/me/shop/redemptions')
-      .send({ accessoryId: 'hoja', requestId: 'canje-otra-clave' })
+      .send({ accessoryId: 'hoja', requestId: 'canje-otra-clave', expectedPriceGems: 55 })
       .expect(409, { error: 'ACCESSORY_ALREADY_OWNED' });
 
     for (const extraField of [
@@ -1500,21 +1592,29 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       { profileId: new mongoose.Types.ObjectId().toString() }
     ]) {
       await childAgent.post('/api/child/me/shop/redemptions')
-        .send({ accessoryId: 'estrella', requestId: 'entrada-invalida', ...extraField })
+        .send({
+          accessoryId: 'estrella',
+          requestId: 'entrada-invalida',
+          expectedPriceGems: 30,
+          ...extraField
+        })
         .expect(400, { error: 'INVALID_INPUT' });
     }
     await childAgent.post('/api/child/me/shop/redemptions')
-      .send({ accessoryId: 'no-existe', requestId: 'no-existe' })
+      .send({ accessoryId: 'estrella', requestId: 'precio-no-enviado' })
+      .expect(400, { error: 'INVALID_INPUT' });
+    await childAgent.post('/api/child/me/shop/redemptions')
+      .send({ accessoryId: 'no-existe', requestId: 'no-existe', expectedPriceGems: 0 })
       .expect(404, { error: 'ACCESSORY_NOT_FOUND' });
     await childAgent.post('/api/child/me/shop/redemptions')
-      .send({ accessoryId: 'estrella', requestId: 'saldo-insuficiente' })
+      .send({ accessoryId: 'estrella', requestId: 'saldo-insuficiente', expectedPriceGems: 30 })
       .expect(409, { error: 'INSUFFICIENT_GEMS' });
     await db.collection('accessory_catalog').updateOne(
       { _id: 'escudo' },
       { $set: { available: false } }
     );
     await childAgent.post('/api/child/me/shop/redemptions')
-      .send({ accessoryId: 'escudo', requestId: 'no-disponible' })
+      .send({ accessoryId: 'escudo', requestId: 'no-disponible', expectedPriceGems: 55 })
       .expect(409, { error: 'ACCESSORY_UNAVAILABLE' });
 
     expect(await db.collection('child_progress').findOne({ _id: profileId }))
@@ -1524,11 +1624,179 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await childAgent.get('/api/child/me/shop').expect(200, {
       gems: 5,
       accessories: [
-        { id: 'hoja', name: 'Hoja', priceGems: 15, available: true, owned: true },
+        { id: 'hoja', name: 'Hoja', priceGems: 55, available: true, owned: true },
         { id: 'estrella', name: 'Estrella', priceGems: 30, available: true, owned: false },
         { id: 'escudo', name: 'Escudo', priceGems: 55, available: false, owned: false }
       ]
     });
+  }, 30000);
+
+  test('no descuenta gemas si el precio cambió después de la confirmación', async () => {
+    const guardianAgent = await registerGuardian('guardian-shop-price-change@example.com');
+    const profile = await createChildProfile(guardianAgent);
+    const childAgent = request.agent(app);
+    await loginChild(childAgent, profile.id, '123456');
+    await childAgent.post('/api/child/change-pin')
+      .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
+
+    const db = mongoose.connection.db;
+    await db.collection('accessory_catalog').insertOne({
+      _id: 'hoja',
+      name: 'Hoja',
+      priceGems: 15,
+      available: true,
+      compatibleAvatarIds: ['zorro']
+    });
+    const profileId = new mongoose.Types.ObjectId(profile.id);
+    await db.collection('child_progress').insertOne({
+      _id: profileId,
+      xp: 0,
+      gems: 60,
+      completedLevelIds: [],
+      ownedAccessoryIds: [],
+      revision: 1
+    });
+
+    await childAgent.get('/api/child/me/shop')
+      .expect(200)
+      .then(({ body }) => expect(body.accessories[0].priceGems).toBe(15));
+    await db.collection('accessory_catalog').updateOne(
+      { _id: 'hoja' },
+      { $set: { priceGems: 55 } }
+    );
+
+    await childAgent.post('/api/child/me/shop/redemptions')
+      .send({
+        accessoryId: 'hoja',
+        requestId: 'precio-confirmado-antiguo',
+        expectedPriceGems: 15
+      })
+      .expect(409, { error: 'PRICE_CHANGED' });
+    expect(await db.collection('child_progress').findOne({ _id: profileId }))
+      .toMatchObject({ gems: 60, ownedAccessoryIds: [], revision: 1 });
+    expect(await db.collection('shop_redemptions').countDocuments({ profileId }))
+      .toBe(0);
+
+    await childAgent.post('/api/child/me/shop/redemptions')
+      .send({
+        accessoryId: 'hoja',
+        requestId: 'precio-confirmado-nuevo',
+        expectedPriceGems: 55
+      })
+      .expect(201, {
+        accessoryId: 'hoja',
+        chargedGems: 55,
+        gems: 5,
+        ownedAccessoryIds: ['hoja']
+      });
+  }, 30000);
+
+  test('revierte un canje completo si MongoDB aborta la escritura del comprobante', async () => {
+    const guardianAgent = await registerGuardian('guardian-shop-rollback@example.com');
+    const profile = await createChildProfile(guardianAgent);
+    const childAgent = request.agent(app);
+    await loginChild(childAgent, profile.id, '123456');
+    await childAgent.post('/api/child/change-pin')
+      .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
+
+    const db = mongoose.connection.db;
+    await db.collection('accessory_catalog').insertOne({
+      _id: 'hoja',
+      name: 'Hoja',
+      priceGems: 15,
+      available: true,
+      compatibleAvatarIds: ['zorro']
+    });
+    const profileId = new mongoose.Types.ObjectId(profile.id);
+    await db.collection('child_progress').insertOne({
+      _id: profileId,
+      xp: 0,
+      gems: 20,
+      completedLevelIds: [],
+      ownedAccessoryIds: [],
+      revision: 1
+    });
+
+    await db.command({
+      collMod: 'shop_redemptions',
+      validator: {
+        $jsonSchema: {
+          bsonType: 'object',
+          required: ['injectedReceiptFailure']
+        }
+      }
+    });
+    try {
+      await childAgent.post('/api/child/me/shop/redemptions')
+        .send({ accessoryId: 'hoja', requestId: 'aborto-canje', expectedPriceGems: 15 })
+        .expect(500, { error: 'INTERNAL_SERVER_ERROR' });
+    } finally {
+      await db.command({ collMod: 'shop_redemptions', validator: {} });
+    }
+
+    expect(await db.collection('child_progress').findOne({ _id: profileId }))
+      .toMatchObject({ gems: 20, ownedAccessoryIds: [], revision: 1 });
+    expect(await db.collection('shop_redemptions').countDocuments({ profileId }))
+      .toBe(0);
+
+    await childAgent.post('/api/child/me/shop/redemptions')
+      .send({ accessoryId: 'hoja', requestId: 'aborto-canje', expectedPriceGems: 15 })
+      .expect(201, {
+        accessoryId: 'hoja',
+        chargedGems: 15,
+        gems: 5,
+        ownedAccessoryIds: ['hoja']
+      });
+    expect(await db.collection('child_progress').findOne({ _id: profileId }))
+      .toMatchObject({ gems: 5, ownedAccessoryIds: ['hoja'], revision: 2 });
+  }, 30000);
+
+  test('muestra y canjea Escudo a 55 gemas en MongoDB', async () => {
+    const guardianAgent = await registerGuardian('guardian-shop-shield@example.com');
+    const profile = await createChildProfile(guardianAgent);
+    const childAgent = request.agent(app);
+    await loginChild(childAgent, profile.id, '123456');
+    await childAgent.post('/api/child/change-pin')
+      .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
+
+    const db = mongoose.connection.db;
+    await db.collection('accessory_catalog').insertOne({
+      _id: 'escudo',
+      name: 'Escudo',
+      priceGems: 55,
+      available: true,
+      shopVisible: true,
+      compatibleAvatarIds: ['zorro']
+    });
+    const profileId = new mongoose.Types.ObjectId(profile.id);
+    await db.collection('child_progress').insertOne({
+      _id: profileId,
+      xp: 0,
+      gems: 60,
+      completedLevelIds: [],
+      ownedAccessoryIds: [],
+      revision: 1
+    });
+
+    await childAgent.get('/api/child/me/shop')
+      .expect(200, {
+        gems: 60,
+        accessories: [{
+          id: 'escudo',
+          name: 'Escudo',
+          priceGems: 55,
+          available: true,
+          owned: false
+        }]
+      });
+    await childAgent.post('/api/child/me/shop/redemptions')
+      .send({ accessoryId: 'escudo', requestId: 'escudo-55', expectedPriceGems: 55 })
+      .expect(201, {
+        accessoryId: 'escudo',
+        chargedGems: 55,
+        gems: 5,
+        ownedAccessoryIds: ['escudo']
+      });
   }, 30000);
 
   test('serializa canjes simultáneos con clave común y accesorios distintos', async () => {
@@ -1556,7 +1824,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     });
 
     const sameRequest = () => childAgent.post('/api/child/me/shop/redemptions')
-      .send({ accessoryId: 'hoja', requestId: 'misma-clave' });
+      .send({ accessoryId: 'hoja', requestId: 'misma-clave', expectedPriceGems: 15 });
     const duplicateResponses = await Promise.all([sameRequest(), sameRequest()]);
     expect(duplicateResponses.map(response => response.status)).toEqual([201, 201]);
     expect(duplicateResponses[0].body).toEqual(duplicateResponses[1].body);
@@ -1569,9 +1837,9 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     const differentPurchases = await Promise.all([
       childAgent.post('/api/child/me/shop/redemptions')
-        .send({ accessoryId: 'estrella', requestId: 'estrella-clave' }),
+        .send({ accessoryId: 'estrella', requestId: 'estrella-clave', expectedPriceGems: 30 }),
       childAgent.post('/api/child/me/shop/redemptions')
-        .send({ accessoryId: 'escudo', requestId: 'escudo-clave' })
+        .send({ accessoryId: 'escudo', requestId: 'escudo-clave', expectedPriceGems: 55 })
     ]);
     expect(differentPurchases.map(response => response.status).sort())
       .toEqual([201, 201]);
@@ -1589,9 +1857,9 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await db.collection('shop_redemptions').deleteMany({ profileId });
     const sameAccessoryDifferentKeys = await Promise.all([
       childAgent.post('/api/child/me/shop/redemptions')
-        .send({ accessoryId: 'hoja', requestId: 'hoja-clave-a' }),
+        .send({ accessoryId: 'hoja', requestId: 'hoja-clave-a', expectedPriceGems: 15 }),
       childAgent.post('/api/child/me/shop/redemptions')
-        .send({ accessoryId: 'hoja', requestId: 'hoja-clave-b' })
+        .send({ accessoryId: 'hoja', requestId: 'hoja-clave-b', expectedPriceGems: 15 })
     ]);
     expect(sameAccessoryDifferentKeys.map(response => response.status).sort())
       .toEqual([201, 409]);
@@ -1602,6 +1870,13 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
   }, 30000);
 
   test('conserva un premio concurrente con el débito en el mismo progreso', async () => {
+    const fixture = structuredClone(catalog);
+    const level = fixture.modules[0].levels[0];
+    const [question] = level.questions;
+    level.questions = [question];
+    const db = mongoose.connection.db;
+    await publishLearningCatalog(db, fixture);
+
     const guardianAgent = await registerGuardian('guardian-shop-reward-race@example.com');
     const profile = await createChildProfile(guardianAgent);
     const childAgent = request.agent(app);
@@ -1609,7 +1884,6 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await childAgent.post('/api/child/change-pin')
       .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
 
-    const db = mongoose.connection.db;
     await db.collection('accessory_catalog').insertOne({
       _id: 'hoja',
       name: 'Hoja',
@@ -1627,19 +1901,33 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       revision: 1
     });
 
-    const [reward, redemption] = await Promise.all([
-      db.collection('child_progress').updateOne(
-        { _id: profileId },
-        { $inc: { gems: 10, revision: 1 } }
-      ),
+    const base = '/api/child/learning';
+    const { body: { attempt } } = await childAgent.post(`${base}/attempts`)
+      .send({ levelId: level.id })
+      .expect(201);
+    const [answer, redemption] = await Promise.all([
+      childAgent.post(`${base}/attempts/${attempt.id}/answers`)
+        .send({
+          questionId: question.id,
+          optionId: question.correctOptionId,
+          requestId: 'premio-servicio-real',
+          expectedRevision: attempt.revision
+        }),
       childAgent.post('/api/child/me/shop/redemptions')
-        .send({ accessoryId: 'hoja', requestId: 'premio-concurrente' })
+        .send({ accessoryId: 'hoja', requestId: 'premio-concurrente', expectedPriceGems: 15 })
     ]);
 
-    expect(reward.matchedCount).toBe(1);
+    expect(answer.status).toBe(200);
+    expect(answer.body.reward).toEqual({ ...level.reward, firstCompletion: true });
     expect(redemption.status).toBe(201);
     expect(await db.collection('child_progress').findOne({ _id: profileId }))
-      .toMatchObject({ gems: 10, ownedAccessoryIds: ['hoja'], revision: 3 });
+      .toMatchObject({
+        xp: level.reward.xp,
+        gems: 20,
+        completedLevelIds: [level.id],
+        ownedAccessoryIds: ['hoja'],
+        revision: 3
+      });
   }, 30000);
 
   test('regenera la sesión al completar el PIN temporal e invalida el ID anterior', async () => {

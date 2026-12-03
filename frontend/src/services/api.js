@@ -199,11 +199,15 @@ export function getChildShop() {
   return apiRequest('/api/child/me/shop');
 }
 
-export function redeemChildAccessory({ accessoryId, requestId }) {
+export function redeemChildAccessory({ accessoryId, requestId, expectedPriceGems }) {
   return apiRequest('/api/child/me/shop/redemptions', {
     method: 'POST',
-    body: JSON.stringify({ accessoryId, requestId })
+    body: JSON.stringify({ accessoryId, requestId, expectedPriceGems })
   });
+}
+
+export function getChildRedemptionReceipt(requestId) {
+  return apiRequest(`/api/child/me/shop/redemptions/${encodeURIComponent(requestId)}`);
 }
 
 export function updateChildProfilePersonalization(updates) {

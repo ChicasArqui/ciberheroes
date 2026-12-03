@@ -1,8 +1,37 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Sparkles, Store } from 'lucide-react';
-import { getChildShop, redeemChildAccessory } from '../services/api.js';
+import {
+  getChildRedemptionReceipt,
+  getChildShop,
+  redeemChildAccessory
+} from '../services/api.js';
 import { getChildAccessoryImage } from './childAccessoryImages.js';
 import './ChildShopPanel.css';
+
+const PENDING_REDEMPTION_PREFIX = 'ciberheroes:shop:pending:';
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
+
+function getPendingStorageKey(profileId) {
+  if (typeof profileId !== 'string' || !profileId) return null;
+  return `${PENDING_REDEMPTION_PREFIX}${profileId}`;
+}
+
+function normalizePendingRedemption(value) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    typeof value.accessoryId !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,128}$/.test(value.accessoryId) ||
+    typeof value.requestId !== 'string' ||
+    !REQUEST_ID_PATTERN.test(value.requestId) ||
+    !Number.isSafeInteger(value.priceGems) ||
+    value.priceGems < 0 ||
+    typeof value.attempted !== 'boolean'
+  ) {
+    throw new Error('PENDING_REDEMPTION_INVALID');
+  }
+  return value;
+}
 
 function normalizeShop(response) {
   if (
@@ -40,16 +69,17 @@ function normalizeShop(response) {
   return { gems: response.gems, accessories };
 }
 
-function normalizeReceipt(response, accessory) {
+function normalizeReceipt(response, pendingRedemption) {
   if (
     !response ||
-    response.accessoryId !== accessory.id ||
-    response.chargedGems !== accessory.priceGems ||
+    response.accessoryId !== pendingRedemption.accessoryId ||
+    !Number.isSafeInteger(response.chargedGems) ||
+    response.chargedGems < 0 ||
     !Number.isSafeInteger(response.gems) ||
     response.gems < 0 ||
     !Array.isArray(response.ownedAccessoryIds) ||
     !response.ownedAccessoryIds.every(id => typeof id === 'string') ||
-    !response.ownedAccessoryIds.includes(accessory.id)
+    !response.ownedAccessoryIds.includes(pendingRedemption.accessoryId)
   ) {
     throw new Error('REDEMPTION_RESPONSE_INVALID');
   }
@@ -83,6 +113,9 @@ function getRedemptionErrorMessage(error) {
   if (error.code === 'ACCESSORY_NOT_FOUND') {
     return 'Este accesorio ya no está en el catálogo. Actualiza la tienda.';
   }
+  if (error.code === 'PRICE_CHANGED') {
+    return 'El precio cambió antes de completar el canje. No se descontaron gemas; actualiza la tienda y confirma nuevamente.';
+  }
   return 'No pudimos confirmar el canje. Reintenta aquí para consultar el mismo comprobante sin cobrar dos veces.';
 }
 
@@ -93,14 +126,42 @@ function createRequestId() {
   return globalThis.crypto.randomUUID();
 }
 
-export default function ChildShopPanel({ active, onPurchased }) {
+export default function ChildShopPanel({ active, profileId, onPurchased }) {
   const [shop, setShop] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [pendingRedemption, setPendingRedemption] = useState(null);
+  const [pendingDialogOpen, setPendingDialogOpen] = useState(false);
+  const [pendingLoaded, setPendingLoaded] = useState(false);
+  const [storageError, setStorageError] = useState('');
   const [isRedeeming, setIsRedeeming] = useState(false);
   const [redemptionError, setRedemptionError] = useState('');
   const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    setPendingRedemption(null);
+    setPendingDialogOpen(false);
+    setPendingLoaded(false);
+    setStorageError('');
+    const storageKey = getPendingStorageKey(profileId);
+    if (!storageKey) {
+      setStorageError('No pudimos identificar tu perfil para guardar el canje pendiente.');
+      setPendingLoaded(true);
+      return;
+    }
+
+    try {
+      const saved = window.localStorage.getItem(storageKey);
+      if (saved) {
+        setPendingRedemption(normalizePendingRedemption(JSON.parse(saved)));
+        setPendingDialogOpen(true);
+      }
+      setPendingLoaded(true);
+    } catch {
+      setStorageError('No pudimos recuperar tu canje pendiente. No inicies otro canje en este dispositivo.');
+      setPendingLoaded(true);
+    }
+  }, [profileId]);
 
   const loadShop = useCallback(async () => {
     setIsLoading(true);
@@ -124,39 +185,70 @@ export default function ChildShopPanel({ active, onPurchased }) {
   const pendingAccessory = shop?.accessories.find(
     accessory => accessory.id === pendingRedemption?.accessoryId
   );
+  const pendingAccessoryName = pendingAccessory?.name ?? pendingRedemption?.accessoryId;
+
+  function persistPendingRedemption(redemption) {
+    const storageKey = getPendingStorageKey(profileId);
+    if (!storageKey) throw new Error('PENDING_REDEMPTION_STORAGE_UNAVAILABLE');
+    window.localStorage.setItem(storageKey, JSON.stringify(redemption));
+  }
 
   function requestRedemption(accessory) {
-    if (accessory.owned || !accessory.available || isRedeeming) return;
+    if (
+      accessory.owned ||
+      !accessory.available ||
+      isRedeeming ||
+      !pendingLoaded ||
+      pendingRedemption ||
+      storageError
+    ) return;
     try {
-      setPendingRedemption({
+      const redemption = {
         accessoryId: accessory.id,
         priceGems: accessory.priceGems,
-        requestId: createRequestId()
-      });
+        requestId: createRequestId(),
+        attempted: false
+      };
+      persistPendingRedemption(redemption);
+      setPendingRedemption(redemption);
+      setPendingDialogOpen(true);
       setRedemptionError('');
       setMessage('');
     } catch {
-      setRedemptionError('No pudimos preparar el canje. Actualiza tu navegador e inténtalo nuevamente.');
+      setRedemptionError('No pudimos guardar de forma segura el canje pendiente. No se realizó ningún cobro.');
     }
   }
 
   async function confirmRedemption() {
-    if (!pendingRedemption || !pendingAccessory || isRedeeming) return;
+    if (!pendingRedemption || isRedeeming || storageError) return;
 
     setIsRedeeming(true);
     setRedemptionError('');
     setMessage('');
     try {
-      const response = normalizeReceipt(
-        await redeemChildAccessory({
-          accessoryId: pendingRedemption.accessoryId,
-          requestId: pendingRedemption.requestId
-        }),
-        {
-          ...pendingAccessory,
-          priceGems: pendingRedemption.priceGems
+      const attemptedRedemption = {
+        ...pendingRedemption,
+        attempted: true
+      };
+      persistPendingRedemption(attemptedRedemption);
+      setPendingRedemption(attemptedRedemption);
+
+      let rawReceipt;
+      if (pendingRedemption.attempted) {
+        try {
+          rawReceipt = await getChildRedemptionReceipt(pendingRedemption.requestId);
+        } catch (error) {
+          if (error.code !== 'REDEMPTION_NOT_FOUND') throw error;
         }
-      );
+      }
+      if (!rawReceipt) {
+        rawReceipt = await redeemChildAccessory({
+          accessoryId: pendingRedemption.accessoryId,
+          requestId: pendingRedemption.requestId,
+          expectedPriceGems: pendingRedemption.priceGems
+        });
+      }
+      const response = normalizeReceipt(rawReceipt, pendingRedemption);
       const ownedAccessoryIds = new Set(response.ownedAccessoryIds);
       setShop(current => ({
         ...current,
@@ -167,13 +259,31 @@ export default function ChildShopPanel({ active, onPurchased }) {
         }))
       }));
       setPendingRedemption(null);
-      setMessage(`¡Canje confirmado! ${pendingAccessory.name} ya está en tu inventario.`);
+      setPendingDialogOpen(false);
+      try {
+        window.localStorage.removeItem(getPendingStorageKey(profileId));
+      } catch {
+        setRedemptionError('Canje confirmado; no se pudo limpiar el comprobante guardado en este dispositivo.');
+      }
+      setMessage(
+        `¡Canje confirmado! ${pendingAccessoryName} ya está en tu inventario. Se cobraron ${response.chargedGems} gemas.`
+      );
       await onPurchased?.();
       const refreshed = await loadShop();
       if (!refreshed) {
-        setMessage(`¡Canje confirmado! ${pendingAccessory.name} ya está en tu inventario; no pudimos actualizar el catálogo.`);
+        setMessage(`¡Canje confirmado! ${pendingAccessoryName} ya está en tu inventario; no pudimos actualizar el catálogo.`);
       }
     } catch (error) {
+      if (error.code === 'PRICE_CHANGED') {
+        try {
+          window.localStorage.removeItem(getPendingStorageKey(profileId));
+          setPendingRedemption(null);
+          setPendingDialogOpen(false);
+          await loadShop();
+        } catch {
+          setStorageError('El precio cambió y no hubo cobro, pero no pudimos limpiar el canje pendiente. No inicies otro canje en este dispositivo.');
+        }
+      }
       setRedemptionError(getRedemptionErrorMessage(error));
     } finally {
       setIsRedeeming(false);
@@ -206,6 +316,7 @@ export default function ChildShopPanel({ active, onPurchased }) {
           </button>
         </div>
       )}
+      {storageError && <p className="child-shop-error-message" role="alert">{storageError}</p>}
       {shop && (
         <>
           {isLoading && <p className="child-shop-status" role="status">Actualizando catálogo y saldo…</p>}
@@ -238,7 +349,15 @@ export default function ChildShopPanel({ active, onPurchased }) {
                   <button
                     className="button button-primary child-shop-buy"
                     type="button"
-                    disabled={accessory.owned || !accessory.available || insufficient || isRedeeming}
+                    disabled={
+                      accessory.owned ||
+                      !accessory.available ||
+                      insufficient ||
+                      isRedeeming ||
+                      !pendingLoaded ||
+                      Boolean(pendingRedemption) ||
+                      Boolean(storageError)
+                    }
                     onClick={() => requestRedemption(accessory)}
                   >
                     {buttonLabel}
@@ -250,11 +369,21 @@ export default function ChildShopPanel({ active, onPurchased }) {
         </>
       )}
 
-      {redemptionError && (!pendingRedemption || !pendingAccessory) && (
+      {redemptionError && (!pendingRedemption || !pendingDialogOpen) && (
         <p className="child-shop-error-message" role="alert">{redemptionError}</p>
       )}
 
-      {pendingRedemption && pendingAccessory && (
+      {pendingRedemption && !pendingDialogOpen && (
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => setPendingDialogOpen(true)}
+        >
+          Recuperar canje pendiente
+        </button>
+      )}
+
+      {pendingRedemption && pendingDialogOpen && (
         <div className="child-shop-dialog-backdrop">
           <section
             className="child-shop-confirmation"
@@ -264,8 +393,10 @@ export default function ChildShopPanel({ active, onPurchased }) {
           >
             <h3 id="child-shop-confirm-title">Confirmar canje</h3>
             <p>
-              ¿Quieres canjear <strong>{pendingAccessory.name}</strong> por{' '}
-              <strong>{pendingRedemption.priceGems} gemas</strong>?
+              {pendingRedemption.attempted
+                ? <>Recuperaremos el comprobante de <strong>{pendingAccessoryName}</strong> o repetiremos la solicitud con la misma clave. El servidor informará las gemas cobradas.</>
+                : <>¿Quieres canjear <strong>{pendingAccessoryName}</strong> por{' '}
+                  <strong>{pendingRedemption.priceGems} gemas</strong>?</>}
             </p>
             {redemptionError && <p className="child-shop-error-message" role="alert">{redemptionError}</p>}
             <div className="child-shop-confirm-actions">
@@ -274,11 +405,23 @@ export default function ChildShopPanel({ active, onPurchased }) {
                 className="button button-secondary"
                 disabled={isRedeeming}
                 onClick={() => {
-                  setPendingRedemption(null);
-                  setRedemptionError('');
+                  if (pendingRedemption.attempted) {
+                    setPendingDialogOpen(false);
+                    setMessage('Conservamos el canje pendiente para recuperar su comprobante después.');
+                  } else {
+                    try {
+                      window.localStorage.removeItem(getPendingStorageKey(profileId));
+                    } catch {
+                      setStorageError('No pudimos quitar la solicitud pendiente de este dispositivo.');
+                      return;
+                    }
+                    setPendingRedemption(null);
+                    setPendingDialogOpen(false);
+                    setRedemptionError('');
+                  }
                 }}
               >
-                Cancelar
+                {pendingRedemption.attempted ? 'Conservar y cerrar' : 'Cancelar'}
               </button>
               <button
                 type="button"

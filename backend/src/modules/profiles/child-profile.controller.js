@@ -13,7 +13,8 @@ const {
 } = require('./child-accessory.service');
 const {
   getChildShop,
-  redeemChildAccessory
+  redeemChildAccessory,
+  getChildRedemptionReceipt
 } = require('./child-shop.service');
 
 function getRateLimiter(req) {
@@ -87,6 +88,7 @@ async function updateChildProfileController(req, res) {
       FAMILY_NOT_FOUND: 404,
       PROFILE_NOT_FOUND: 404,
       INVALID_PROFILE_ID: 400,
+      INVALID_INPUT: 400,
       INVALID_NICKNAME: 400,
       INVALID_AVATAR: 400,
       NO_PROFILE_CHANGES: 400,
@@ -176,10 +178,37 @@ async function redeemChildAccessoryController(req, res) {
       INVALID_PROFILE_ID: 401,
       ACCESSORY_NOT_FOUND: 404,
       ACCESSORY_UNAVAILABLE: 409,
+      PRICE_CHANGED: 409,
       INSUFFICIENT_GEMS: 409,
       ACCESSORY_ALREADY_OWNED: 409,
       REQUEST_ID_CONFLICT: 409,
       ACCESSORY_CATALOG_UNAVAILABLE: 503,
+      SHOP_SERVICE_UNAVAILABLE: 503
+    };
+    return res.status(statusByCode[error.code] || 500).json({
+      error: statusByCode[error.code]
+        ? error.code === 'INVALID_PROFILE_ID'
+          ? 'CHILD_AUTHENTICATION_REQUIRED'
+          : error.code
+        : 'INTERNAL_SERVER_ERROR'
+    });
+  }
+}
+
+async function getChildRedemptionReceiptController(req, res) {
+  try {
+    const receipt = await getChildRedemptionReceipt(
+      req.session.childProfileId,
+      req.params.requestId
+    );
+    if (!receipt) {
+      return res.status(404).json({ error: 'REDEMPTION_NOT_FOUND' });
+    }
+    return res.status(200).json(receipt);
+  } catch (error) {
+    const statusByCode = {
+      INVALID_INPUT: 400,
+      INVALID_PROFILE_ID: 401,
       SHOP_SERVICE_UNAVAILABLE: 503
     };
     return res.status(statusByCode[error.code] || 500).json({
@@ -274,6 +303,7 @@ module.exports = {
   getChildAccessoriesController,
   getChildShopController,
   redeemChildAccessoryController,
+  getChildRedemptionReceiptController,
   updateChildPersonalizationController,
   resetChildProfilePinController,
   deleteChildProfileController

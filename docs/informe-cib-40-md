@@ -21,7 +21,7 @@
 - El PATCH acepta únicamente `nickname`, `avatarId`, `scale` y `equippedAccessoryId`, valida todos los campos antes de persistir y modifica solo los campos enviados.
 - El apodo se recorta y normaliza con las reglas existentes. Se reutiliza el índice único de apodos activos por familia y se traduce la colisión concurrente a `409 NICKNAME_ALREADY_EXISTS`.
 - La actualización usa `profileVersion` para detectar modificaciones concurrentes y evitar sobrescribir cambios recientes.
-- También se impide cambiar el avatar desde la edición adulta cuando hay un accesorio equipado cuya compatibilidad no se puede comprobar.
+- La edición del Guardián conserva el accesorio equipado y permite cambiar el avatar cuando el accesorio sigue siendo compatible; existe cobertura de integración para este recorrido.
 
 ## Integración con el contrato de CIB-39
 
@@ -29,17 +29,19 @@
 - El equipamiento valida que el accesorio exista, pertenezca al mismo perfil y permita el avatar en `compatibleAvatarIds`. También se valida un cambio de avatar si se conserva un accesorio equipado; la edición del Guardián usa la misma comprobación.
 - `equippedAccessoryId: null` permite desequipar; omitir el campo conserva el accesorio actual. Las validaciones ocurren antes de persistir.
 - `equippedAccessoryPosition` guarda las coordenadas de accesorios movibles (5–95%). Las alas y los marcos se fijan detrás del avatar; los demás accesorios equipables se pueden arrastrar o mover con flechas.
-- `GET /api/child/me/shop` devuelve el saldo real y los accesorios con precio, disponibilidad y propiedad. El seed conserva los 13 recursos locales, pero publica nueve productos: `hoja` (15), `estrella` (30), efectos a 15, alas y lazo a 30, y marcos a 55 gemas. Los cuatro emblemas se reservan para la sección de trofeos y se ocultan de la tienda y de los canjes. Los productos de tienda son compatibles con los nueve avatares oficiales.
-- `POST /api/child/me/shop/redemptions` acepta únicamente `accessoryId` y `requestId`; la identidad sale de la sesión y el precio del catálogo. El débito, `ownedAccessoryIds` y el recibo idempotente se guardan en una transacción sobre el mismo `child_progress`. El índice único `(profileId, requestId)` permite reproducir el resultado sin volver a cobrar.
-- El seed repetible `npm run seed:accessories` solo escribe el catálogo en MongoDB local. No concede gemas ni inventario; los perfiles conservan su saldo de CIB-36.
-- La Tienda Mágica está disponible dentro de Mi Héroe. La vista previa usa los assets locales asociados a los IDs reales; el canje requiere confirmación, bloquea envíos duplicados y conserva la clave para reintentar una respuesta incierta. Tras confirmación, actualiza saldo y vuelve a consultar el inventario para el vestidor.
+- `GET /api/child/me/shop` devuelve el saldo real y los accesorios con precio, disponibilidad y propiedad. El seed conserva los 13 recursos locales y publica diez productos: `hoja` (15), `estrella` (30), `escudo` (55), efectos a 15, alas y lazo a 30, y marcos a 55 gemas. Las tres insignias de Trofeos se ocultan de la tienda y de los canjes. Los productos de tienda son compatibles con los nueve avatares oficiales.
+- `POST /api/child/me/shop/redemptions` acepta únicamente `accessoryId`, `requestId` y `expectedPriceGems`; la identidad sale de la sesión y el precio cobrado siempre sale del catálogo. Si el catálogo ya no coincide con el precio confirmado, devuelve `409 PRICE_CHANGED` antes de modificar saldo o inventario. El débito, `ownedAccessoryIds` y el recibo idempotente se guardan en una transacción sobre el mismo `child_progress`. El índice único `(profileId, requestId)` permite reproducir el resultado sin volver a cobrar. `GET /api/child/me/shop/redemptions/:requestId` recupera el recibo autenticado sin consultar el precio actual.
+- `npm run seed:accessories` solo escribe en MongoDB local y no concede gemas ni inventario. Para publicar a distancia se debe usar `npm run seed:accessories:remote` con `MONGODB_URI` obtenido de un gestor de secretos y `ACCESSORY_CATALOG_PUBLISH_CONFIRM=<host>/<base>` configurado con el destino exacto. El modo remoto requiere credenciales y TLS, no registra la URI y solo hace upserts de los IDs del catálogo; nunca borra documentos. No guardar la URI ni sus credenciales en el repositorio.
+- El ID de solicitud y el precio mostrado se guardan en `localStorage` por perfil antes de enviar el canje. Tras recargar o volver a la pantalla, la tienda consulta primero el comprobante y, si aún no existe, reintenta con el mismo `requestId`. Un precio cambiado antes de cobrar invalida esa confirmación sin descuento; un recibo ya creado sigue siendo válido aunque después cambie el catálogo.
+- La sesión infantil incluye la escala y el accesorio equipados; Mi Héroe actualiza el perfil raíz al guardar, pero Inicio y Mapa no muestran el resumen de escala/accesorio. Al volver, la app refresca el mapa y el progreso antes de mostrar la vista seleccionada.
 - Un catálogo vacío produce `503 ACCESSORY_CATALOG_UNAVAILABLE`; un perfil sin compras continúa recibiendo `200` con inventario vacío. No se crean compras ni accesorios ficticios.
 
 ## Validación ejecutada
 
-- **Frontend:** `npm test` — 113 pruebas aprobadas; `npm run lint` y `npm run build` aprobados.
-- **Backend:** `npm run test:mongo` — 491 pruebas aprobadas en 41 suites; cobertura total de 93.26% de sentencias, 86.08% de ramas, 98.67% de funciones y 94.20% de líneas.
-- La integración Mongo verifica catálogo/saldo, canje `20 → 5`, rechazo de campos manipulados, replays idempotentes, duplicados, carreras entre compras, concurrencia con un crédito de gemas y persistencia de la posición del accesorio.
+- **Frontend:** `npm test` — 121 pruebas aprobadas; `npm run lint` y `npm run build` aprobados.
+- **Backend:** `npm run test:mongo` — 515 pruebas aprobadas en 43 suites; cobertura total de 93.11% de sentencias, 85.91% de ramas, 98.7% de funciones y 93.84% de líneas.
+- La integración Mongo verifica catálogo/saldo, escudo a 55 gemas, canje `20 → 5`, precio cambiado sin débito, recuperación de recibos, rollback real, concurrencia con premios y edición del Guardián con un accesorio compatible equipado.
+- La publicación en Dev y el recorrido completo en ese entorno siguen pendientes: no se ejecutó el seed remoto ni se accedió a una base/instancia Dev en esta sesión.
 
 ## Puesta en marcha local
 

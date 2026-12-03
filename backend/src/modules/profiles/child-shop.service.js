@@ -41,22 +41,36 @@ function normalizeRequest(input) {
   }
   const fields = Object.keys(input);
   if (
-    fields.length !== 2 ||
+    fields.length !== 3 ||
     !Object.hasOwn(input, 'accessoryId') ||
     !Object.hasOwn(input, 'requestId') ||
+    !Object.hasOwn(input, 'expectedPriceGems') ||
     typeof input.accessoryId !== 'string' ||
     !ACCESSORY_ID_PATTERN.test(input.accessoryId) ||
     typeof input.requestId !== 'string' ||
-    !REQUEST_ID_PATTERN.test(input.requestId)
+    !REQUEST_ID_PATTERN.test(input.requestId) ||
+    !Number.isSafeInteger(input.expectedPriceGems) ||
+    input.expectedPriceGems < 0
   ) {
     throw createServiceError('INVALID_INPUT');
   }
 
-  const request = { accessoryId: input.accessoryId, requestId: input.requestId };
+  const request = {
+    accessoryId: input.accessoryId,
+    requestId: input.requestId,
+    expectedPriceGems: input.expectedPriceGems
+  };
   const requestFingerprint = createHash('sha256')
     .update(JSON.stringify({ accessoryId: request.accessoryId }))
     .digest('hex');
   return { ...request, requestFingerprint };
+}
+
+function normalizeRequestId(requestId) {
+  if (typeof requestId !== 'string' || !REQUEST_ID_PATTERN.test(requestId)) {
+    throw createServiceError('INVALID_INPUT');
+  }
+  return requestId;
 }
 
 function validateCatalogItem(item) {
@@ -151,6 +165,21 @@ async function getReceipt(redemptions, key, requestFingerprint) {
   return receipt ? replayReceipt(receipt, requestFingerprint) : null;
 }
 
+async function getChildRedemptionReceipt(profileId, requestId) {
+  const profileObjectId = getProfileObjectId(profileId);
+  const normalizedRequestId = normalizeRequestId(requestId);
+  const { redemptions } = getCollections();
+  const receipt = await redemptions.findOne({
+    profileId: profileObjectId,
+    requestId: normalizedRequestId
+  });
+  if (!receipt) return null;
+  if (!/^[a-f0-9]{64}$/.test(receipt.requestFingerprint ?? '')) {
+    throw createServiceError('SHOP_SERVICE_UNAVAILABLE');
+  }
+  return replayReceipt(receipt, receipt.requestFingerprint);
+}
+
 async function runRedemptionTransaction(
   profileObjectId,
   redemptions,
@@ -158,6 +187,7 @@ async function runRedemptionTransaction(
   progress,
   key,
   accessoryId,
+  expectedPriceGems,
   requestFingerprint
 ) {
   return mongoose.connection.transaction(async session => {
@@ -172,6 +202,9 @@ async function runRedemptionTransaction(
     const accessory = validateCatalogItem(catalogDocument);
     if (!accessory.available || catalogDocument.shopVisible === false) {
       throw createServiceError('ACCESSORY_UNAVAILABLE');
+    }
+    if (accessory.priceGems !== expectedPriceGems) {
+      throw createServiceError('PRICE_CHANGED');
     }
 
     let childProgress = await progress.findOne(
@@ -305,6 +338,7 @@ async function redeemChildAccessory(profileId, input) {
         progress,
         key,
         request.accessoryId,
+        request.expectedPriceGems,
         request.requestFingerprint
       );
     } catch (error) {
@@ -316,6 +350,7 @@ async function redeemChildAccessory(profileId, input) {
         progress,
         key,
         request.accessoryId,
+        request.expectedPriceGems,
         request.requestFingerprint
       );
     }
@@ -337,5 +372,6 @@ async function redeemChildAccessory(profileId, input) {
 
 module.exports = {
   getChildShop,
-  redeemChildAccessory
+  redeemChildAccessory,
+  getChildRedemptionReceipt
 };

@@ -5,7 +5,7 @@ const { CHILD_AVATAR_IDS } = require('../src/modules/profiles/child-profile.cons
 const accessories = [
   { _id: 'hoja', name: 'Hoja', priceGems: 15 },
   { _id: 'estrella', name: 'Estrella', priceGems: 30 },
-  { _id: 'escudo', name: 'Escudo', priceGems: 55, shopVisible: false },
+  { _id: 'escudo', name: 'Escudo', priceGems: 55 },
   { _id: 'golden-sparkles', name: 'Destellos dorados', priceGems: 15 },
   { _id: 'pink-hearts', name: 'Corazones rosados', priceGems: 15 },
   { _id: 'yellow-lightning', name: 'Rayo amarillo', priceGems: 15 },
@@ -23,40 +23,103 @@ const accessories = [
   compatibleAvatarIds: [...CHILD_AVATAR_IDS]
 }));
 
-async function seed() {
-  require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
-  const uri = process.env.MONGODB_URI;
-  const target = uri && new URL(uri);
-  if (
-    process.env.NODE_ENV === 'production' ||
-    target?.protocol !== 'mongodb:' ||
-    !['127.0.0.1', 'localhost', '[::1]'].includes(target.hostname) ||
-    target.pathname.length < 2
-  ) {
-    throw new Error('Configura MONGODB_URI con una base de MongoDB local para sembrar accesorios.');
+const LOCAL_MONGO_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+function resolveSeedTarget({
+  uri,
+  nodeEnv,
+  remote = false,
+  confirmation
+}) {
+  let target;
+  try {
+    target = new URL(uri);
+  } catch {
+    throw new Error('Configura MONGODB_URI con una URI válida de MongoDB.');
   }
 
+  let databaseName;
   try {
-    await mongoose.connect(uri, {
-      directConnection: true,
-      serverSelectionTimeoutMS: 5000
+    databaseName = decodeURIComponent(target.pathname.slice(1));
+  } catch {
+    throw new Error('MONGODB_URI debe indicar una base de datos válida.');
+  }
+  if (
+    !['mongodb:', 'mongodb+srv:'].includes(target.protocol) ||
+    !databaseName ||
+    databaseName.includes('/')
+  ) {
+    throw new Error('MONGODB_URI debe indicar un protocolo y una base de datos válidos.');
+  }
+
+  const isLocal = LOCAL_MONGO_HOSTS.has(target.hostname);
+  if (!remote) {
+    if (nodeEnv === 'production' || target.protocol !== 'mongodb:' || !isLocal) {
+      throw new Error('El seed local solo permite MongoDB en localhost y fuera de producción.');
+    }
+    return { uri, databaseName, remote: false };
+  }
+
+  if (isLocal || !target.username || !target.password) {
+    throw new Error('El seed remoto requiere un servidor remoto y credenciales MongoDB.');
+  }
+
+  const tls = target.searchParams.get('tls') ?? target.searchParams.get('ssl');
+  if (
+    (target.protocol === 'mongodb:' && tls?.toLowerCase() !== 'true') ||
+    tls?.toLowerCase() === 'false'
+  ) {
+    throw new Error('El seed remoto requiere TLS habilitado en MONGODB_URI.');
+  }
+
+  const expectedConfirmation = `${target.host}/${databaseName}`;
+  if (confirmation !== expectedConfirmation) {
+    throw new Error(
+      `Confirma el destino estableciendo ACCESSORY_CATALOG_PUBLISH_CONFIRM=${expectedConfirmation}.`
+    );
+  }
+
+  return { uri, databaseName, remote: true };
+}
+
+async function seed(options = {}) {
+  require('dotenv').config({ path: path.resolve(__dirname, '../.env'), quiet: true });
+  const target = resolveSeedTarget({
+    uri: options.uri ?? process.env.MONGODB_URI,
+    nodeEnv: options.nodeEnv ?? process.env.NODE_ENV,
+    remote: options.remote ?? process.argv.includes('--remote'),
+    confirmation: options.confirmation ?? process.env.ACCESSORY_CATALOG_PUBLISH_CONFIRM
+  });
+  try {
+    await mongoose.connect(target.uri, {
+      serverSelectionTimeoutMS: 5000,
+      ...(target.remote ? {} : { directConnection: true })
     });
     const collection = mongoose.connection.db.collection('accessory_catalog');
-    for (const accessory of accessories) {
+    const operations = accessories.map(accessory => {
       const { _id, ...fields } = accessory;
-      await collection.updateOne(
-        { _id },
-        { $set: fields },
-        { upsert: true }
-      );
-    }
-    console.log(`Catálogo de ${accessories.length} accesorios listo en ${mongoose.connection.name}.`);
+      return {
+        updateOne: {
+          filter: { _id },
+          update: { $set: fields },
+          upsert: true
+        }
+      };
+    });
+    await collection.bulkWrite(operations, { ordered: true });
+    console.log(
+      `Catálogo de ${accessories.length} accesorios publicado en ${target.databaseName} (${target.remote ? 'remoto' : 'local'}).`
+    );
   } finally {
     await mongoose.disconnect();
   }
 }
 
-seed().catch(error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  seed().catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { accessories, resolveSeedTarget, seed };

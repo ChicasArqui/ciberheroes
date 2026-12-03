@@ -20,7 +20,8 @@ jest.mock('mongoose', () => ({
 const mongoose = require('mongoose');
 const {
   getChildShop,
-  redeemChildAccessory
+  redeemChildAccessory,
+  getChildRedemptionReceipt
 } = require('../src/modules/profiles/child-shop.service');
 const {
   ensureChildShopIndexes
@@ -200,7 +201,8 @@ describe('servicio de tienda infantil', () => {
 
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'globe-laurel-badge',
-      requestId: 'canje-emblema'
+      requestId: 'canje-emblema',
+      expectedPriceGems: 55
     })).rejects.toMatchObject({ code: 'ACCESSORY_UNAVAILABLE' });
   });
 
@@ -241,8 +243,10 @@ describe('servicio de tienda infantil', () => {
   test.each([
     null,
     [],
+    { accessoryId: 'hoja', requestId: 'canje-1' },
     { accessoryId: 'hoja', requestId: 'canje-1', gems: 20 },
     { accessoryId: 'hoja', requestId: 'canje-1', priceGems: 1 },
+    { accessoryId: 'hoja', requestId: 'canje-1', expectedPriceGems: -1 },
     { accessoryId: '', requestId: 'canje-1' },
     { accessoryId: 'hoja', requestId: '' }
   ])('rechaza una entrada de canje fuera del contrato: %j', async input => {
@@ -256,7 +260,11 @@ describe('servicio de tienda infantil', () => {
     const { progress, redemptions, getProgress, receipts } = setupDatabase({
       childProgress: { gems: 20, ownedAccessoryIds: [], revision: 1 }
     });
-    const request = { accessoryId: 'hoja', requestId: 'canje-001' };
+    const request = {
+      accessoryId: 'hoja',
+      requestId: 'canje-001',
+      expectedPriceGems: 15
+    };
 
     const first = await redeemChildAccessory(PROFILE_ID, request);
     const replay = await redeemChildAccessory(PROFILE_ID, request);
@@ -285,6 +293,53 @@ describe('servicio de tienda infantil', () => {
     expect(redemptions.findOne).toHaveBeenCalled();
   });
 
+  test('no debita gemas si el precio actual difiere del confirmado', async () => {
+    const catalogItems = CATALOG.map(item => (
+      item._id === 'hoja' ? { ...item, priceGems: 55 } : item
+    ));
+    const { progress, getProgress, receipts } = setupDatabase({
+      catalogItems,
+      childProgress: { gems: 60, ownedAccessoryIds: [], revision: 1 }
+    });
+
+    await expect(redeemChildAccessory(PROFILE_ID, {
+      accessoryId: 'hoja',
+      requestId: 'precio-desactualizado',
+      expectedPriceGems: 15
+    })).rejects.toMatchObject({ code: 'PRICE_CHANGED' });
+
+    expect(progress.updateOne).not.toHaveBeenCalled();
+    expect(getProgress()).toMatchObject({
+      gems: 60,
+      ownedAccessoryIds: [],
+      revision: 1
+    });
+    expect(receipts).toHaveLength(0);
+  });
+
+  test('recupera un comprobante por perfil y requestId sin volver a consultar el catálogo', async () => {
+    const { catalog, redemptions } = setupDatabase({
+      childProgress: { gems: 20, ownedAccessoryIds: [], revision: 1 }
+    });
+    const expected = await redeemChildAccessory(PROFILE_ID, {
+      accessoryId: 'hoja',
+      requestId: 'canje-recuperable',
+      expectedPriceGems: 15
+    });
+    catalog.findOne.mockClear();
+
+    await expect(getChildRedemptionReceipt(PROFILE_ID, 'canje-recuperable'))
+      .resolves.toEqual(expected);
+    await expect(getChildRedemptionReceipt(PROFILE_ID, 'no-encontrado'))
+      .resolves.toBeNull();
+    expect(catalog.findOne).not.toHaveBeenCalled();
+    expect(redemptions.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      requestId: 'no-encontrado'
+    }));
+    await expect(getChildRedemptionReceipt(PROFILE_ID, 'id invalido'))
+      .rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
   test('permite un artículo gratuito con saldo cero y crea progreso solo al canjearlo', async () => {
     const freeCatalog = [{
       ...CATALOG[0],
@@ -297,7 +352,8 @@ describe('servicio de tienda infantil', () => {
 
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'hoja-gratis',
-      requestId: 'canje-gratis'
+      requestId: 'canje-gratis',
+      expectedPriceGems: 0
     })).resolves.toEqual({
       accessoryId: 'hoja-gratis',
       chargedGems: 0,
@@ -325,7 +381,8 @@ describe('servicio de tienda infantil', () => {
 
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'hoja',
-      requestId: 'canje-incierto'
+      requestId: 'canje-incierto',
+      expectedPriceGems: 15
     })).resolves.toMatchObject({
       accessoryId: 'hoja',
       chargedGems: 15,
@@ -344,7 +401,8 @@ describe('servicio de tienda infantil', () => {
 
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'hoja',
-      requestId: 'canje-colision'
+      requestId: 'canje-colision',
+      expectedPriceGems: 15
     })).resolves.toMatchObject({ gems: 5 });
 
     const second = setupDatabase({
@@ -353,7 +411,8 @@ describe('servicio de tienda infantil', () => {
     second.progress.updateOne.mockImplementationOnce(async () => ({ matchedCount: 0 }));
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'hoja',
-      requestId: 'canje-no-coincide'
+      requestId: 'canje-no-coincide',
+      expectedPriceGems: 15
     })).rejects.toMatchObject({ code: 'SHOP_SERVICE_UNAVAILABLE' });
     expect(first.getProgress()).toMatchObject({ gems: 5, ownedAccessoryIds: ['hoja'] });
     expect(second.getProgress()).toMatchObject({ gems: 20, ownedAccessoryIds: [] });
@@ -366,15 +425,18 @@ describe('servicio de tienda infantil', () => {
 
     await redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'hoja',
-      requestId: 'canje-repetido'
+      requestId: 'canje-repetido',
+      expectedPriceGems: 15
     });
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'estrella',
-      requestId: 'canje-repetido'
+      requestId: 'canje-repetido',
+      expectedPriceGems: 30
     })).rejects.toMatchObject({ code: 'REQUEST_ID_CONFLICT' });
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'hoja',
-      requestId: 'canje-otra-clave'
+      requestId: 'canje-otra-clave',
+      expectedPriceGems: 15
     })).rejects.toMatchObject({ code: 'ACCESSORY_ALREADY_OWNED' });
 
     expect(progress.updateOne).toHaveBeenCalledTimes(1);
@@ -392,15 +454,18 @@ describe('servicio de tienda infantil', () => {
 
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'estrella',
-      requestId: 'canje-004'
+      requestId: 'canje-004',
+      expectedPriceGems: 30
     })).rejects.toMatchObject({ code: 'INSUFFICIENT_GEMS' });
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'desconocido',
-      requestId: 'canje-005'
+      requestId: 'canje-005',
+      expectedPriceGems: 15
     })).rejects.toMatchObject({ code: 'ACCESSORY_NOT_FOUND' });
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'escudo',
-      requestId: 'canje-006'
+      requestId: 'canje-006',
+      expectedPriceGems: 55
     })).rejects.toMatchObject({ code: 'ACCESSORY_UNAVAILABLE' });
 
     expect(progress.updateOne).not.toHaveBeenCalled();

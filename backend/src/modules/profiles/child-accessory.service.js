@@ -81,16 +81,18 @@ async function validateAccessoryForAvatar(profileId, accessoryId, avatarId) {
   const { catalog, progress } = getCollections();
   await ensureCatalogAvailable(catalog);
 
-  const ownedAccessoryIds = await getOwnedAccessoryIds(progress, profileObjectId);
-  if (!ownedAccessoryIds.includes(accessoryId)) {
-    throw createServiceError('ACCESSORY_NOT_OWNED');
-  }
-
   const item = await catalog.findOne(
     { _id: accessoryId },
     { projection: { _id: 1, name: 1, compatibleAvatarIds: 1 } }
   );
-  if (!item) throw createServiceError('ACCESSORY_NOT_OWNED');
+  if (!item || typeof item._id !== 'string') {
+    throw createServiceError('INVALID_INPUT');
+  }
+
+  const ownedAccessoryIds = await getOwnedAccessoryIds(progress, profileObjectId);
+  if (!ownedAccessoryIds.includes(accessoryId)) {
+    throw createServiceError('ACCESSORY_NOT_OWNED');
+  }
 
   const accessory = validateCatalogItem(item);
   if (!accessory.compatibleAvatarIds.includes(avatarId)) {

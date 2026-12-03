@@ -632,6 +632,102 @@ describe('acceso de CiberHéroe', () => {
       .getByRole('button', { name: 'Cerrar sesión' }));
     expect(onExit).toHaveBeenCalledOnce();
   });
+
+  it('mantiene la personalización fuera de Inicio y Mapa después de guardar Mi Héroe', async () => {
+    api.getChildSession.mockResolvedValueOnce({
+      profile: {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        mustChangePin: false,
+        scale: 1,
+        equippedAccessoryId: null
+      }
+    });
+    api.getChildLearningMap.mockResolvedValue(learningMap());
+    api.getChildProfile.mockResolvedValue({
+      profile: {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        scale: 1,
+        equippedAccessoryId: null
+      }
+    });
+    api.getChildAccessories.mockResolvedValue({
+      accessories: [{
+        id: 'hoja',
+        name: 'Hoja',
+        compatibleAvatarIds: ['zorro']
+      }]
+    });
+    api.updateChildProfilePersonalization.mockResolvedValue({
+      profile: {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        scale: 1.2,
+        equippedAccessoryId: 'hoja'
+      }
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Mi Héroe/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Hoja' }));
+    fireEvent.click(screen.getByRole('radio', { name: /1\.2× Grande/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await screen.findByText('¡Tu héroe quedó guardado!');
+
+    fireEvent.click(screen.getByRole('link', { name: 'CiberHéroes, inicio' }));
+    expect(await screen.findByRole('button', { name: '2. Mapa' })).toBeTruthy();
+    expect(screen.queryByText('Escala 1.2× · Hoja')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '2. Mapa' }));
+    await screen.findByRole('heading', { level: 1, name: 'Mapa de aventuras' });
+    expect(screen.queryByText('Escala 1.2× · Hoja')).toBeNull();
+  });
+
+  it('vuelve al mapa desde Mi Héroe y refresca el progreso del perfil', async () => {
+    api.getChildSession.mockResolvedValueOnce({
+      profile: {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        mustChangePin: false
+      }
+    });
+    api.getChildLearningMap
+      .mockResolvedValueOnce({
+        ...learningMap({ id: 'nivel-1', title: 'Nivel de prueba' }),
+        progress: { xp: 0, gems: 20, completedLevelIds: [] }
+      })
+      .mockResolvedValueOnce({
+        ...learningMap({ id: 'nivel-1', title: 'Nivel de prueba' }),
+        progress: { xp: 10, gems: 5, completedLevelIds: [] }
+      });
+    api.getChildProfile.mockResolvedValue({
+      profile: {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        scale: 1,
+        equippedAccessoryId: null
+      }
+    });
+    api.getChildAccessories.mockResolvedValue({ accessories: [] });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await screen.findByRole('button', { name: '2. Mapa' });
+    fireEvent.click(screen.getByRole('button', { name: '2. Mapa' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mapa de aventuras' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '3. Mi Héroe' }));
+    expect(await screen.findByRole('heading', { name: /Vestidor.*Personalización/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '2. Mapa' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mapa de aventuras' })).toBeTruthy();
+    expect(api.getChildLearningMap).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: '1. Inicio' }));
+    expect(await screen.findByText('5 Gemas')).toBeTruthy();
+  });
 });
 
 describe('búsqueda y selección familiar', () => {

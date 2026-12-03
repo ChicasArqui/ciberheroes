@@ -7,6 +7,7 @@ import * as api from '../services/api.js';
 
 vi.mock('../services/api.js', () => ({
   getChildAccessories: vi.fn(),
+  getChildRedemptionReceipt: vi.fn(),
   getChildShop: vi.fn(),
   getChildProfile: vi.fn(),
   redeemChildAccessory: vi.fn(),
@@ -32,11 +33,21 @@ afterEach(() => cleanup());
 
 describe('personalización de Mi héroe', () => {
   it('mantiene los iconos y las secciones del menú del mapa', async () => {
-    render(<ChildHeroPage profile={initialProfile} onBack={vi.fn()} onExit={vi.fn()} />);
+    const onNavigate = vi.fn();
+    render(
+      <ChildHeroPage
+        profile={initialProfile}
+        onBack={vi.fn()}
+        onNavigate={onNavigate}
+        onExit={vi.fn()}
+      />
+    );
 
     const navigation = screen.getByRole('navigation', {
-      name: 'Navegación del espacio del héroe'
+      name: 'Espacio del CiberHéroe'
     });
+    expect(navigation.closest('aside').classList.contains('child-learning-sidebar')).toBe(true);
+    expect(screen.getByText('⭐ Espacio del Héroe ⭐')).toBeTruthy();
     const items = within(navigation).getAllByRole('button');
 
     expect(items.map((item) => item.textContent.trim())).toEqual([
@@ -47,9 +58,13 @@ describe('personalización de Mi héroe', () => {
       '5. Sala de Trofeos'
     ]);
     expect(items[2].getAttribute('aria-current')).toBe('page');
-    expect(items[2].querySelector('.child-hero-nav-icon-3')).toBeTruthy();
-    expect(items[3].querySelector('.child-hero-nav-icon-4')).toBeTruthy();
-    expect(items[4].querySelector('.child-hero-nav-icon-5')).toBeTruthy();
+    expect(items[2].querySelector('.sidebar-icon-3')).toBeTruthy();
+    expect(items[3].querySelector('.sidebar-icon-4')).toBeTruthy();
+    expect(items[4].querySelector('.sidebar-icon-5')).toBeTruthy();
+    fireEvent.click(items[1]);
+    expect(onNavigate).toHaveBeenCalledWith('map');
+    fireEvent.click(items[0]);
+    expect(onNavigate).toHaveBeenCalledWith('home');
     await waitFor(() => expect(items[3].disabled).toBe(false));
     expect(items[4].disabled).toBe(true);
   });
@@ -72,10 +87,12 @@ describe('personalización de Mi héroe', () => {
     fireEvent.click(shopButton);
     expect(await screen.findByRole('heading', { name: 'Accesorios para tu héroe' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Tienda Mágica' })).toBeTruthy();
+    expect(shopButton.getAttribute('aria-current')).toBe('page');
     expect(api.getChildShop).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByRole('button', { name: '3. Mi Héroe' }));
     expect(screen.getByRole('heading', { name: 'Vestidor & Podio de Personalización' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '3. Mi Héroe' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('permite entrar directamente a la tienda desde la navegación de Inicio', async () => {
@@ -117,12 +134,19 @@ describe('personalización de Mi héroe', () => {
   });
 
   it('mantiene el logo del sitio y vuelve a las aventuras al seleccionarlo', async () => {
-    const onBack = vi.fn();
-    render(<ChildHeroPage profile={initialProfile} onBack={onBack} onExit={vi.fn()} />);
+    const onNavigate = vi.fn();
+    render(
+      <ChildHeroPage
+        profile={initialProfile}
+        onBack={vi.fn()}
+        onNavigate={onNavigate}
+        onExit={vi.fn()}
+      />
+    );
 
     fireEvent.click(await screen.findByRole('link', { name: 'CiberHéroes, inicio' }));
 
-    expect(onBack).toHaveBeenCalledOnce();
+    expect(onNavigate).toHaveBeenCalledWith('home');
   });
 
   it('previsualiza y envía solo los campos cambiados', async () => {
@@ -148,6 +172,47 @@ describe('personalización de Mi héroe', () => {
       avatarId: 'gato',
       scale: 1.2
     });
+  });
+
+  it('bloquea los campos durante el guardado y notifica el perfil persistido', async () => {
+    let resolveUpdate;
+    const onProfileSaved = vi.fn();
+    api.updateChildProfilePersonalization.mockImplementationOnce(() => (
+      new Promise(resolve => {
+        resolveUpdate = resolve;
+      })
+    ));
+    render(
+      <ChildHeroPage
+        profile={initialProfile}
+        onBack={vi.fn()}
+        onProfileSaved={onProfileSaved}
+        onExit={vi.fn()}
+      />
+    );
+
+    const nickname = await screen.findByLabelText('Apodo');
+    fireEvent.change(nickname, { target: { value: 'Nova' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gato' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    await waitFor(() => expect(nickname.disabled).toBe(true));
+    expect(screen.getByRole('button', { name: 'Gato' }).disabled).toBe(true);
+    expect(screen.getByRole('group', { name: 'Escala del héroe' }).disabled).toBe(true);
+    fireEvent.change(nickname, { target: { value: 'Otra edición' } });
+
+    resolveUpdate({
+      profile: {
+        ...initialProfile,
+        nickname: 'Nova',
+        avatarId: 'gato'
+      }
+    });
+    await screen.findByText('¡Tu héroe quedó guardado!');
+    expect(nickname.value).toBe('Nova');
+    expect(onProfileSaved).toHaveBeenCalledWith(expect.objectContaining({
+      nickname: 'Nova',
+      avatarId: 'gato'
+    }));
   });
 
   it('muestra el estado vacío sin crear accesorios cuando el inventario no tiene compras', async () => {
