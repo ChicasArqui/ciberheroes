@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
-async function get(baseUrl, path, contentType) {
-  const response = await fetch(new URL(path, baseUrl), {
+async function get(request, baseUrl, path, contentType) {
+  const response = await request(new URL(path, baseUrl), {
     signal: AbortSignal.timeout(10000)
   });
   assert.equal(response.status, 200, path);
@@ -9,30 +9,38 @@ async function get(baseUrl, path, contentType) {
   return response;
 }
 
-async function verify(baseUrl, { requireDatabase = false } = {}) {
-  const home = await get(baseUrl, '/', /text\/html/);
+async function verifyHealth(baseUrl, {
+  requireDatabase = false, expectedCommit = process.env.EXPECTED_COMMIT, request = fetch
+} = {}) {
+  const healthResponse = await get(request, baseUrl, '/health', /application\/json/);
+  const health = await healthResponse.json();
+  assert.equal(health.status, 'healthy');
+  assert.equal(health.server, 'running');
+  if (expectedCommit) {
+    assert.equal(health.commit, expectedCommit, 'Deployment commit does not match this workflow run');
+  }
+  assert.match(health.database || '', /^(connected|disconnected)$/);
+  if (requireDatabase) {
+    assert.equal(health.database, 'connected', 'MongoDB must be connected');
+  }
+}
+
+async function verify(baseUrl, {
+  requireDatabase = false, expectedCommit = process.env.EXPECTED_COMMIT, request = fetch
+} = {}) {
+  const home = await get(request, baseUrl, '/', /text\/html/);
   const html = await home.text();
   assert.match(html, /<div id="root"><\/div>/);
   const entryPoint = html.match(/src="(\/assets\/[^"]+\.js)"/);
   assert.ok(entryPoint, 'React JavaScript entry point is missing');
-  await get(baseUrl, entryPoint[1], /javascript/);
+  await get(request, baseUrl, entryPoint[1], /javascript/);
   const stylesheet = html.match(/href="(\/assets\/[^"]+\.css)"/);
   assert.ok(stylesheet, 'React stylesheet is missing');
-  await get(baseUrl, stylesheet[1], /text\/css/);
+  await get(request, baseUrl, stylesheet[1], /text\/css/);
 
-  const healthResponse = await get(baseUrl, '/health', /application\/json/);
-  const health = await healthResponse.json();
-  assert.equal(health.status, 'healthy');
-  assert.equal(health.server, 'running');
-  if (process.env.EXPECTED_COMMIT) {
-    assert.equal(health.commit, process.env.EXPECTED_COMMIT, 'Deployment commit does not match this workflow run');
-  }
-  assert.match(health.database || '', /^(connected|disconnected)$/);
-  if (requireDatabase) {
-    assert.equal(health.database, 'connected', 'MongoDB must be connected in Dev');
-  }
+  await verifyHealth(baseUrl, { requireDatabase, expectedCommit, request });
 
-  const lessonsResponse = await fetch(new URL('/api/lecciones', baseUrl), {
+  const lessonsResponse = await request(new URL('/api/lecciones', baseUrl), {
     signal: AbortSignal.timeout(10000)
   });
 
@@ -50,9 +58,16 @@ async function verify(baseUrl, { requireDatabase = false } = {}) {
   console.log('React, /health and protected /api/lecciones responded successfully.');
 }
 
-verify(process.argv[2], {
-  requireDatabase: process.argv.includes('--require-database')
-}).catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  verify(process.argv[2], {
+    requireDatabase: process.argv.includes('--require-database'),
+    request: process.argv.includes('--no-redirects')
+      ? (url, options) => fetch(url, { ...options, redirect: 'error', cache: 'no-store' })
+      : fetch
+  }).catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { verify, verifyHealth };
