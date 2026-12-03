@@ -1,6 +1,6 @@
 const { isDeepStrictEqual } = require('node:util');
 const { validateAchievementLevels } = require('../progress/child-achievements');
-const release = require('./learning-catalog.us05-v2.json');
+const learningCatalogRelease = require('./learning-catalog.us05-v3.json');
 
 const devOrigin = 'https://miapp-dev-0pav.onrender.com';
 const moduleOrder = ['contacto-seguro', 'contrasenas', 'privacidad', 'phishing'];
@@ -135,7 +135,7 @@ async function publishRenderDevCatalog(db, env = process.env) {
   }
 
   try {
-    await publishLearningCatalog(db, release);
+    await publishLearningCatalog(db, learningCatalogRelease);
   } catch (error) {
     if (!(error instanceof CatalogDowngradeError)) throw error;
   }
@@ -165,6 +165,7 @@ async function findPublishedLearningCatalog(db, { session } = {}) {
 
 module.exports = {
   findPublishedLearningCatalog,
+  learningCatalogRelease,
   publishLearningCatalog,
   publishRenderDevCatalog,
   validateLearningCatalog

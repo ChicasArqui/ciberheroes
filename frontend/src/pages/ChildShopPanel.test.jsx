@@ -324,6 +324,71 @@ describe('tienda de accesorios infantiles', () => {
     expect(api.redeemChildAccessory).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ['ACCESSORY_NOT_FOUND', 404, /ya no está en el catálogo/],
+    ['ACCESSORY_UNAVAILABLE', 409, /no está disponible por ahora/],
+    ['INSUFFICIENT_GEMS', 409, /No tienes gemas suficientes/]
+  ])('resuelve %s sin cobrar y permite otro canje tras recargar', async (code, status, message) => {
+    const key = storeAttempt('profile-1');
+    const otherKey = storeAttempt('profile-2', 'other-request');
+    const otherPending = localStorage.getItem(otherKey);
+    const onPurchased = vi.fn().mockResolvedValue(true);
+    const star = { id: 'estrella', name: 'Estrella', priceGems: 30, owned: false, available: true };
+    const refreshedShop = { gems: 40, accessories: [star] };
+    api.getChildShop.mockResolvedValueOnce(initialShop).mockResolvedValue(refreshedShop);
+    api.getChildRedemptionReceipt.mockRejectedValueOnce(Object.assign(
+      new Error('REDEMPTION_NOT_FOUND'), { code: 'REDEMPTION_NOT_FOUND', status: 404 }
+    ));
+    api.redeemChildAccessory.mockRejectedValueOnce(Object.assign(new Error(code), { code, status }));
+    const first = render(<ChildShopPanel active profileId="profile-1" onPurchased={onPurchased} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar canje' }));
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(api.redeemChildAccessory).toHaveBeenCalledExactlyOnceWith({
+      accessoryId: 'hoja', requestId: 'request-123', expectedPriceGems: 15
+    });
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(localStorage.getItem(otherKey)).toBe(otherPending);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByLabelText('40 gemas disponibles')).toBeTruthy();
+    expect(onPurchased).toHaveBeenCalledOnce();
+    first.unmount();
+
+    vi.stubGlobal('crypto', { randomUUID: () => 'next-request' });
+    api.redeemChildAccessory.mockResolvedValueOnce({
+      accessoryId: 'estrella', chargedGems: 30, gems: 10, ownedAccessoryIds: ['estrella']
+    });
+    const second = render(<ChildShopPanel active profileId="profile-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Canjear' }));
+    api.getChildShop.mockResolvedValue({ gems: 10, accessories: [{ ...star, owned: true }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar canje' }));
+    expect(await screen.findByLabelText('10 gemas disponibles')).toBeTruthy();
+    expect(api.redeemChildAccessory).toHaveBeenLastCalledWith({
+      accessoryId: 'estrella', requestId: 'next-request', expectedPriceGems: 30
+    });
+    expect(api.redeemChildAccessory).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem(key)).toBeNull();
+
+    second.rerender(<ChildShopPanel active profileId="profile-2" />);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(localStorage.getItem(otherKey)).toBe(otherPending);
+  });
+
+  it('conserva la solicitud si la clave de canje está en conflicto', async () => {
+    const key = storeAttempt('profile-1');
+    api.getChildRedemptionReceipt.mockRejectedValueOnce(Object.assign(
+      new Error('REDEMPTION_NOT_FOUND'), { code: 'REDEMPTION_NOT_FOUND', status: 404 }
+    ));
+    api.redeemChildAccessory.mockRejectedValueOnce(Object.assign(
+      new Error('REQUEST_ID_CONFLICT'), { code: 'REQUEST_ID_CONFLICT', status: 409 }
+    ));
+    render(<ChildShopPanel active profileId="profile-1" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirmar canje' }));
+    expect(await screen.findByRole('button', { name: 'Reintentar confirmación' })).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(key)).requestId).toBe('request-123');
+  });
+
   it('no reenvía una solicitud antigua si la consulta del recibo termina después de cambiar de perfil', async () => {
     const firstKey = storeAttempt('profile-1');
     const otherKey = storeAttempt('profile-2', 'other-request');

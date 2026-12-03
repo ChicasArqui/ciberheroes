@@ -10,6 +10,13 @@ import './ChildShopPanel.css';
 
 const PENDING_REDEMPTION_PREFIX = 'ciberheroes:shop:pending:';
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
+const FINAL_REDEMPTION_REJECTIONS = new Map([
+  ['ACCESSORY_NOT_FOUND', 404],
+  ['ACCESSORY_UNAVAILABLE', 409],
+  ['ACCESSORY_ALREADY_OWNED', 409],
+  ['INSUFFICIENT_GEMS', 409],
+  ['PRICE_CHANGED', 409]
+]);
 
 function getPendingStorageKey(profileId) {
   if (typeof profileId !== 'string' || !profileId) return null;
@@ -108,10 +115,10 @@ function getRedemptionErrorMessage(error) {
     return 'Este accesorio ya pertenece a tu inventario. No hubo otro cobro.';
   }
   if (error.code === 'REQUEST_ID_CONFLICT') {
-    return 'No pudimos verificar esta solicitud. Cancélala y vuelve a intentarlo.';
+    return 'No pudimos verificar esta solicitud. Conservamos su clave para comprobar el canje.';
   }
   if (error.code === 'ACCESSORY_NOT_FOUND') {
-    return 'Este accesorio ya no está en el catálogo. Actualiza la tienda.';
+    return 'Este accesorio ya no está en el catálogo. No hubo cobro.';
   }
   if (error.code === 'PRICE_CHANGED') {
     return 'El precio cambió antes de completar el canje. No se descontaron gemas; actualiza la tienda y confirma nuevamente.';
@@ -214,8 +221,8 @@ function ChildShopSession({ active, profileId, onPurchased }) {
   function clearResolvedRedemption(redemption) {
     const storageKey = getPendingStorageKey(profileId);
     try {
-      const saved = window.localStorage.getItem(storageKey);
-      if (saved && JSON.parse(saved).requestId !== redemption.requestId) {
+      const saved = JSON.parse(window.localStorage.getItem(storageKey));
+      if (saved && (saved.requestId !== redemption.requestId || saved.accessoryId !== redemption.accessoryId)) {
         throw new Error('PENDING_REDEMPTION_CHANGED');
       }
       window.localStorage.removeItem(storageKey);
@@ -279,6 +286,7 @@ function ChildShopSession({ active, profileId, onPurchased }) {
     setIsRedeeming(true);
     setRedemptionError('');
     setMessage('');
+    let submitted = false;
     try {
       const attemptedRedemption = {
         ...pendingRedemption,
@@ -297,6 +305,7 @@ function ChildShopSession({ active, profileId, onPurchased }) {
       }
       if (!rawReceipt) {
         if (!mounted.current) return;
+        submitted = true;
         rawReceipt = await redeemChildAccessory({
           accessoryId: pendingRedemption.accessoryId,
           requestId: pendingRedemption.requestId,
@@ -312,13 +321,11 @@ function ChildShopSession({ active, profileId, onPurchased }) {
       );
       await synchronizeShop();
     } catch (error) {
-      const alreadyOwned = error.status === 409 && error.code === 'ACCESSORY_ALREADY_OWNED';
-      const priceChanged = error.status === 409 && error.code === 'PRICE_CHANGED';
-      if (alreadyOwned || priceChanged) {
+      if (submitted && FINAL_REDEMPTION_REJECTIONS.has(error.code) &&
+          FINAL_REDEMPTION_REJECTIONS.get(error.code) === error.status) {
         clearResolvedRedemption(pendingRedemption);
         if (!mounted.current) return;
-        if (alreadyOwned) await synchronizeShop();
-        else await loadShop();
+        await synchronizeShop();
       }
       if (mounted.current) setRedemptionError(getRedemptionErrorMessage(error));
     } finally {
