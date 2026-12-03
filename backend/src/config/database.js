@@ -12,7 +12,8 @@ async function connectDB() {
     serverSelectionTimeoutMS: 5000
   });
 
-  console.log('MongoDB conectado correctamente');
+  const { host, port, name } = mongoose.connection;
+  console.log(`MongoDB conectado a ${host}:${port}/${name}`);
 }
 
 function getDatabaseStatus() {

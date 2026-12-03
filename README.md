@@ -204,6 +204,10 @@ El workflow despliega a Dev automáticamente después de las comprobaciones en `
 
 En Render Dev, configura `APP_ORIGIN` con el origen HTTPS exacto del servicio publicado (sin ruta ni barra final) y `MONGODB_URI` como variable privada del servicio; permite la conexión desde Atlas. Render asigna `PORT`; no agregues credenciales ni URI al repositorio ni a los logs.
 
+Antes de desplegar CIB-35 en Render Dev, configura `LEARNING_DEV_DATABASE` con el nombre exacto de la base Dev indicada en `MONGODB_URI`. La cuenta de MongoDB del servicio debe tener acceso de lectura y escritura limitado a esa base. En el servicio `https://miapp-dev-0pav.onrender.com`, la revisión de `main` valida ambos valores y publica el catálogo antes de aceptar tráfico. El smoke de Dev exige `learningCatalog: "published"` en `/health`.
+
+CIB-37 comparte el archivo `backend/src/modules/learning/learning-catalog.us05-v2.json` y su publicador. Una ejecución repetida conserva la fecha de publicación, el progreso y los intentos. Para cambiar el contenido de una versión publicada, se agrega una versión `us05-vN` posterior con los mismos IDs de los niveles existentes. El arranque respeta las versiones posteriores ya publicadas. El comando `node backend/scripts/seed-learning-map.cjs` sigue reservado para un replica set local.
+
 Para exigir aprobación antes de que se ejecute el job, una persona administradora debe configurar en GitHub **Settings → Environments → production → Required reviewers** y guardar `RENDER_PROD_HOOK` como secreto de ese Environment (no como secreto general del repositorio). La protección del Environment es una configuración de GitHub y debe verificarse allí; el archivo del workflow por sí solo no puede imponerla.
 
 

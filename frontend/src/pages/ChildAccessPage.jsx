@@ -3,7 +3,8 @@ import { Eye, EyeOff } from 'lucide-react';
 import {
   changeChildPin,
   getApiErrorMessage,
-  getChildLessons,
+  getChildLearningMap,
+  getChildProgress,
   getChildSession,
   loginChild,
   logoutChild,
@@ -11,6 +12,7 @@ import {
 } from '../services/api.js';
 import ChildHeroPage from './ChildHeroPage.jsx';
 import { findChildAvatar } from '../services/childAvatars.js';
+import ChildLearningSpace from './ChildLearningSpace.jsx';
 import './ChildAccessPage.css';
 
 export default function ChildAccessPage({ onExit }) {
@@ -27,6 +29,7 @@ export default function ChildAccessPage({ onExit }) {
   const [showConfirmationPin, setShowConfirmationPin] = useState(false);
   const [lessons, setLessons] = useState([]);
   const [spaceTab, setSpaceTab] = useState('adventures');
+  const [progress, setProgress] = useState(null);
   const [lessonsStatus, setLessonsStatus] = useState('idle');
   const [lessonsError, setLessonsError] = useState('');
   const [message, setMessage] = useState('');
@@ -38,8 +41,10 @@ export default function ChildAccessPage({ onExit }) {
   const confirmationHeadingRef = useRef(null);
   const logoutInFlightRef = useRef(false);
   const pendingConfirmationRef = useRef(false);
+  const learningRequestRef = useRef(0);
 
   const clearChildData = useCallback(() => {
+    learningRequestRef.current += 1;
     pendingConfirmationRef.current = false;
     setProfile(null);
     setProfiles([]);
@@ -52,15 +57,19 @@ export default function ChildAccessPage({ onExit }) {
     setShowConfirmationPin(false);
     setLessons([]);
     setSpaceTab('adventures');
+    setProgress(null);
     setLessonsStatus('idle');
     setLessonsError('');
   }, []);
 
   const showValidatedSession = useCallback((nextProfile, { showConfirmation = true } = {}) => {
+    learningRequestRef.current += 1;
     pendingConfirmationRef.current = false;
     setMessage('');
     setProfile(nextProfile);
     setLessons([]);
+    setSpaceTab('adventures');
+    setProgress(null);
     setLessonsStatus('idle');
     setLessonsError('');
 
@@ -111,24 +120,36 @@ export default function ChildAccessPage({ onExit }) {
     }
   }, [clearChildData]);
 
-  const loadLessons = useCallback(async () => {
-    setLessonsStatus('loading');
-    setLessonsError('');
+  const loadLessons = useCallback(async ({ background = false } = {}) => {
+    const request = ++learningRequestRef.current;
+    if (!background) {
+      setLessonsStatus('loading');
+      setLessonsError('');
+    }
 
     try {
-      const result = await getChildLessons();
-      setLessons(result);
-      setLessonsStatus(result.length ? 'success' : 'empty');
+      const [{ modules }, current] = await Promise.all([
+        getChildLearningMap(),
+        getChildProgress()
+      ]);
+      if (request !== learningRequestRef.current) return;
+      setProgress(current.progress);
+      setLessons(modules);
+      setLessonsError('');
+      setLessonsStatus(modules.length ? 'success' : 'empty');
       setSpaceTab('adventures');
       setPhase('space');
       setMessage('');
     } catch (error) {
+      if (request !== learningRequestRef.current) return;
       if (error.status === 403 && error.code === 'PIN_CHANGE_REQUIRED') {
         try {
           const session = await getChildSession();
+          if (request !== learningRequestRef.current) return;
           if (session.profile.mustChangePin) {
             setProfile(session.profile);
             setLessons([]);
+            setProgress(null);
             setLessonsStatus('idle');
             setLessonsError('');
             setMessage('Por seguridad, cambia tu PIN temporal antes de entrar a tus aventuras.');
@@ -136,6 +157,7 @@ export default function ChildAccessPage({ onExit }) {
             return;
           }
         } catch (sessionError) {
+          if (request !== learningRequestRef.current) return;
           if (sessionError.status === 401 && sessionError.code === 'SESSION_EXPIRED') {
             clearChildData();
             setFamilyCode('');
@@ -427,7 +449,6 @@ export default function ChildAccessPage({ onExit }) {
 
   function continueToLessons() {
     setPhase('space');
-    // Se conserva la navegación educativa existente de main; su integración queda sujeta al acuerdo del equipo.
     void loadLessons();
   }
 
@@ -696,69 +717,32 @@ export default function ChildAccessPage({ onExit }) {
     );
   }
 
+  if (spaceTab === 'hero') {
+    return (
+      <ChildHeroPage
+        key={profile.id}
+        profile={profile}
+        onBack={() => setSpaceTab('adventures')}
+        onExit={onExit}
+      />
+    );
+  }
+
   return (
-    <section className="guardian-register child-access-page">
-      {spaceTab === 'hero' ? (
-        <ChildHeroPage
-          key={profile.id}
-          profile={profile}
-          onBack={() => setSpaceTab('adventures')}
-          onExit={onExit}
-        />
-      ) : (
-        <>
-          <div className="child-space-heading">
-            <div>
-              <p className="eyebrow"><span /> ¡MISIÓN LISTA!</p>
-              <h1 className="form-title">¡Hola, {profile.nickname}!</h1>
-              <p className="guardian-hint">Elige una aventura para seguir aprendiendo.</p>
-            </div>
-            <div className="child-space-actions">
-              <button className="button button-primary" type="button" aria-pressed="true">Mis aventuras</button>
-              <button className="button button-secondary" type="button" onClick={() => setSpaceTab('hero')}>Mi héroe</button>
-              <button
-                className="button button-secondary"
-                type="button"
-                onClick={changeProfile}
-                disabled={isRetrying || lessonsStatus === 'loading'}
-              >
-                Cambiar perfil
-              </button>
-              <button className="button button-secondary" type="button" onClick={onExit} disabled={isRetrying}>
-                Cerrar sesión
-              </button>
-            </div>
-          </div>
-          <div className="child-lesson-list" aria-label="Aventuras disponibles">
-            {lessonsStatus === 'loading' && (
-              <p className="guardian-hint" role="status">Cargando tus aventuras...</p>
-            )}
-            {lessonsStatus === 'error' && (
-              <div className="child-access-actions">
-                <p className="guardian-error" role="alert">{lessonsError}</p>
-                <button
-                  className="button button-primary"
-                  type="button"
-                  onClick={handleRecoveryRetry}
-                  disabled={isRetrying}
-                >
-                  {isRetrying ? 'Reintentando…' : 'Reintentar'}
-                </button>
-              </div>
-            )}
-            {lessonsStatus === 'empty' && (
-              <p className="guardian-hint" role="status">Todavía no hay aventuras disponibles. Vuelve pronto.</p>
-            )}
-            {lessonsStatus === 'success' && lessons.map((lesson) => (
-              <article className="child-lesson-card" key={lesson.id}>
-                <span aria-hidden="true">⭐</span>
-                <div><h2>{lesson.title}</h2><p>{lesson.description}</p></div>
-              </article>
-            ))}
-          </div>
-        </>
-      )}
-      {message && <p className="guardian-error" role="alert">{message}</p>}
-    </section>
+    <ChildLearningSpace
+      key={profile.id}
+      profile={profile}
+      modules={lessons}
+      progress={progress}
+      loadStatus={lessonsStatus}
+      loadError={lessonsError}
+      isRetrying={isRetrying}
+      message={message}
+      onRetry={handleRecoveryRetry}
+      onRefresh={loadLessons}
+      onChangeProfile={changeProfile}
+      onOpenHero={() => setSpaceTab('hero')}
+      onExit={onExit}
+    />
   );
 }

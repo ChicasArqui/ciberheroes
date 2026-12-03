@@ -1,0 +1,2331 @@
+{
+  "_id": "us05-v2",
+  "modules": [
+    {
+      "id": "contacto-seguro",
+      "title": "Contacto seguro",
+      "order": 1,
+      "levels": [
+        {
+          "id": "desconocidos",
+          "title": "Un mensaje de alguien nuevo",
+          "order": 1,
+          "objective": "Reconocer que no se deben compartir datos personales con desconocidos en línea.",
+          "requiresLevelIds": [],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "desconocidos-pregunta-1",
+              "text": "Un avatar nuevo en un juego pregunta a qué escuela vas. ¿Qué haces?",
+              "scene": {
+                "title": "El saludo de Nébula",
+                "location": "Una plaza de juegos imaginaria",
+                "sender": "Nébula, un avatar desconocido",
+                "message": "¡Hola! ¿A qué escuela vas? Quiero visitarte.",
+                "addressText": "El perfil es nuevo y no tiene amistades conocidas en común."
+              },
+              "options": [
+                {
+                  "id": "desconocidos-opcion-a",
+                  "text": "Contarle el nombre de la escuela para ser amable.",
+                  "feedback": "La escuela es un dato personal; no lo compartas con alguien desconocido."
+                },
+                {
+                  "id": "desconocidos-opcion-b",
+                  "text": "No responder y contarle lo ocurrido a una persona adulta de confianza.",
+                  "feedback": "¡Bien pensado! Mantienes tus datos privados y pides ayuda."
+                },
+                {
+                  "id": "desconocidos-opcion-c",
+                  "text": "Preguntarle dónde vive para decidir si contestas.",
+                  "feedback": "No necesitas pedir datos personales a cambio; aléjate y pide ayuda."
+                }
+              ],
+              "correctOptionId": "desconocidos-opcion-b",
+              "hints": [
+                "Un perfil nuevo no es alguien de confianza.",
+                "Puedes pedir ayuda a una persona adulta de confianza."
+              ]
+            },
+            {
+              "id": "desconocidos-pregunta-2",
+              "text": "¿Qué tema es más seguro para conversar con un perfil que acabas de conocer?",
+              "scene": {
+                "title": "La charla de la plaza",
+                "location": "Una plaza digital imaginaria",
+                "sender": "Nébula, un avatar nuevo",
+                "message": "Cuéntame en qué parque juegas después de clases.",
+                "addressText": "El perfil acaba de aparecer y no sabes quién lo usa."
+              },
+              "options": [
+                {
+                  "id": "desconocidos-pregunta-2-opcion-a",
+                  "text": "Decir el nombre de tu escuela y el horario de salida.",
+                  "feedback": "La escuela y el horario pueden ayudar a localizarte."
+                },
+                {
+                  "id": "desconocidos-pregunta-2-opcion-b",
+                  "text": "Mandar una foto para que sepa quién eres.",
+                  "feedback": "No necesitas enviar una foto a alguien que no conoces."
+                },
+                {
+                  "id": "desconocidos-pregunta-2-opcion-c",
+                  "text": "Hablar de un tema general del juego sin compartir datos personales.",
+                  "feedback": "¡Correcto! Puedes conversar manteniendo privada tu información."
+                }
+              ],
+              "correctOptionId": "desconocidos-pregunta-2-opcion-c",
+              "hints": [
+                "Un lugar que visitas puede revelar dónde encontrarte.",
+                "Puedes conversar sin dar detalles sobre tu vida real."
+              ]
+            },
+            {
+              "id": "desconocidos-pregunta-3",
+              "text": "Una persona desconocida insiste en pasar la charla a otro lugar y pide tu número. ¿Qué haces?",
+              "scene": {
+                "title": "La invitación a otro chat",
+                "location": "Una sala ficticia de videojuegos",
+                "sender": "Cometa, un jugador desconocido",
+                "message": "Dame tu número y hablamos en secreto por otra aplicación.",
+                "addressText": "No conoces a la persona ni necesitas cambiar de chat."
+              },
+              "options": [
+                {
+                  "id": "desconocidos-pregunta-3-opcion-a",
+                  "text": "No dar el número, terminar el chat y contárselo a una persona adulta.",
+                  "feedback": "¡Muy bien! Proteges tu número y buscas apoyo."
+                },
+                {
+                  "id": "desconocidos-pregunta-3-opcion-b",
+                  "text": "Compartirlo solo para comprobar quién es.",
+                  "feedback": "Compartir el número no permite comprobar la identidad de alguien."
+                },
+                {
+                  "id": "desconocidos-pregunta-3-opcion-c",
+                  "text": "Pedirle que te mande primero su número.",
+                  "feedback": "Intercambiar números tampoco hace segura la conversación."
+                }
+              ],
+              "correctOptionId": "desconocidos-pregunta-3-opcion-a",
+              "hints": [
+                "No tienes que aceptar una conversación privada.",
+                "Pedir ayuda es una buena respuesta cuando alguien insiste."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "regalos",
+          "title": "El regalo demasiado bueno",
+          "order": 2,
+          "objective": "Detectar regalos inesperados que buscan conseguir contraseñas o datos.",
+          "requiresLevelIds": [
+            "desconocidos"
+          ],
+          "initialShields": 3,
+          "reward": {
+            "xp": 75,
+            "gems": 35
+          },
+          "questions": [
+            {
+              "id": "regalos-pregunta-1",
+              "text": "Un mensaje promete monedas gratis si escribes tu contraseña. ¿Cuál es la opción segura?",
+              "scene": {
+                "title": "La caja brillante",
+                "location": "El buzón de una isla de fantasía",
+                "sender": "Capitán Chispa, un remitente no verificado",
+                "message": "¡Gana cien monedas! Escribe tu contraseña para recibirlas.",
+                "addressText": "El mensaje llegó de una cuenta que no reconoces."
+              },
+              "options": [
+                {
+                  "id": "regalos-opcion-a",
+                  "text": "Escribir la contraseña porque las monedas son gratis.",
+                  "feedback": "Nunca entregues una contraseña para recibir un premio."
+                },
+                {
+                  "id": "regalos-opcion-b",
+                  "text": "Reenviar el mensaje a tus amistades para que ganen también.",
+                  "feedback": "Reenviar puede poner a otras personas en riesgo. No lo compartas."
+                },
+                {
+                  "id": "regalos-opcion-c",
+                  "text": "Ignorar el mensaje y enseñárselo a una persona adulta de confianza.",
+                  "feedback": "¡Exacto! Los premios inesperados que piden secretos son sospechosos."
+                }
+              ],
+              "correctOptionId": "regalos-opcion-c",
+              "hints": [
+                "Un premio real no necesita tu contraseña.",
+                "No abras ni respondas mensajes que pidan secretos."
+              ]
+            },
+            {
+              "id": "regalos-pregunta-2",
+              "text": "Un premio sorpresa pide tu fecha de nacimiento para entregarse. ¿Qué señal debes notar?",
+              "scene": {
+                "title": "La medalla con condiciones",
+                "location": "El buzón de una isla ficticia",
+                "sender": "La Reina de las Gemas, un remitente no verificado",
+                "message": "Escribe cuándo naciste para recibir tu medalla.",
+                "addressText": "No reconoces la cuenta y no explica por qué necesita ese dato."
+              },
+              "options": [
+                {
+                  "id": "regalos-pregunta-2-opcion-a",
+                  "text": "Es normal; los premios siempre necesitan datos personales.",
+                  "feedback": "Un premio no justifica compartir información personal sin revisar."
+                },
+                {
+                  "id": "regalos-pregunta-2-opcion-b",
+                  "text": "Es sospechoso; no responder y consultar a una persona adulta.",
+                  "feedback": "¡Correcto! No entregues datos por un premio inesperado."
+                },
+                {
+                  "id": "regalos-pregunta-2-opcion-c",
+                  "text": "Es seguro si escribes solo el mes.",
+                  "feedback": "Incluso una parte puede revelar información sobre ti."
+                }
+              ],
+              "correctOptionId": "regalos-pregunta-2-opcion-b",
+              "hints": [
+                "Los premios inesperados pueden usarse para conseguir información.",
+                "Tu fecha de nacimiento es un dato personal."
+              ]
+            },
+            {
+              "id": "regalos-pregunta-3",
+              "text": "¿Cómo comprobarías si un regalo de un juego es real sin tocar el enlace del mensaje?",
+              "scene": {
+                "title": "La caja de regalo",
+                "location": "El taller ficticio de un juego",
+                "sender": "Tito, un personaje que juega",
+                "message": "Pulsa el botón del mensaje para reclamar tu caja.",
+                "addressText": "El remitente no está verificado y el premio parece inesperado."
+              },
+              "options": [
+                {
+                  "id": "regalos-pregunta-3-opcion-a",
+                  "text": "Reenviar el mensaje a todo el grupo para que alguien lo pruebe.",
+                  "feedback": "Reenviarlo puede poner a otras personas en riesgo."
+                },
+                {
+                  "id": "regalos-pregunta-3-opcion-b",
+                  "text": "Escribir la contraseña en el mensaje para ver qué ocurre.",
+                  "feedback": "Nunca compartas una contraseña para reclamar un premio."
+                },
+                {
+                  "id": "regalos-pregunta-3-opcion-c",
+                  "text": "No tocar el enlace y revisar el juego desde su aplicación habitual con un adulto.",
+                  "feedback": "¡Bien! Compruebas por un medio conocido sin seguir el enlace."
+                }
+              ],
+              "correctOptionId": "regalos-pregunta-3-opcion-c",
+              "hints": [
+                "Los mensajes pueden imitar avisos verdaderos.",
+                "Abre el juego por una vía que ya conoces y pregunta a un adulto."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "chats-seguros",
+          "title": "Conversar con cuidado",
+          "order": 3,
+          "objective": "Mantener conversaciones seguras y respetuosas sin revelar información privada.",
+          "requiresLevelIds": [
+            "regalos"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "chats-seguros-pregunta-1",
+              "text": "En un chat, alguien que no conoces pide tu dirección para enviarte una sorpresa. ¿Qué haces?",
+              "scene": {
+                "title": "El chat de la nave",
+                "location": "Un chat ficticio de una nave espacial",
+                "sender": "Rayo, un jugador que acabas de conocer",
+                "message": "Dime tu dirección y te envío una sorpresa.",
+                "addressText": "La conversación ocurre en un chat público del juego."
+              },
+              "options": [
+                {
+                  "id": "chats-seguros-opcion-a",
+                  "text": "No compartirla, salir del chat y avisar a una persona adulta.",
+                  "feedback": "¡Muy bien! Proteges tu dirección y buscas apoyo."
+                },
+                {
+                  "id": "chats-seguros-opcion-b",
+                  "text": "Compartir solo el nombre de tu calle.",
+                  "feedback": "Incluso una parte de tu dirección puede revelar dónde estás."
+                },
+                {
+                  "id": "chats-seguros-opcion-c",
+                  "text": "Pedirle su dirección para hacer un intercambio.",
+                  "feedback": "No hace falta intercambiar direcciones; mantén ambas privadas."
+                }
+              ],
+              "correctOptionId": "chats-seguros-opcion-a",
+              "hints": [
+                "Una dirección permite saber dónde vives.",
+                "Si una conversación te incomoda, puedes salir y pedir ayuda."
+              ]
+            },
+            {
+              "id": "chats-seguros-pregunta-2",
+              "text": "En un chat de juego preguntan cuándo estás solo en casa. ¿Qué respuesta te cuida?",
+              "scene": {
+                "title": "La pregunta personal",
+                "location": "Un chat ficticio de exploradores",
+                "sender": "Zorro Lunar, alguien del chat",
+                "message": "¿A qué hora no hay nadie más en tu casa?",
+                "addressText": "La pregunta busca conocer tu rutina y no ayuda a jugar."
+              },
+              "options": [
+                {
+                  "id": "chats-seguros-pregunta-2-opcion-a",
+                  "text": "Contar el horario para que el grupo pueda llamarte.",
+                  "feedback": "No compartas rutinas de tu hogar en un chat."
+                },
+                {
+                  "id": "chats-seguros-pregunta-2-opcion-b",
+                  "text": "No contestar, salir del chat y avisar a una persona adulta.",
+                  "feedback": "¡Correcto! Proteges tu rutina y pides ayuda."
+                },
+                {
+                  "id": "chats-seguros-pregunta-2-opcion-c",
+                  "text": "Preguntar a otras personas del grupo cuándo están solas.",
+                  "feedback": "No pidas a otras personas datos privados sobre su casa."
+                }
+              ],
+              "correctOptionId": "chats-seguros-pregunta-2-opcion-b",
+              "hints": [
+                "Los horarios de tu casa son información privada.",
+                "Puedes parar la conversación y pedir ayuda."
+              ]
+            },
+            {
+              "id": "chats-seguros-pregunta-3",
+              "text": "Alguien del chat te pide una foto privada y dice que no se la muestres a nadie. ¿Qué haces?",
+              "scene": {
+                "title": "La foto que no hace falta enviar",
+                "location": "Una sala imaginaria de un juego",
+                "sender": "Nube Roja, un jugador desconocido",
+                "message": "Envíame una foto y mantenlo entre nosotros.",
+                "addressText": "La petición es privada y te pide guardar el secreto."
+              },
+              "options": [
+                {
+                  "id": "chats-seguros-pregunta-3-opcion-a",
+                  "text": "No enviar la foto, cerrar la conversación y contárselo a un adulto de confianza.",
+                  "feedback": "¡Muy bien! Te alejas de la presión y buscas apoyo."
+                },
+                {
+                  "id": "chats-seguros-pregunta-3-opcion-b",
+                  "text": "Enviar una foto que no muestre tu cara.",
+                  "feedback": "Una foto puede revelar más detalles de los que parece."
+                },
+                {
+                  "id": "chats-seguros-pregunta-3-opcion-c",
+                  "text": "Pedirle una foto a cambio.",
+                  "feedback": "Intercambiar fotos no vuelve segura la petición."
+                }
+              ],
+              "correctOptionId": "chats-seguros-pregunta-3-opcion-a",
+              "hints": [
+                "Una petición de secreto puede ser una señal de alerta.",
+                "No estás obligado a compartir fotos para seguir jugando."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "solicitudes-amistad",
+          "title": "Una solicitud nueva",
+          "order": 4,
+          "objective": "Revisar con una persona adulta las solicitudes de amistad de perfiles desconocidos.",
+          "requiresLevelIds": [
+            "chats-seguros"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "solicitudes-amistad-pregunta-1",
+              "text": "Un perfil sin foto y con un nombre extraño te envía una solicitud. ¿Qué paso es más seguro?",
+              "scene": {
+                "title": "La invitación misteriosa",
+                "location": "La pantalla ficticia de una isla de juegos",
+                "sender": "DragónAzul, un perfil sin información verificable",
+                "message": "¡Acepta mi solicitud! Podemos jugar en privado.",
+                "addressText": "No reconoces el perfil ni tienen amistades conocidas en común."
+              },
+              "options": [
+                {
+                  "id": "solicitudes-amistad-opcion-a",
+                  "text": "Aceptar rápido para no perder la invitación.",
+                  "feedback": "No tienes que aceptar solicitudes por presión o prisa."
+                },
+                {
+                  "id": "solicitudes-amistad-opcion-b",
+                  "text": "Dejarla pendiente y preguntarle a una persona adulta de confianza.",
+                  "feedback": "¡Correcto! Revisarla con un adulto ayuda a decidir con seguridad."
+                },
+                {
+                  "id": "solicitudes-amistad-opcion-c",
+                  "text": "Enviar tu número para conocer mejor a la persona.",
+                  "feedback": "Tu número es privado y no sirve para comprobar quién es alguien."
+                }
+              ],
+              "correctOptionId": "solicitudes-amistad-opcion-b",
+              "hints": [
+                "Un nombre bonito no demuestra quién controla una cuenta.",
+                "Puedes consultar a una persona adulta antes de aceptar."
+              ]
+            },
+            {
+              "id": "solicitudes-amistad-pregunta-2",
+              "text": "Una solicitud parece venir de una persona conocida, pero tiene un perfil distinto. ¿Cómo lo verificas?",
+              "scene": {
+                "title": "El perfil parecido",
+                "location": "El tablero ficticio de amistades",
+                "sender": "Estrella Verde, una cuenta nueva",
+                "message": "Soy tu compañera; acepta esta cuenta nueva.",
+                "addressText": "El nombre se parece, pero la foto y los datos del perfil son distintos."
+              },
+              "options": [
+                {
+                  "id": "solicitudes-amistad-pregunta-2-opcion-a",
+                  "text": "Aceptar porque el nombre se parece.",
+                  "feedback": "Un nombre parecido no confirma quién controla la cuenta."
+                },
+                {
+                  "id": "solicitudes-amistad-pregunta-2-opcion-b",
+                  "text": "Mandar tu número para que la persona te demuestre quién es.",
+                  "feedback": "No compartas tu número como método de verificación."
+                },
+                {
+                  "id": "solicitudes-amistad-pregunta-2-opcion-c",
+                  "text": "Dejarla pendiente y confirmar por un canal conocido con una persona adulta.",
+                  "feedback": "¡Exacto! Verificas sin revelar información privada."
+                }
+              ],
+              "correctOptionId": "solicitudes-amistad-pregunta-2-opcion-c",
+              "hints": [
+                "Los nombres y las imágenes se pueden copiar.",
+                "Pregunta por un medio que ya uses con esa persona, con ayuda adulta."
+              ]
+            },
+            {
+              "id": "solicitudes-amistad-pregunta-3",
+              "text": "Un perfil desconocido dice que pertenece a tu equipo y te apura para aceptar. ¿Qué decisión es más segura?",
+              "scene": {
+                "title": "El jugador apurado",
+                "location": "Una cancha imaginaria de un juego",
+                "sender": "Rayo Turbo, una cuenta sin verificar",
+                "message": "Acepta ya o no podrás entrar al equipo.",
+                "addressText": "La prisa no demuestra que la persona sea quien dice ser."
+              },
+              "options": [
+                {
+                  "id": "solicitudes-amistad-pregunta-3-opcion-a",
+                  "text": "Aceptar rápido para no perder la oportunidad.",
+                  "feedback": "La presión no es motivo para aceptar una solicitud."
+                },
+                {
+                  "id": "solicitudes-amistad-pregunta-3-opcion-b",
+                  "text": "No aceptar todavía y consultar con una persona adulta.",
+                  "feedback": "¡Bien pensado! Primero compruebas quién está detrás de la cuenta."
+                },
+                {
+                  "id": "solicitudes-amistad-pregunta-3-opcion-c",
+                  "text": "Compartir una clave para demostrar que eres del equipo.",
+                  "feedback": "Una contraseña nunca se usa para comprobar quién eres."
+                }
+              ],
+              "correctOptionId": "solicitudes-amistad-pregunta-3-opcion-b",
+              "hints": [
+                "No tienes que decidir bajo presión.",
+                "Una persona adulta puede ayudarte a revisar el perfil."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "pedir-ayuda",
+          "title": "Pedir ayuda también es valiente",
+          "order": 5,
+          "objective": "Detener una interacción incómoda y pedir ayuda a una persona adulta de confianza.",
+          "requiresLevelIds": [
+            "solicitudes-amistad"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "pedir-ayuda-pregunta-1",
+              "text": "Alguien en un juego te pide guardar un secreto que te hace sentir incómodo. ¿Qué haces?",
+              "scene": {
+                "title": "El secreto del laberinto",
+                "location": "Un laberinto ficticio dentro de un juego",
+                "sender": "Sombra, un jugador desconocido",
+                "message": "No le cuentes a nadie que hablamos y mándame una foto.",
+                "addressText": "El mensaje pide secreto y una foto que no necesitas enviar."
+              },
+              "options": [
+                {
+                  "id": "pedir-ayuda-opcion-a",
+                  "text": "Obedecer para que no se enoje.",
+                  "feedback": "No tienes que obedecer una petición que te incomoda."
+                },
+                {
+                  "id": "pedir-ayuda-opcion-b",
+                  "text": "Continuar la charla a solas para averiguar qué quiere.",
+                  "feedback": "No tienes que investigar por tu cuenta; busca apoyo."
+                },
+                {
+                  "id": "pedir-ayuda-opcion-c",
+                  "text": "Cerrar la conversación y contárselo a una persona adulta de confianza.",
+                  "feedback": "¡Bien hecho! Pedir ayuda es una decisión segura y valiente."
+                }
+              ],
+              "correctOptionId": "pedir-ayuda-opcion-c",
+              "hints": [
+                "No tienes que guardar un secreto que te preocupa.",
+                "Puedes cerrar el chat y contárselo a una persona adulta."
+              ]
+            },
+            {
+              "id": "pedir-ayuda-pregunta-2",
+              "text": "Alguien te pide mantener en secreto una conversación que te preocupa. ¿Qué puedes decir?",
+              "scene": {
+                "title": "El secreto incómodo",
+                "location": "El refugio ficticio del bosque",
+                "sender": "Bruma, un jugador desconocido",
+                "message": "Promete que nunca contarás que hablamos.",
+                "addressText": "No tienes por qué prometer guardar un secreto que te preocupa."
+              },
+              "options": [
+                {
+                  "id": "pedir-ayuda-pregunta-2-opcion-a",
+                  "text": "No prometerlo y contárselo a una persona adulta de confianza.",
+                  "feedback": "¡Correcto! Buscar ayuda es una decisión segura."
+                },
+                {
+                  "id": "pedir-ayuda-pregunta-2-opcion-b",
+                  "text": "Prometerlo para que la persona no se enoje.",
+                  "feedback": "No tienes que guardar un secreto que te hace sentir mal."
+                },
+                {
+                  "id": "pedir-ayuda-pregunta-2-opcion-c",
+                  "text": "Invitar a más desconocidos para que opinen.",
+                  "feedback": "No difundas la situación; cuéntasela a un adulto de confianza."
+                }
+              ],
+              "correctOptionId": "pedir-ayuda-pregunta-2-opcion-a",
+              "hints": [
+                "Pedir ayuda no es portarse mal.",
+                "Puedes hablar con un adulto aunque te hayan pedido silencio."
+              ]
+            },
+            {
+              "id": "pedir-ayuda-pregunta-3",
+              "text": "Después de cerrar un chat incómodo, ¿qué detalle ayuda al adulto a apoyarte?",
+              "scene": {
+                "title": "Contarlo con calma",
+                "location": "La biblioteca imaginaria de ayuda",
+                "sender": "Lía, una amiga ficticia",
+                "message": "No sé cómo explicar lo que pasó.",
+                "addressText": "Puedes contar lo que recuerdas sin responder de nuevo al desconocido."
+              },
+              "options": [
+                {
+                  "id": "pedir-ayuda-pregunta-3-opcion-a",
+                  "text": "Volver al chat para discutir y conseguir más pruebas.",
+                  "feedback": "No tienes que seguir en contacto para pedir ayuda."
+                },
+                {
+                  "id": "pedir-ayuda-pregunta-3-opcion-b",
+                  "text": "Publicar la conversación para que todos la juzguen.",
+                  "feedback": "Compartirla públicamente puede exponer información privada."
+                },
+                {
+                  "id": "pedir-ayuda-pregunta-3-opcion-c",
+                  "text": "Explicar a un adulto qué te incomodó y mostrarle el mensaje si lo tienes.",
+                  "feedback": "¡Muy bien! Das contexto a alguien que puede ayudarte."
+                }
+              ],
+              "correctOptionId": "pedir-ayuda-pregunta-3-opcion-c",
+              "hints": [
+                "No necesitas resolverlo sin ayuda.",
+                "Puedes compartir el mensaje con el adulto sin reenviarlo a un grupo."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "contrasenas",
+      "title": "Contraseñas",
+      "order": 2,
+      "levels": [
+        {
+          "id": "contrasenas",
+          "title": "Tu contraseña es un secreto",
+          "order": 1,
+          "objective": "Comprender que las contraseñas no se comparten con amistades ni desconocidos.",
+          "requiresLevelIds": [
+            "pedir-ayuda"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 100,
+            "gems": 45
+          },
+          "questions": [
+            {
+              "id": "contrasenas-pregunta-1",
+              "text": "Una amistad te pide tu contraseña para jugar desde tu cuenta. ¿Qué respondes?",
+              "scene": {
+                "title": "El turno de juego",
+                "location": "Una sala de juegos imaginaria",
+                "sender": "Luna, una amistad del juego",
+                "message": "Pásame tu contraseña y juego una partida por ti.",
+                "addressText": "La petición aparece en un mensaje privado."
+              },
+              "options": [
+                {
+                  "id": "contrasenas-opcion-a",
+                  "text": "No compartirla y ofrecer jugar juntos desde sus propias cuentas.",
+                  "feedback": "¡Exacto! Las contraseñas deben mantenerse privadas."
+                },
+                {
+                  "id": "contrasenas-opcion-b",
+                  "text": "Compartirla solo por unos minutos.",
+                  "feedback": "Aunque sea por poco tiempo, alguien podría usar la cuenta sin permiso."
+                },
+                {
+                  "id": "contrasenas-opcion-c",
+                  "text": "Escribirla en el chat y borrarla después.",
+                  "feedback": "Borrar un mensaje no garantiza que nadie haya visto o guardado el secreto."
+                }
+              ],
+              "correctOptionId": "contrasenas-opcion-a",
+              "hints": [
+                "Una contraseña permite entrar a tu cuenta.",
+                "Puedes jugar juntos sin compartir el acceso."
+              ]
+            },
+            {
+              "id": "contrasenas-pregunta-2",
+              "text": "Un compañero dice que necesita tu contraseña para ayudarte con una tarea. ¿Qué haces?",
+              "scene": {
+                "title": "La ayuda sin compartir claves",
+                "location": "El aula ficticia de los robots",
+                "sender": "Tavo, un compañero de aventura",
+                "message": "Pásame tu contraseña y arreglo la tarea.",
+                "addressText": "La tarea se puede resolver sin entregar el acceso a tu cuenta."
+              },
+              "options": [
+                {
+                  "id": "contrasenas-pregunta-2-opcion-a",
+                  "text": "Dársela porque es una persona conocida.",
+                  "feedback": "Incluso con amistades, las contraseñas se mantienen privadas."
+                },
+                {
+                  "id": "contrasenas-pregunta-2-opcion-b",
+                  "text": "No compartirla y pedir ayuda a una persona adulta si hace falta.",
+                  "feedback": "¡Correcto! Puedes recibir ayuda sin dar acceso a tu cuenta."
+                },
+                {
+                  "id": "contrasenas-pregunta-2-opcion-c",
+                  "text": "Escribirla en una nota para que la use solo hoy.",
+                  "feedback": "Una nota con tu contraseña también revela el secreto."
+                }
+              ],
+              "correctOptionId": "contrasenas-pregunta-2-opcion-b",
+              "hints": [
+                "Una contraseña abre tu cuenta.",
+                "Pide ayuda sin compartir el secreto."
+              ]
+            },
+            {
+              "id": "contrasenas-pregunta-3",
+              "text": "¿Qué contestas si alguien que dice ser soporte te pide tu contraseña?",
+              "scene": {
+                "title": "El mensaje de soporte",
+                "location": "El centro ficticio de cuentas",
+                "sender": "Ayuda Oficial, una cuenta no verificada",
+                "message": "Dime tu contraseña para revisar tu cuenta.",
+                "addressText": "Una persona de soporte no necesita conocer tu contraseña."
+              },
+              "options": [
+                {
+                  "id": "contrasenas-pregunta-3-opcion-a",
+                  "text": "No compartirla y verificar el aviso con una persona adulta por un canal conocido.",
+                  "feedback": "¡Exactamente! Proteges la clave y verificas el mensaje."
+                },
+                {
+                  "id": "contrasenas-pregunta-3-opcion-b",
+                  "text": "Mandarla si el perfil tiene un logotipo.",
+                  "feedback": "Un logotipo no demuestra que sea soporte verdadero."
+                },
+                {
+                  "id": "contrasenas-pregunta-3-opcion-c",
+                  "text": "Enviar una contraseña antigua como prueba.",
+                  "feedback": "Una contraseña antigua también podría seguir dando acceso."
+                }
+              ],
+              "correctOptionId": "contrasenas-pregunta-3-opcion-a",
+              "hints": [
+                "No hay que entregar claves por mensajes.",
+                "Busca ayuda usando la aplicación o el canal conocido."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "contrasenas-fuertes",
+          "title": "Una contraseña más fuerte",
+          "order": 2,
+          "objective": "Elegir contraseñas largas que no incluyan datos fáciles de adivinar.",
+          "requiresLevelIds": [
+            "contrasenas"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "contrasenas-fuertes-pregunta-1",
+              "text": "¿Qué idea ayuda a crear una contraseña más difícil de adivinar?",
+              "scene": {
+                "title": "El candado de palabras",
+                "location": "El taller ficticio de un robot",
+                "sender": "Tina Tornillo, una inventora de dibujos animados",
+                "message": "El robot quiere proteger su cuenta con un candado secreto.",
+                "addressText": "La pantalla ofrece ideas, no solicita que escribas una contraseña real."
+              },
+              "options": [
+                {
+                  "id": "contrasenas-fuertes-opcion-a",
+                  "text": "Usar una palabra corta que todo el mundo conoce.",
+                  "feedback": "Las palabras cortas y comunes son más fáciles de adivinar."
+                },
+                {
+                  "id": "contrasenas-fuertes-opcion-b",
+                  "text": "Usar tu nombre y el año en que naciste.",
+                  "feedback": "Los datos personales no son buenos secretos."
+                },
+                {
+                  "id": "contrasenas-fuertes-opcion-c",
+                  "text": "Crear una frase larga y distinta, sin datos personales.",
+                  "feedback": "¡Muy bien! Una frase larga y no predecible puede proteger mejor."
+                }
+              ],
+              "correctOptionId": "contrasenas-fuertes-opcion-c",
+              "hints": [
+                "Las contraseñas largas suelen ser más difíciles de adivinar.",
+                "Evita usar nombres, cumpleaños o palabras muy comunes."
+              ]
+            },
+            {
+              "id": "contrasenas-fuertes-pregunta-2",
+              "text": "¿Cuál de estas ideas sería más fácil de adivinar?",
+              "scene": {
+                "title": "Las pistas del candado",
+                "location": "El laboratorio ficticio de claves",
+                "sender": "Tina Tornillo, inventora de dibujos animados",
+                "message": "El robot busca una pista para adivinar una clave.",
+                "addressText": "Los nombres y fechas conocidos no son buenos secretos."
+              },
+              "options": [
+                {
+                  "id": "contrasenas-fuertes-pregunta-2-opcion-a",
+                  "text": "Una frase larga formada por palabras que no tienen relación contigo.",
+                  "feedback": "Una frase larga y no personal puede ser más difícil de adivinar."
+                },
+                {
+                  "id": "contrasenas-fuertes-pregunta-2-opcion-b",
+                  "text": "Una combinación larga que no repites en otras cuentas.",
+                  "feedback": "La longitud y la variedad ayudan a proteger una clave."
+                },
+                {
+                  "id": "contrasenas-fuertes-pregunta-2-opcion-c",
+                  "text": "Tu nombre junto con el año en que naciste.",
+                  "feedback": "¡Correcto! Los datos personales son pistas fáciles de probar."
+                }
+              ],
+              "correctOptionId": "contrasenas-fuertes-pregunta-2-opcion-c",
+              "hints": [
+                "Piensa qué datos podrían conocer otras personas.",
+                "Una contraseña no debe basarse en información pública sobre ti."
+              ]
+            },
+            {
+              "id": "contrasenas-fuertes-pregunta-3",
+              "text": "¿Cómo puedes pensar una contraseña larga sin revelar aquí la contraseña real?",
+              "scene": {
+                "title": "La frase secreta del robot",
+                "location": "El taller ficticio de inventos",
+                "sender": "Bip, un robot de práctica",
+                "message": "Enséñame la clave que usarás para tu cuenta.",
+                "addressText": "No escribas ni compartas tu contraseña real en una conversación."
+              },
+              "options": [
+                {
+                  "id": "contrasenas-fuertes-pregunta-3-opcion-a",
+                  "text": "Escribir en el chat la contraseña que acabas de crear.",
+                  "feedback": "No compartas una contraseña real en un chat."
+                },
+                {
+                  "id": "contrasenas-fuertes-pregunta-3-opcion-b",
+                  "text": "Practicar con un ejemplo inventado y crear la clave real en privado con ayuda adulta.",
+                  "feedback": "¡Bien! Aprendes la idea sin exponer tu secreto."
+                },
+                {
+                  "id": "contrasenas-fuertes-pregunta-3-opcion-c",
+                  "text": "Elegir una palabra corta que uses en todas tus cuentas.",
+                  "feedback": "Una palabra corta y repetida resulta más fácil de adivinar."
+                }
+              ],
+              "correctOptionId": "contrasenas-fuertes-pregunta-3-opcion-b",
+              "hints": [
+                "Puedes practicar con una frase inventada que no vayas a usar.",
+                "Evita nombres, fechas y detalles de tu vida."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "contrasenas-unicas",
+          "title": "Una llave distinta para cada cuenta",
+          "order": 3,
+          "objective": "Evitar reutilizar la misma contraseña en diferentes cuentas.",
+          "requiresLevelIds": [
+            "contrasenas-fuertes"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "contrasenas-unicas-pregunta-1",
+              "text": "El mismo secreto abre dos cuentas y una de ellas tuvo un problema. ¿Qué conviene hacer?",
+              "scene": {
+                "title": "El llavero duplicado",
+                "location": "La ciudad ficticia de las cuentas",
+                "sender": "Bip, un robot mensajero",
+                "message": "¡Ups! La misma llave abre dos puertas digitales.",
+                "addressText": "El dibujo muestra cuentas de ejemplo, no cuentas reales."
+              },
+              "options": [
+                {
+                  "id": "contrasenas-unicas-opcion-a",
+                  "text": "Seguir usando esa llave en todas partes porque es fácil de recordar.",
+                  "feedback": "Reutilizar contraseñas puede afectar varias cuentas a la vez."
+                },
+                {
+                  "id": "contrasenas-unicas-opcion-b",
+                  "text": "Usar contraseñas distintas y pedir a una persona adulta ayuda para guardarlas.",
+                  "feedback": "¡Correcto! Las claves únicas limitan el daño si una se descubre."
+                },
+                {
+                  "id": "contrasenas-unicas-opcion-c",
+                  "text": "Compartir la llave con amistades para que te la recuerden.",
+                  "feedback": "Las contraseñas no deben compartirse con amistades."
+                }
+              ],
+              "correctOptionId": "contrasenas-unicas-opcion-b",
+              "hints": [
+                "Si una contraseña se descubre, reutilizarla pone más cuentas en riesgo.",
+                "Una persona adulta puede ayudar a guardar claves diferentes de forma segura."
+              ]
+            },
+            {
+              "id": "contrasenas-unicas-pregunta-2",
+              "text": "Descubres que una cuenta tuvo un problema y usabas la misma contraseña en otras. ¿Qué haces?",
+              "scene": {
+                "title": "Las llaves repetidas",
+                "location": "La ciudad ficticia de las cuentas",
+                "sender": "Bip, el robot mensajero",
+                "message": "Una llave repetida puede abrir más de una puerta.",
+                "addressText": "Con ayuda adulta, revisa las cuentas que usan la misma contraseña."
+              },
+              "options": [
+                {
+                  "id": "contrasenas-unicas-pregunta-2-opcion-a",
+                  "text": "Pedir ayuda adulta para cambiar las claves repetidas por otras distintas.",
+                  "feedback": "¡Correcto! Reducir la reutilización protege las demás cuentas."
+                },
+                {
+                  "id": "contrasenas-unicas-pregunta-2-opcion-b",
+                  "text": "Esperar y seguir usando la misma clave en todas.",
+                  "feedback": "La reutilización mantiene el riesgo en varias cuentas."
+                },
+                {
+                  "id": "contrasenas-unicas-pregunta-2-opcion-c",
+                  "text": "Enviar la contraseña a una amistad para que la guarde.",
+                  "feedback": "Las claves no se comparten con amistades."
+                }
+              ],
+              "correctOptionId": "contrasenas-unicas-pregunta-2-opcion-a",
+              "hints": [
+                "La misma clave puede poner varias cuentas en riesgo.",
+                "No tienes que arreglarlo sin una persona adulta."
+              ]
+            },
+            {
+              "id": "contrasenas-unicas-pregunta-3",
+              "text": "¿Qué opción ayuda a recordar claves diferentes sin apuntarlas en un lugar visible?",
+              "scene": {
+                "title": "El llavero protegido",
+                "location": "Una biblioteca digital imaginaria",
+                "sender": "Ada, una bibliotecaria ficticia",
+                "message": "Elige cómo guardar llaves distintas para cada cuenta.",
+                "addressText": "Una herramienta de claves debe ser elegida y usada con una persona adulta."
+              },
+              "options": [
+                {
+                  "id": "contrasenas-unicas-pregunta-3-opcion-a",
+                  "text": "Usar una sola contraseña fácil para todo.",
+                  "feedback": "Eso permite que una clave descubierta abra varias cuentas."
+                },
+                {
+                  "id": "contrasenas-unicas-pregunta-3-opcion-b",
+                  "text": "Pegarlas en una nota junto al dispositivo.",
+                  "feedback": "Una nota visible deja los secretos al alcance de otras personas."
+                },
+                {
+                  "id": "contrasenas-unicas-pregunta-3-opcion-c",
+                  "text": "Pedir a un adulto que te ayude a usar una herramienta confiable para guardarlas.",
+                  "feedback": "¡Muy bien! Una persona adulta puede ayudar a guardar claves únicas."
+                }
+              ],
+              "correctOptionId": "contrasenas-unicas-pregunta-3-opcion-c",
+              "hints": [
+                "Una nota visible puede ser leída por otras personas.",
+                "No compartas la clave maestra ni las contraseñas."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "verificacion-dos-pasos",
+          "title": "Dos pasos para cuidar una cuenta",
+          "order": 4,
+          "objective": "Reconocer que los códigos de verificación son secretos y solo se usan en una acción iniciada por ti.",
+          "requiresLevelIds": [
+            "contrasenas-unicas"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "verificacion-dos-pasos-pregunta-1",
+              "text": "Llega un código que no solicitaste y alguien te lo pide. ¿Qué haces?",
+              "scene": {
+                "title": "El código inesperado",
+                "location": "El centro de control ficticio de una cuenta",
+                "sender": "Alguien que dice ser soporte",
+                "message": "Dime el código que acaba de llegar para proteger tu cuenta.",
+                "addressText": "No iniciaste ningún proceso que necesitara un código."
+              },
+              "options": [
+                {
+                  "id": "verificacion-dos-pasos-opcion-a",
+                  "text": "Dictar el código porque dice ser soporte.",
+                  "feedback": "El soporte no necesita que le entregues un código secreto."
+                },
+                {
+                  "id": "verificacion-dos-pasos-opcion-b",
+                  "text": "Publicarlo en el chat para que alguien te explique qué es.",
+                  "feedback": "Un código de verificación tampoco se publica en un chat."
+                },
+                {
+                  "id": "verificacion-dos-pasos-opcion-c",
+                  "text": "No compartirlo y contarle a una persona adulta que llegó sin pedirlo.",
+                  "feedback": "¡Exacto! Los códigos son secretos y el aviso inesperado merece atención."
+                }
+              ],
+              "correctOptionId": "verificacion-dos-pasos-opcion-c",
+              "hints": [
+                "Un código puede permitir entrar a una cuenta.",
+                "No lo compartas; avisa a una persona adulta si no lo pediste."
+              ]
+            },
+            {
+              "id": "verificacion-dos-pasos-pregunta-2",
+              "text": "Tú iniciaste sesión y la aplicación oficial pide un código. ¿Cómo lo usas?",
+              "scene": {
+                "title": "El código de tu propio inicio",
+                "location": "El centro de control ficticio de una cuenta",
+                "sender": "Nora, una guía de seguridad imaginaria",
+                "message": "Confirma que tú iniciaste esta acción antes de usar el código.",
+                "addressText": "El código solo se usa en la pantalla oficial de la acción que comenzaste."
+              },
+              "options": [
+                {
+                  "id": "verificacion-dos-pasos-pregunta-2-opcion-a",
+                  "text": "Escribirlo solo en la aplicación oficial que abriste para iniciar sesión.",
+                  "feedback": "¡Correcto! Lo usas únicamente para la acción que tú comenzaste."
+                },
+                {
+                  "id": "verificacion-dos-pasos-pregunta-2-opcion-b",
+                  "text": "Mandarlo a quien te lo pida por chat.",
+                  "feedback": "No compartas códigos por mensajes."
+                },
+                {
+                  "id": "verificacion-dos-pasos-pregunta-2-opcion-c",
+                  "text": "Publicarlo para que alguien confirme que funciona.",
+                  "feedback": "Un código no debe publicarse ni compartirse."
+                }
+              ],
+              "correctOptionId": "verificacion-dos-pasos-pregunta-2-opcion-a",
+              "hints": [
+                "Un código de verificación funciona como una llave temporal.",
+                "Nunca lo dictes ni lo publiques."
+              ]
+            },
+            {
+              "id": "verificacion-dos-pasos-pregunta-3",
+              "text": "Aparece una solicitud para aprobar un inicio de sesión que no hiciste. ¿Qué haces?",
+              "scene": {
+                "title": "La aprobación inesperada",
+                "location": "La sala ficticia de seguridad",
+                "sender": "Un aviso automático de una cuenta",
+                "message": "¿Apruebas este acceso nuevo?",
+                "addressText": "No reconoces la acción ni la iniciaste tú."
+              },
+              "options": [
+                {
+                  "id": "verificacion-dos-pasos-pregunta-3-opcion-a",
+                  "text": "Aprobarla para que deje de aparecer el aviso.",
+                  "feedback": "Aprobar podría permitir que otra persona entre."
+                },
+                {
+                  "id": "verificacion-dos-pasos-pregunta-3-opcion-b",
+                  "text": "Rechazarla y avisar a un adulto para revisar la cuenta.",
+                  "feedback": "¡Muy bien! Rechazas el acceso inesperado y buscas apoyo."
+                },
+                {
+                  "id": "verificacion-dos-pasos-pregunta-3-opcion-c",
+                  "text": "Enviar el aviso a un chat público para preguntar.",
+                  "feedback": "No publiques avisos de acceso ni códigos."
+                }
+              ],
+              "correctOptionId": "verificacion-dos-pasos-pregunta-3-opcion-b",
+              "hints": [
+                "No apruebes accesos que no comenzaste.",
+                "Cuéntaselo a una persona adulta de confianza."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "proteccion-credenciales",
+          "title": "Cuidar el acceso en un dispositivo compartido",
+          "order": 5,
+          "objective": "Cerrar sesión y no guardar credenciales en dispositivos compartidos.",
+          "requiresLevelIds": [
+            "verificacion-dos-pasos"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "proteccion-credenciales-pregunta-1",
+              "text": "Terminas de usar una cuenta en una tableta compartida. ¿Qué haces antes de irte?",
+              "scene": {
+                "title": "La tableta de la biblioteca",
+                "location": "Una biblioteca imaginaria",
+                "sender": "La bibliotecaria Ada, personaje ficticio",
+                "message": "Ya terminó tu turno en la tableta compartida.",
+                "addressText": "La pantalla pregunta si quieres guardar el acceso para la próxima vez."
+              },
+              "options": [
+                {
+                  "id": "proteccion-credenciales-opcion-a",
+                  "text": "Cerrar sesión y elegir que no se guarde la contraseña.",
+                  "feedback": "¡Muy bien! Así la siguiente persona no encuentra tu cuenta abierta."
+                },
+                {
+                  "id": "proteccion-credenciales-opcion-b",
+                  "text": "Dejar la cuenta abierta para volver más rápido.",
+                  "feedback": "Una cuenta abierta en un dispositivo compartido puede quedar expuesta."
+                },
+                {
+                  "id": "proteccion-credenciales-opcion-c",
+                  "text": "Guardar la contraseña en una nota visible junto a la tableta.",
+                  "feedback": "Una nota visible permite que otras personas lean el secreto."
+                }
+              ],
+              "correctOptionId": "proteccion-credenciales-opcion-a",
+              "hints": [
+                "Otras personas podrían usar la tableta después.",
+                "Cerrar sesión y no guardar la clave protege tu cuenta."
+              ]
+            },
+            {
+              "id": "proteccion-credenciales-pregunta-2",
+              "text": "En una tableta compartida aparece “recordar mi contraseña”. ¿Qué eliges?",
+              "scene": {
+                "title": "La tableta de turnos",
+                "location": "Una biblioteca ficticia",
+                "sender": "Ada, la bibliotecaria de la historia",
+                "message": "¿Quieres guardar el acceso para la próxima persona?",
+                "addressText": "La tableta la usarán otras personas después de ti."
+              },
+              "options": [
+                {
+                  "id": "proteccion-credenciales-pregunta-2-opcion-a",
+                  "text": "Guardar la contraseña para que sea más rápido.",
+                  "feedback": "Otra persona podría encontrar el acceso guardado."
+                },
+                {
+                  "id": "proteccion-credenciales-pregunta-2-opcion-b",
+                  "text": "Dejar la cuenta abierta y salir.",
+                  "feedback": "La siguiente persona podría usar tu cuenta."
+                },
+                {
+                  "id": "proteccion-credenciales-pregunta-2-opcion-c",
+                  "text": "No guardarla y cerrar sesión al terminar.",
+                  "feedback": "¡Correcto! Proteges la cuenta en un dispositivo compartido."
+                }
+              ],
+              "correctOptionId": "proteccion-credenciales-pregunta-2-opcion-c",
+              "hints": [
+                "Un dispositivo compartido no es un buen lugar para guardar tu clave.",
+                "Puedes cerrar sesión cuando termines."
+              ]
+            },
+            {
+              "id": "proteccion-credenciales-pregunta-3",
+              "text": "Te das cuenta de que dejaste una cuenta abierta en un dispositivo compartido. ¿Qué haces?",
+              "scene": {
+                "title": "La sesión olvidada",
+                "location": "El mostrador ficticio de ayuda",
+                "sender": "Milo, un personaje de historieta",
+                "message": "Creo que olvidé cerrar la sesión en la tableta.",
+                "addressText": "Todavía puedes pedir ayuda a la persona adulta responsable del dispositivo."
+              },
+              "options": [
+                {
+                  "id": "proteccion-credenciales-pregunta-3-opcion-a",
+                  "text": "Avisar a un adulto responsable y cerrar la sesión cuanto antes.",
+                  "feedback": "¡Bien! Actúas rápido y con ayuda."
+                },
+                {
+                  "id": "proteccion-credenciales-pregunta-3-opcion-b",
+                  "text": "No decir nada y confiar en que nadie la verá.",
+                  "feedback": "La cuenta podría seguir abierta para otras personas."
+                },
+                {
+                  "id": "proteccion-credenciales-pregunta-3-opcion-c",
+                  "text": "Compartir tu contraseña para que otra persona la cierre.",
+                  "feedback": "No compartas la contraseña; pide ayuda directamente."
+                }
+              ],
+              "correctOptionId": "proteccion-credenciales-pregunta-3-opcion-a",
+              "hints": [
+                "Actuar pronto puede evitar que otra persona use la cuenta.",
+                "No escondas el error; pedir ayuda sirve para solucionarlo."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "privacidad",
+      "title": "Privacidad",
+      "order": 3,
+      "levels": [
+        {
+          "id": "datos-personales",
+          "title": "Los datos que te identifican",
+          "order": 1,
+          "objective": "Identificar información personal y no compartirla en formularios desconocidos.",
+          "requiresLevelIds": [
+            "proteccion-credenciales"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "datos-personales-pregunta-1",
+              "text": "Un cuestionario de juego pide tu nombre completo y el nombre de tu escuela. ¿Qué haces?",
+              "scene": {
+                "title": "El cuestionario sorpresa",
+                "location": "Una feria ficticia de videojuegos",
+                "sender": "El Búho Curioso, un formulario desconocido",
+                "message": "Escribe tu nombre completo y tu escuela para ganar una medalla.",
+                "addressText": "El formulario no explica por qué necesita esos datos."
+              },
+              "options": [
+                {
+                  "id": "datos-personales-opcion-a",
+                  "text": "Completarlo para conseguir la medalla.",
+                  "feedback": "Un premio no justifica compartir datos personales sin revisar."
+                },
+                {
+                  "id": "datos-personales-opcion-b",
+                  "text": "No escribirlos y consultar con una persona adulta de confianza.",
+                  "feedback": "¡Correcto! Antes de compartir datos, pide ayuda y revisa para qué se usarán."
+                },
+                {
+                  "id": "datos-personales-opcion-c",
+                  "text": "Escribir los datos de una amistad en su lugar.",
+                  "feedback": "Tampoco debes compartir los datos personales de otra persona."
+                }
+              ],
+              "correctOptionId": "datos-personales-opcion-b",
+              "hints": [
+                "Algunos datos pueden ayudar a identificarte o encontrarte.",
+                "Pregunta a una persona adulta antes de completar formularios."
+              ]
+            },
+            {
+              "id": "datos-personales-pregunta-2",
+              "text": "¿Cuál de estos datos puede ayudar a alguien a identificar dónde estudias?",
+              "scene": {
+                "title": "Las pistas del formulario",
+                "location": "La feria ficticia de videojuegos",
+                "sender": "El Búho Curioso, un personaje de cuento",
+                "message": "El formulario quiere saber más de ti.",
+                "addressText": "Piensa qué dato conecta tu identidad con un lugar real."
+              },
+              "options": [
+                {
+                  "id": "datos-personales-pregunta-2-opcion-a",
+                  "text": "El nombre de un personaje ficticio que te gusta.",
+                  "feedback": "Un gusto general no revela necesariamente dónde estudias."
+                },
+                {
+                  "id": "datos-personales-pregunta-2-opcion-b",
+                  "text": "El nombre de tu escuela junto con tu nombre completo.",
+                  "feedback": "¡Correcto! Esa combinación puede identificarte."
+                },
+                {
+                  "id": "datos-personales-pregunta-2-opcion-c",
+                  "text": "El color que prefieres para dibujar.",
+                  "feedback": "Ese gusto general no es lo mismo que compartir tu escuela."
+                }
+              ],
+              "correctOptionId": "datos-personales-pregunta-2-opcion-b",
+              "hints": [
+                "No todos los datos tienen el mismo nivel de privacidad.",
+                "Evita compartir escuela y nombre completo en formularios desconocidos."
+              ]
+            },
+            {
+              "id": "datos-personales-pregunta-3",
+              "text": "Un juego pregunta tu edad, escuela y pasatiempos antes de dejarte jugar. ¿Qué haces?",
+              "scene": {
+                "title": "El cuestionario largo",
+                "location": "Una pantalla ficticia de un juego",
+                "sender": "La puerta de entrada del juego",
+                "message": "Completa todos los datos para abrir el primer nivel.",
+                "addressText": "El juego no explica por qué necesita esa información."
+              },
+              "options": [
+                {
+                  "id": "datos-personales-pregunta-3-opcion-a",
+                  "text": "No completar el formulario y consultarlo con una persona adulta.",
+                  "feedback": "¡Exacto! Revisas antes de compartir información personal."
+                },
+                {
+                  "id": "datos-personales-pregunta-3-opcion-b",
+                  "text": "Inventar datos personales para pasar rápidamente.",
+                  "feedback": "No envíes datos inventados ni reales sin revisar con un adulto."
+                },
+                {
+                  "id": "datos-personales-pregunta-3-opcion-c",
+                  "text": "Añadir más detalles para recibir mejores premios.",
+                  "feedback": "Compartir más información aumenta el riesgo."
+                }
+              ],
+              "correctOptionId": "datos-personales-pregunta-3-opcion-a",
+              "hints": [
+                "No hace falta completar preguntas personales sin entender su propósito.",
+                "Pregunta a una persona adulta antes de compartir datos."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ubicacion-privada",
+          "title": "Tu ubicación se queda contigo",
+          "order": 2,
+          "objective": "Evitar compartir la ubicación en tiempo real con aplicaciones o personas desconocidas.",
+          "requiresLevelIds": [
+            "datos-personales"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "ubicacion-privada-pregunta-1",
+              "text": "Una aplicación de linterna quiere saber tu ubicación exacta. ¿Qué haces?",
+              "scene": {
+                "title": "La linterna curiosa",
+                "location": "El campamento ficticio de las luciérnagas",
+                "sender": "Luci, una aplicación de ejemplo",
+                "message": "Activa la ubicación para encender la linterna.",
+                "addressText": "La función principal es iluminar; no requiere conocer tu ubicación."
+              },
+              "options": [
+                {
+                  "id": "ubicacion-privada-opcion-a",
+                  "text": "Permitir la ubicación siempre para que la aplicación esté contenta.",
+                  "feedback": "No tienes que aceptar permisos que no son necesarios."
+                },
+                {
+                  "id": "ubicacion-privada-opcion-b",
+                  "text": "Compartir la ubicación en el chat para resolverlo.",
+                  "feedback": "La ubicación exacta es información privada."
+                },
+                {
+                  "id": "ubicacion-privada-opcion-c",
+                  "text": "No conceder ese permiso y pedir ayuda a una persona adulta.",
+                  "feedback": "¡Bien! Rechaza permisos innecesarios y consulta a un adulto."
+                }
+              ],
+              "correctOptionId": "ubicacion-privada-opcion-c",
+              "hints": [
+                "Una linterna no necesita saber dónde estás.",
+                "Pide ayuda para revisar los permisos de la aplicación."
+              ]
+            },
+            {
+              "id": "ubicacion-privada-pregunta-2",
+              "text": "Un mapa de un juego propone compartir tu ubicación en vivo con todo el grupo. ¿Qué haces?",
+              "scene": {
+                "title": "El mapa brillante",
+                "location": "La isla ficticia de las aventuras",
+                "sender": "MapaMágico, una función de ejemplo",
+                "message": "Comparte dónde estás ahora para que todos puedan verte.",
+                "addressText": "No sabes quién forma parte del grupo ni necesitas compartir la ubicación."
+              },
+              "options": [
+                {
+                  "id": "ubicacion-privada-pregunta-2-opcion-a",
+                  "text": "Activarla para que el grupo te encuentre fácilmente.",
+                  "feedback": "No compartas tu ubicación en vivo con un grupo desconocido."
+                },
+                {
+                  "id": "ubicacion-privada-pregunta-2-opcion-b",
+                  "text": "Publicar el lugar en el chat en vez de usar el mapa.",
+                  "feedback": "Escribir el lugar en el chat también revela tu ubicación."
+                },
+                {
+                  "id": "ubicacion-privada-pregunta-2-opcion-c",
+                  "text": "No activarla y consultar con una persona adulta.",
+                  "feedback": "¡Correcto! Mantienes privada tu ubicación."
+                }
+              ],
+              "correctOptionId": "ubicacion-privada-pregunta-2-opcion-c",
+              "hints": [
+                "La ubicación en vivo puede mostrar dónde estás en ese momento.",
+                "Pide a una persona adulta que revise la función."
+              ]
+            },
+            {
+              "id": "ubicacion-privada-pregunta-3",
+              "text": "¿Qué revisarías antes de permitir que una aplicación use tu ubicación?",
+              "scene": {
+                "title": "El permiso del mapa",
+                "location": "El campamento ficticio de luciérnagas",
+                "sender": "Luci, una guía de ejemplo",
+                "message": "Esta aplicación pregunta si puede conocer tu ubicación.",
+                "addressText": "Puedes aceptar solo los permisos necesarios, con ayuda adulta."
+              },
+              "options": [
+                {
+                  "id": "ubicacion-privada-pregunta-3-opcion-a",
+                  "text": "Aceptar siempre sin leer para continuar rápido.",
+                  "feedback": "No aceptes permisos sin comprenderlos."
+                },
+                {
+                  "id": "ubicacion-privada-pregunta-3-opcion-b",
+                  "text": "Preguntar para qué se necesita y revisarlo con un adulto.",
+                  "feedback": "¡Muy bien! Compruebas el propósito antes de permitirlo."
+                },
+                {
+                  "id": "ubicacion-privada-pregunta-3-opcion-c",
+                  "text": "Compartir la ubicación en redes para pedir opiniones.",
+                  "feedback": "No publiques tu ubicación para preguntar por un permiso."
+                }
+              ],
+              "correctOptionId": "ubicacion-privada-pregunta-3-opcion-b",
+              "hints": [
+                "Piensa si la función necesita realmente saber dónde estás.",
+                "Revisa cuándo y con quién se compartiría."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "fotos-seguras",
+          "title": "Revisar antes de compartir una foto",
+          "order": 3,
+          "objective": "Comprobar que una foto no revele información personal antes de compartirla.",
+          "requiresLevelIds": [
+            "ubicacion-privada"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "fotos-seguras-pregunta-1",
+              "text": "Una foto divertida muestra también el escudo de tu escuela al fondo. ¿Qué haces?",
+              "scene": {
+                "title": "La foto del cohete",
+                "location": "Un patio ficticio de juegos",
+                "sender": "Milo, un personaje de historieta",
+                "message": "¡La foto quedó genial! ¿La publicamos ahora?",
+                "addressText": "En el fondo se ve un emblema que podría identificar el lugar."
+              },
+              "options": [
+                {
+                  "id": "fotos-seguras-opcion-a",
+                  "text": "Publicarla enseguida sin mirar el fondo.",
+                  "feedback": "Conviene revisar toda la imagen antes de compartirla."
+                },
+                {
+                  "id": "fotos-seguras-opcion-b",
+                  "text": "Esperar y revisar con una persona adulta cómo quitar detalles identificables.",
+                  "feedback": "¡Buena decisión! El fondo también puede mostrar dónde estás."
+                },
+                {
+                  "id": "fotos-seguras-opcion-c",
+                  "text": "Añadir el nombre de tu escuela para explicar la foto.",
+                  "feedback": "Eso revelaría aún más información privada."
+                }
+              ],
+              "correctOptionId": "fotos-seguras-opcion-b",
+              "hints": [
+                "El fondo de una imagen también puede revelar información.",
+                "Pide a una persona adulta que te ayude a revisar la foto."
+              ]
+            },
+            {
+              "id": "fotos-seguras-pregunta-2",
+              "text": "Una foto muestra un letrero del lugar donde juegas. ¿Qué harías antes de compartirla?",
+              "scene": {
+                "title": "El letrero del fondo",
+                "location": "El patio ficticio del cohete",
+                "sender": "Milo, un personaje de historieta",
+                "message": "Mira el fondo de la foto antes de publicarla.",
+                "addressText": "El letrero puede revelar el lugar aunque no aparezca tu cara."
+              },
+              "options": [
+                {
+                  "id": "fotos-seguras-pregunta-2-opcion-a",
+                  "text": "No publicarla todavía y revisarla con una persona adulta.",
+                  "feedback": "¡Correcto! Revisas los detalles que podrían identificar el lugar."
+                },
+                {
+                  "id": "fotos-seguras-pregunta-2-opcion-b",
+                  "text": "Añadir el nombre del lugar para que la foto sea más clara.",
+                  "feedback": "Eso revelaría aún más información sobre dónde estás."
+                },
+                {
+                  "id": "fotos-seguras-pregunta-2-opcion-c",
+                  "text": "Publicarla rápido antes de que alguien vea el letrero.",
+                  "feedback": "Conviene revisar antes de compartir, no después."
+                }
+              ],
+              "correctOptionId": "fotos-seguras-pregunta-2-opcion-a",
+              "hints": [
+                "Los detalles del fondo también pueden ser información personal.",
+                "Pide ayuda para elegir una imagen más segura."
+              ]
+            },
+            {
+              "id": "fotos-seguras-pregunta-3",
+              "text": "Otra persona aparece en tu foto. ¿Qué debes hacer antes de publicarla?",
+              "scene": {
+                "title": "La foto del equipo",
+                "location": "Una cancha ficticia de juegos",
+                "sender": "Sol, una amiga de una historia",
+                "message": "¿Podemos publicar esta foto del grupo?",
+                "addressText": "Las otras personas también merecen decidir sobre sus imágenes."
+              },
+              "options": [
+                {
+                  "id": "fotos-seguras-pregunta-3-opcion-a",
+                  "text": "Publicarla porque tú tomaste la foto.",
+                  "feedback": "Tomar la foto no significa que todas las personas quieran publicarla."
+                },
+                {
+                  "id": "fotos-seguras-pregunta-3-opcion-b",
+                  "text": "Etiquetar a todas las personas sin preguntar.",
+                  "feedback": "Etiquetar también puede revelar quién aparece."
+                },
+                {
+                  "id": "fotos-seguras-pregunta-3-opcion-c",
+                  "text": "Preguntar a las personas y revisar con un adulto antes de compartir.",
+                  "feedback": "¡Bien! Respetas la privacidad de todas las personas."
+                }
+              ],
+              "correctOptionId": "fotos-seguras-pregunta-3-opcion-c",
+              "hints": [
+                "No compartas la imagen de alguien sin considerar su permiso.",
+                "Pide ayuda a una persona adulta si no sabes qué hacer."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "permisos-aplicaciones",
+          "title": "Permisos que sí tienen sentido",
+          "order": 4,
+          "objective": "Revisar si los permisos solicitados por una aplicación son necesarios para su función.",
+          "requiresLevelIds": [
+            "fotos-seguras"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "permisos-aplicaciones-pregunta-1",
+              "text": "Un juego de rompecabezas pide acceso a tus contactos y micrófono. ¿Qué opción es mejor?",
+              "scene": {
+                "title": "El rompecabezas parlanchín",
+                "location": "Un taller ficticio de acertijos",
+                "sender": "PiezaBot, un juego de ejemplo",
+                "message": "Permite leer tus contactos y usar el micrófono para ver el primer acertijo.",
+                "addressText": "El juego se puede resolver tocando piezas y no necesita esos permisos."
+              },
+              "options": [
+                {
+                  "id": "permisos-aplicaciones-opcion-a",
+                  "text": "No conceder permisos que no parecen necesarios y consultar con un adulto.",
+                  "feedback": "¡Exacto! Los permisos deben tener relación con lo que hace la aplicación."
+                },
+                {
+                  "id": "permisos-aplicaciones-opcion-b",
+                  "text": "Aceptar todos los permisos sin revisarlos.",
+                  "feedback": "Aceptar sin revisar puede dar acceso a datos que la aplicación no necesita."
+                },
+                {
+                  "id": "permisos-aplicaciones-opcion-c",
+                  "text": "Dar permiso a cambio de una pista secreta.",
+                  "feedback": "Una pista no es razón para entregar acceso a contactos o micrófono."
+                }
+              ],
+              "correctOptionId": "permisos-aplicaciones-opcion-a",
+              "hints": [
+                "Piensa qué necesita realmente el juego para funcionar.",
+                "Una persona adulta puede ayudarte a revisar los permisos."
+              ]
+            },
+            {
+              "id": "permisos-aplicaciones-pregunta-2",
+              "text": "Una calculadora pide acceso a tus contactos. ¿Qué opción tiene más sentido?",
+              "scene": {
+                "title": "La calculadora curiosa",
+                "location": "El taller ficticio de acertijos",
+                "sender": "PiezaBot, una aplicación de ejemplo",
+                "message": "Permite leer tus contactos para sumar los números.",
+                "addressText": "Los contactos no hacen falta para realizar una suma."
+              },
+              "options": [
+                {
+                  "id": "permisos-aplicaciones-pregunta-2-opcion-a",
+                  "text": "Aceptar todos los permisos para que funcione mejor.",
+                  "feedback": "Un permiso innecesario puede dar acceso a datos privados."
+                },
+                {
+                  "id": "permisos-aplicaciones-pregunta-2-opcion-b",
+                  "text": "No concederlo y preguntar a una persona adulta.",
+                  "feedback": "¡Correcto! Los contactos no son necesarios para una calculadora."
+                },
+                {
+                  "id": "permisos-aplicaciones-pregunta-2-opcion-c",
+                  "text": "Compartir los contactos en un mensaje en vez de usar el permiso.",
+                  "feedback": "No compartas los contactos por ningún medio."
+                }
+              ],
+              "correctOptionId": "permisos-aplicaciones-pregunta-2-opcion-b",
+              "hints": [
+                "Compara el permiso con la función de la aplicación.",
+                "Consulta con un adulto si no entiendes la solicitud."
+              ]
+            },
+            {
+              "id": "permisos-aplicaciones-pregunta-3",
+              "text": "¿Qué harías si una aplicación que ya usas tiene un permiso que no necesita?",
+              "scene": {
+                "title": "La revisión de permisos",
+                "location": "El dispositivo ficticio de una familia",
+                "sender": "Ada, una adulta de confianza de la historia",
+                "message": "Revisa qué permisos tiene la aplicación.",
+                "addressText": "Una persona adulta puede ayudarte a cambiar los permisos."
+              },
+              "options": [
+                {
+                  "id": "permisos-aplicaciones-pregunta-3-opcion-a",
+                  "text": "Consultar con un adulto y quitar el permiso innecesario.",
+                  "feedback": "¡Muy bien! Mantienes solo los permisos que tienen sentido."
+                },
+                {
+                  "id": "permisos-aplicaciones-pregunta-3-opcion-b",
+                  "text": "Dejarlo para siempre sin comprobarlo.",
+                  "feedback": "Es útil revisar los permisos si ya no parecen necesarios."
+                },
+                {
+                  "id": "permisos-aplicaciones-pregunta-3-opcion-c",
+                  "text": "Dar más permisos para compensar el primero.",
+                  "feedback": "No concedas permisos adicionales sin una razón clara."
+                }
+              ],
+              "correctOptionId": "permisos-aplicaciones-pregunta-3-opcion-a",
+              "hints": [
+                "Los permisos se pueden volver a revisar después de instalarlos.",
+                "No necesitas compartir tu dispositivo para pedir ayuda."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "huella-digital",
+          "title": "La huella que dejamos en línea",
+          "order": 5,
+          "objective": "Entender que las publicaciones pueden permanecer y elegir compartir con respeto.",
+          "requiresLevelIds": [
+            "permisos-aplicaciones"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "huella-digital-pregunta-1",
+              "text": "Estás enfadado y quieres publicar un comentario cruel sobre otra persona. ¿Qué haces?",
+              "scene": {
+                "title": "El comentario impulsivo",
+                "location": "El mural ficticio de una comunidad",
+                "sender": "Pixel, un personaje que está molesto",
+                "message": "Escribe algo hiriente ahora; luego lo borras.",
+                "addressText": "Las publicaciones del mural pueden ser vistas por otras personas."
+              },
+              "options": [
+                {
+                  "id": "huella-digital-opcion-a",
+                  "text": "Publicarlo y confiar en que nadie lo guarde.",
+                  "feedback": "Alguien podría copiar el mensaje antes de que lo borres."
+                },
+                {
+                  "id": "huella-digital-opcion-b",
+                  "text": "Añadir datos privados de la otra persona para que te crean.",
+                  "feedback": "Nunca publiques datos privados tuyos ni de otra persona."
+                },
+                {
+                  "id": "huella-digital-opcion-c",
+                  "text": "Esperar a calmarte y elegir palabras respetuosas o pedir consejo.",
+                  "feedback": "¡Muy bien! Una pausa ayuda a cuidar tu huella y a otras personas."
+                }
+              ],
+              "correctOptionId": "huella-digital-opcion-c",
+              "hints": [
+                "Los mensajes pueden copiarse o permanecer aunque los borres.",
+                "Pausa, respira y habla con respeto o con una persona adulta."
+              ]
+            },
+            {
+              "id": "huella-digital-pregunta-2",
+              "text": "Estás enfadado y escribiste un comentario hiriente. ¿Qué paso conviene dar antes de publicarlo?",
+              "scene": {
+                "title": "La pausa antes de enviar",
+                "location": "El mural ficticio de la comunidad",
+                "sender": "Pixel, un personaje que está molesto",
+                "message": "Escribe rápido; puedes borrarlo después.",
+                "addressText": "Alguien podría copiar el mensaje antes de que lo borres."
+              },
+              "options": [
+                {
+                  "id": "huella-digital-pregunta-2-opcion-a",
+                  "text": "Publicarlo para que todos sepan que estás enfadado.",
+                  "feedback": "Publicar con enojo puede lastimar y dejar una huella duradera."
+                },
+                {
+                  "id": "huella-digital-pregunta-2-opcion-b",
+                  "text": "Añadir información privada de la otra persona.",
+                  "feedback": "Nunca publiques datos privados tuyos ni de otra persona."
+                },
+                {
+                  "id": "huella-digital-pregunta-2-opcion-c",
+                  "text": "Esperar, revisar el tono y elegir palabras respetuosas.",
+                  "feedback": "¡Correcto! Piensas antes de publicar y cuidas tu huella."
+                }
+              ],
+              "correctOptionId": "huella-digital-pregunta-2-opcion-c",
+              "hints": [
+                "Una pausa ayuda a pensar cómo se sentirán otras personas.",
+                "Las publicaciones pueden permanecer o compartirse."
+              ]
+            },
+            {
+              "id": "huella-digital-pregunta-3",
+              "text": "Una amistad quiere reenviar una captura vergonzosa de otra persona. ¿Qué puedes hacer?",
+              "scene": {
+                "title": "La captura que no se comparte",
+                "location": "Un chat ficticio de la comunidad",
+                "sender": "Nora, una guía de seguridad imaginaria",
+                "message": "Reenvía esta captura para que todos se rían.",
+                "addressText": "La captura puede herir a alguien y seguir circulando."
+              },
+              "options": [
+                {
+                  "id": "huella-digital-pregunta-3-opcion-a",
+                  "text": "Reenviarla solo a un grupo pequeño.",
+                  "feedback": "Incluso un grupo pequeño puede volver a difundirla."
+                },
+                {
+                  "id": "huella-digital-pregunta-3-opcion-b",
+                  "text": "No reenviarla y pedir que dejen de compartirla; buscar apoyo si hace falta.",
+                  "feedback": "¡Bien! Evitas aumentar el daño y puedes pedir ayuda."
+                },
+                {
+                  "id": "huella-digital-pregunta-3-opcion-c",
+                  "text": "Añadir un comentario cruel para que sea más graciosa.",
+                  "feedback": "No publiques mensajes que lastimen a otra persona."
+                }
+              ],
+              "correctOptionId": "huella-digital-pregunta-3-opcion-b",
+              "hints": [
+                "No participes en compartir algo que humilla a otra persona.",
+                "Puedes pedir ayuda a un adulto si la situación continúa."
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "phishing",
+      "title": "Phishing",
+      "order": 4,
+      "levels": [
+        {
+          "id": "mensajes-sospechosos",
+          "title": "Un mensaje que mete prisa",
+          "order": 1,
+          "objective": "Reconocer señales de engaño como la urgencia, los premios inesperados y las solicitudes secretas.",
+          "requiresLevelIds": [
+            "huella-digital"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "mensajes-sospechosos-pregunta-1",
+              "text": "Un mensaje dice que perderás un premio en un minuto si no respondes con tu clave. ¿Qué haces?",
+              "scene": {
+                "title": "La cuenta atrás",
+                "location": "El buzón ficticio de una estación espacial",
+                "sender": "Premios Galácticos, un remitente desconocido",
+                "message": "¡Solo queda un minuto! Envía tu clave para reclamar una sorpresa.",
+                "addressText": "El remitente no es una cuenta oficial que reconozcas."
+              },
+              "options": [
+                {
+                  "id": "mensajes-sospechosos-opcion-a",
+                  "text": "Responder rápido para que no se acabe el tiempo.",
+                  "feedback": "No dejes que un mensaje urgente te presione para compartir secretos."
+                },
+                {
+                  "id": "mensajes-sospechosos-opcion-b",
+                  "text": "No responder ni abrir nada y enseñárselo a una persona adulta.",
+                  "feedback": "¡Correcto! La urgencia y la petición de una clave son señales de alerta."
+                },
+                {
+                  "id": "mensajes-sospechosos-opcion-c",
+                  "text": "Pedirle al remitente que te mande tu clave como prueba.",
+                  "feedback": "Nadie debería enviarte ni pedirte una contraseña."
+                }
+              ],
+              "correctOptionId": "mensajes-sospechosos-opcion-b",
+              "hints": [
+                "La prisa puede ser una táctica para que no revises.",
+                "No compartas claves; confirma con una persona adulta."
+              ]
+            },
+            {
+              "id": "mensajes-sospechosos-pregunta-2",
+              "text": "Un mensaje dice que cerrarán tu cuenta y te pide responder con tu clave. ¿Cómo lo compruebas?",
+              "scene": {
+                "title": "El aviso alarmante",
+                "location": "El buzón ficticio de una estación espacial",
+                "sender": "Premios Galácticos, un remitente desconocido",
+                "message": "Tu cuenta se cerrará; responde con tu contraseña para evitarlo.",
+                "addressText": "El mensaje intenta asustarte y pide un secreto."
+              },
+              "options": [
+                {
+                  "id": "mensajes-sospechosos-pregunta-2-opcion-a",
+                  "text": "No responder y revisar el aviso por un canal conocido con una persona adulta.",
+                  "feedback": "¡Correcto! No respondes al mensaje y verificas por una vía confiable."
+                },
+                {
+                  "id": "mensajes-sospechosos-pregunta-2-opcion-b",
+                  "text": "Enviar la clave antes de que termine el plazo.",
+                  "feedback": "Nunca envíes tu contraseña para evitar una amenaza."
+                },
+                {
+                  "id": "mensajes-sospechosos-pregunta-2-opcion-c",
+                  "text": "Preguntar en un chat público si alguien más recibió lo mismo.",
+                  "feedback": "No publiques datos del aviso ni tu cuenta en un chat público."
+                }
+              ],
+              "correctOptionId": "mensajes-sospechosos-pregunta-2-opcion-a",
+              "hints": [
+                "La urgencia puede hacer que alguien responda sin revisar.",
+                "Consulta desde la aplicación habitual con ayuda adulta."
+              ]
+            },
+            {
+              "id": "mensajes-sospechosos-pregunta-3",
+              "text": "Un mensaje tiene errores, promete un premio y pide datos. ¿Cuál es la mejor conclusión?",
+              "scene": {
+                "title": "Las pistas juntas",
+                "location": "El buzón de mensajes imaginario",
+                "sender": "Un remitente que no conoces",
+                "message": "¡Premio seguro! Envía tus datos para recojerlo.",
+                "addressText": "Los errores pueden ser una pista, pero importa revisar todo el mensaje."
+              },
+              "options": [
+                {
+                  "id": "mensajes-sospechosos-pregunta-3-opcion-a",
+                  "text": "Es seguro si el mensaje tiene un dibujo bonito.",
+                  "feedback": "Un dibujo no demuestra que el remitente sea confiable."
+                },
+                {
+                  "id": "mensajes-sospechosos-pregunta-3-opcion-b",
+                  "text": "Solo los errores de escritura prueban que es falso.",
+                  "feedback": "Un mensaje puede ser sospechoso aunque esté bien escrito."
+                },
+                {
+                  "id": "mensajes-sospechosos-pregunta-3-opcion-c",
+                  "text": "Hay varias señales para desconfiar; no respondas y pide ayuda.",
+                  "feedback": "¡Exacto! Evalúas el conjunto de señales sin arriesgarte."
+                }
+              ],
+              "correctOptionId": "mensajes-sospechosos-pregunta-3-opcion-c",
+              "hints": [
+                "No te fijes en una sola señal; observa también la petición y el remitente.",
+                "No compartas datos para reclamar premios inesperados."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "enlaces-falsos",
+          "title": "Mirar con cuidado antes de tocar",
+          "order": 2,
+          "objective": "Evitar abrir enlaces inesperados y comprobarlos con una persona adulta.",
+          "requiresLevelIds": [
+            "mensajes-sospechosos"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "enlaces-falsos-pregunta-1",
+              "text": "Un mensaje inesperado anuncia una recompensa y te invita a tocar un enlace. ¿Qué haces?",
+              "scene": {
+                "title": "La recompensa misteriosa",
+                "location": "El tablón ficticio de un juego",
+                "sender": "Equipo de premios, un nombre no verificado",
+                "message": "Toca aquí para recibir una recompensa sorpresa.",
+                "addressText": "El texto del enlace no coincide claramente con el nombre del juego."
+              },
+              "options": [
+                {
+                  "id": "enlaces-falsos-opcion-a",
+                  "text": "No tocarlo y consultar con una persona adulta; abrir el juego por su vía habitual.",
+                  "feedback": "¡Bien! Evitas el enlace inesperado y compruebas por un medio conocido."
+                },
+                {
+                  "id": "enlaces-falsos-opcion-b",
+                  "text": "Tocarlo para averiguar si la recompensa existe.",
+                  "feedback": "No abras un enlace desconocido para investigar."
+                },
+                {
+                  "id": "enlaces-falsos-opcion-c",
+                  "text": "Reenviarlo al chat de amistades para que lo prueben.",
+                  "feedback": "Reenviar un enlace sospechoso puede poner a más personas en riesgo."
+                }
+              ],
+              "correctOptionId": "enlaces-falsos-opcion-a",
+              "hints": [
+                "Un enlace puede llevar a una página que imita otra.",
+                "Puedes abrir el juego desde su aplicación habitual con ayuda adulta."
+              ]
+            },
+            {
+              "id": "enlaces-falsos-pregunta-2",
+              "text": "El texto de un enlace menciona tu juego, pero la dirección que aparece no coincide. ¿Qué haces?",
+              "scene": {
+                "title": "El enlace con dos nombres",
+                "location": "El tablón ficticio de un juego",
+                "sender": "Equipo de premios, una cuenta no verificada",
+                "message": "Este enlace te lleva a la recompensa oficial.",
+                "addressText": "El texto visible no demuestra a dónde lleva el enlace."
+              },
+              "options": [
+                {
+                  "id": "enlaces-falsos-pregunta-2-opcion-a",
+                  "text": "Tocarlo para descubrir el destino.",
+                  "feedback": "No abras enlaces sospechosos para comprobarlos."
+                },
+                {
+                  "id": "enlaces-falsos-pregunta-2-opcion-b",
+                  "text": "No tocarlo y consultar con un adulto; abrir el juego por su vía conocida.",
+                  "feedback": "¡Muy bien! Evitas el enlace y verificas desde un medio conocido."
+                },
+                {
+                  "id": "enlaces-falsos-pregunta-2-opcion-c",
+                  "text": "Reenviarlo a tus amistades para que decidan.",
+                  "feedback": "Reenviar también difunde el enlace sospechoso."
+                }
+              ],
+              "correctOptionId": "enlaces-falsos-pregunta-2-opcion-b",
+              "hints": [
+                "No abras un enlace desconocido para investigar.",
+                "Pide ayuda y usa la aplicación habitual."
+              ]
+            },
+            {
+              "id": "enlaces-falsos-pregunta-3",
+              "text": "Quieres visitar un juego que conoces, pero recibes un enlace inesperado. ¿Cuál es la vía más segura?",
+              "scene": {
+                "title": "El camino conocido",
+                "location": "La ciudad ficticia de páginas web",
+                "sender": "Milo, un personaje de historieta",
+                "message": "Usa este atajo nuevo para entrar al juego.",
+                "addressText": "No necesitas el atajo para encontrar el servicio que ya conoces."
+              },
+              "options": [
+                {
+                  "id": "enlaces-falsos-pregunta-3-opcion-a",
+                  "text": "Abrir el atajo porque parece más rápido.",
+                  "feedback": "La rapidez no demuestra que el destino sea seguro."
+                },
+                {
+                  "id": "enlaces-falsos-pregunta-3-opcion-b",
+                  "text": "Copiar el enlace en un chat para pedir que lo abran.",
+                  "feedback": "No difundas un enlace desconocido."
+                },
+                {
+                  "id": "enlaces-falsos-pregunta-3-opcion-c",
+                  "text": "Abrir el juego desde su aplicación o acceso habitual.",
+                  "feedback": "¡Correcto! Llegas al servicio por una vía que ya conoces."
+                }
+              ],
+              "correctOptionId": "enlaces-falsos-pregunta-3-opcion-c",
+              "hints": [
+                "Un enlace inesperado puede llevar a una copia falsa.",
+                "Usa una aplicación o dirección guardada con ayuda adulta."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sitios-falsos",
+          "title": "Un sitio que se parece a otro",
+          "order": 3,
+          "objective": "Detectar páginas que imitan un servicio conocido y no escribir contraseñas en ellas.",
+          "requiresLevelIds": [
+            "enlaces-falsos"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "sitios-falsos-pregunta-1",
+              "text": "Una página de premios tiene colores conocidos, pero su nombre se ve extraño. ¿Qué haces?",
+              "scene": {
+                "title": "La puerta casi igual",
+                "location": "Una ciudad ficticia de páginas web",
+                "sender": "Una página que dice ser del juego",
+                "message": "Inicia sesión aquí para reclamar un premio.",
+                "addressText": "El nombre mostrado tiene letras extra y no coincide con el servicio conocido."
+              },
+              "options": [
+                {
+                  "id": "sitios-falsos-opcion-a",
+                  "text": "Escribir la contraseña porque los colores parecen correctos.",
+                  "feedback": "Una apariencia familiar no demuestra que la página sea auténtica."
+                },
+                {
+                  "id": "sitios-falsos-opcion-b",
+                  "text": "Probar una contraseña inventada para ver qué pasa.",
+                  "feedback": "No es seguro probar datos en una página sospechosa."
+                },
+                {
+                  "id": "sitios-falsos-opcion-c",
+                  "text": "Cerrar la página y consultar con una persona adulta desde la aplicación oficial.",
+                  "feedback": "¡Correcto! No entregas credenciales a una página que no reconoces."
+                }
+              ],
+              "correctOptionId": "sitios-falsos-opcion-c",
+              "hints": [
+                "Los colores y logotipos se pueden copiar.",
+                "No escribas tu contraseña; pide ayuda para revisar la página."
+              ]
+            },
+            {
+              "id": "sitios-falsos-pregunta-2",
+              "text": "Una página copia el logotipo de un juego, pero el nombre tiene letras extra. ¿Qué señal notas?",
+              "scene": {
+                "title": "La copia de la página",
+                "location": "Una ciudad ficticia de páginas web",
+                "sender": "Una página que dice ser del juego",
+                "message": "Inicia sesión aquí para conseguir tu premio.",
+                "addressText": "El logotipo se parece, pero el nombre no coincide."
+              },
+              "options": [
+                {
+                  "id": "sitios-falsos-pregunta-2-opcion-a",
+                  "text": "La diferencia en el nombre es una señal para detenerse y verificar.",
+                  "feedback": "¡Correcto! Una dirección distinta puede indicar una página falsa."
+                },
+                {
+                  "id": "sitios-falsos-pregunta-2-opcion-b",
+                  "text": "El logotipo parecido prueba que es oficial.",
+                  "feedback": "Una imagen no confirma quién creó la página."
+                },
+                {
+                  "id": "sitios-falsos-pregunta-2-opcion-c",
+                  "text": "Es seguro probar con una contraseña inventada.",
+                  "feedback": "No pruebes contraseñas en una página sospechosa."
+                }
+              ],
+              "correctOptionId": "sitios-falsos-pregunta-2-opcion-a",
+              "hints": [
+                "Los logotipos se pueden copiar.",
+                "Pide ayuda antes de escribir datos en una página desconocida."
+              ]
+            },
+            {
+              "id": "sitios-falsos-pregunta-3",
+              "text": "Una página que no reconoces muestra un aviso y pide tu contraseña para continuar. ¿Qué haces?",
+              "scene": {
+                "title": "La puerta que pide una clave",
+                "location": "El portal ficticio de un juego",
+                "sender": "Una página de premios desconocida",
+                "message": "Escribe tu contraseña para desbloquear este aviso.",
+                "addressText": "No abriste el servicio por una vía conocida."
+              },
+              "options": [
+                {
+                  "id": "sitios-falsos-pregunta-3-opcion-a",
+                  "text": "Escribirla y cambiarla después.",
+                  "feedback": "No entregues la clave para averiguar qué ocurrirá."
+                },
+                {
+                  "id": "sitios-falsos-pregunta-3-opcion-b",
+                  "text": "Cerrar la página y revisar desde la aplicación habitual con una persona adulta.",
+                  "feedback": "¡Muy bien! Evitas entregar credenciales a un sitio desconocido."
+                },
+                {
+                  "id": "sitios-falsos-pregunta-3-opcion-c",
+                  "text": "Usar la contraseña de una amistad para probar.",
+                  "feedback": "No uses ni compartas la contraseña de otra persona."
+                }
+              ],
+              "correctOptionId": "sitios-falsos-pregunta-3-opcion-b",
+              "hints": [
+                "No escribas claves en páginas que no reconoces.",
+                "Cierra la página y consulta con un adulto."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "suplantacion-identidad",
+          "title": "No todo el mundo es quien dice ser",
+          "order": 4,
+          "objective": "Verificar por un canal conocido a quien se presenta como soporte o una persona conocida.",
+          "requiresLevelIds": [
+            "sitios-falsos"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "suplantacion-identidad-pregunta-1",
+              "text": "Un mensaje dice ser de soporte y pide un código para arreglar tu cuenta. ¿Qué haces?",
+              "scene": {
+                "title": "El técnico impostor",
+                "location": "El centro ficticio de ayuda de un juego",
+                "sender": "Soporte Oficial, una cuenta que no reconoces",
+                "message": "Mándame el código que recibiste y arreglaré todo.",
+                "addressText": "El mensaje llegó por un chat, no por el canal habitual de ayuda."
+              },
+              "options": [
+                {
+                  "id": "suplantacion-identidad-opcion-a",
+                  "text": "Enviar el código porque el perfil usa el logotipo del juego.",
+                  "feedback": "Un logotipo no prueba quién controla una cuenta."
+                },
+                {
+                  "id": "suplantacion-identidad-opcion-b",
+                  "text": "No enviar nada y verificar con una persona adulta usando el canal conocido.",
+                  "feedback": "¡Exactamente! Compruebas la identidad sin revelar un código."
+                },
+                {
+                  "id": "suplantacion-identidad-opcion-c",
+                  "text": "Enviar otro dato personal para que soporte te encuentre.",
+                  "feedback": "No compartas datos personales con una cuenta no verificada."
+                }
+              ],
+              "correctOptionId": "suplantacion-identidad-opcion-b",
+              "hints": [
+                "Un nombre o una imagen de perfil se pueden copiar.",
+                "No compartas códigos; busca ayuda desde un canal conocido."
+              ]
+            },
+            {
+              "id": "suplantacion-identidad-pregunta-2",
+              "text": "Una cuenta que parece de una amistad te pide un código con mucha urgencia. ¿Qué haces?",
+              "scene": {
+                "title": "El mensaje urgente de una amistad",
+                "location": "Un chat ficticio de exploradores",
+                "sender": "Sol, una cuenta que se parece a una amistad",
+                "message": "Mándame el código ahora; te explicaré luego.",
+                "addressText": "No puedes comprobar quién controla esa cuenta solo por su nombre."
+              },
+              "options": [
+                {
+                  "id": "suplantacion-identidad-pregunta-2-opcion-a",
+                  "text": "Enviar el código porque reconoces la foto de perfil.",
+                  "feedback": "Una foto puede copiarse y no confirma la identidad."
+                },
+                {
+                  "id": "suplantacion-identidad-pregunta-2-opcion-b",
+                  "text": "Publicarlo en un grupo para preguntar si es real.",
+                  "feedback": "No publiques códigos ni mensajes privados."
+                },
+                {
+                  "id": "suplantacion-identidad-pregunta-2-opcion-c",
+                  "text": "No enviar el código y confirmar con esa amistad por un canal conocido.",
+                  "feedback": "¡Exacto! Verificas sin revelar el código."
+                }
+              ],
+              "correctOptionId": "suplantacion-identidad-pregunta-2-opcion-c",
+              "hints": [
+                "Los códigos de verificación son secretos.",
+                "Confirma la identidad por un medio que ya conozcas."
+              ]
+            },
+            {
+              "id": "suplantacion-identidad-pregunta-3",
+              "text": "Una persona dice ser soporte y ofrece ayuda, pero pide tu contraseña. ¿Cómo respondes?",
+              "scene": {
+                "title": "La ayuda que pide demasiado",
+                "location": "El centro ficticio de ayuda de un juego",
+                "sender": "Soporte Oficial, una cuenta no verificada",
+                "message": "Necesito tu contraseña completa para arreglar la cuenta.",
+                "addressText": "El personal de soporte no necesita que le entregues la clave."
+              },
+              "options": [
+                {
+                  "id": "suplantacion-identidad-pregunta-3-opcion-a",
+                  "text": "No compartirla y buscar ayuda en el canal oficial con una persona adulta.",
+                  "feedback": "¡Correcto! Proteges la contraseña y verificas el canal."
+                },
+                {
+                  "id": "suplantacion-identidad-pregunta-3-opcion-b",
+                  "text": "Enviar solo la primera mitad de la contraseña.",
+                  "feedback": "Ninguna parte de tu contraseña debe compartirse."
+                },
+                {
+                  "id": "suplantacion-identidad-pregunta-3-opcion-c",
+                  "text": "Pedirle a la persona que te mande una contraseña nueva.",
+                  "feedback": "No necesitas que alguien desconocido conozca ni envíe tu clave."
+                }
+              ],
+              "correctOptionId": "suplantacion-identidad-pregunta-3-opcion-a",
+              "hints": [
+                "No compartas la contraseña con nadie.",
+                "Busca el canal de ayuda desde el servicio que ya conoces."
+              ]
+            }
+          ]
+        },
+        {
+          "id": "detectar-reportar-phishing",
+          "title": "Detectar y reportar con calma",
+          "order": 5,
+          "objective": "Reconocer un intento de phishing y reportarlo sin responder ni reenviarlo.",
+          "requiresLevelIds": [
+            "suplantacion-identidad"
+          ],
+          "initialShields": 2,
+          "reward": {
+            "xp": 50,
+            "gems": 20
+          },
+          "questions": [
+            {
+              "id": "detectar-reportar-phishing-pregunta-1",
+              "text": "Ves un mensaje sospechoso que pide tu clave y promete un premio. ¿Cuál es el siguiente paso seguro?",
+              "scene": {
+                "title": "La última pista",
+                "location": "El observatorio ficticio de la ciberseguridad",
+                "sender": "Un remitente desconocido que promete un premio",
+                "message": "Envía tu clave ahora y recibirás una medalla secreta.",
+                "addressText": "La cuenta es desconocida y solicita una contraseña."
+              },
+              "options": [
+                {
+                  "id": "detectar-reportar-phishing-opcion-a",
+                  "text": "Responder para pedir más detalles del premio.",
+                  "feedback": "Responder puede iniciar una conversación engañosa."
+                },
+                {
+                  "id": "detectar-reportar-phishing-opcion-b",
+                  "text": "Reenviar el mensaje para preguntar a todo el grupo.",
+                  "feedback": "No difundas mensajes sospechosos; pide apoyo directamente a un adulto."
+                },
+                {
+                  "id": "detectar-reportar-phishing-opcion-c",
+                  "text": "No responder ni abrir nada y pedir ayuda para reportarlo.",
+                  "feedback": "¡Excelente! Evitas el engaño y lo reportas con ayuda."
+                }
+              ],
+              "correctOptionId": "detectar-reportar-phishing-opcion-c",
+              "hints": [
+                "No respondas ni abras lo que incluye el mensaje.",
+                "Una persona adulta puede ayudarte a usar la opción de reportar."
+              ]
+            },
+            {
+              "id": "detectar-reportar-phishing-pregunta-2",
+              "text": "Reconoces un mensaje de phishing en un juego. ¿Qué acción ayuda a proteger a otras personas?",
+              "scene": {
+                "title": "El botón de reportar",
+                "location": "El observatorio ficticio de ciberseguridad",
+                "sender": "Nora, una guía de seguridad imaginaria",
+                "message": "Este mensaje puede ser falso; no respondas.",
+                "addressText": "La plataforma tiene una opción para reportar mensajes sospechosos."
+              },
+              "options": [
+                {
+                  "id": "detectar-reportar-phishing-pregunta-2-opcion-a",
+                  "text": "Reenviarlo a muchos grupos como advertencia.",
+                  "feedback": "Reenviar puede propagar el enlace o el engaño."
+                },
+                {
+                  "id": "detectar-reportar-phishing-pregunta-2-opcion-b",
+                  "text": "Pedir ayuda a un adulto y usar la opción de reportar.",
+                  "feedback": "¡Muy bien! Reportas sin difundir el contenido."
+                },
+                {
+                  "id": "detectar-reportar-phishing-pregunta-2-opcion-c",
+                  "text": "Responder al remitente para avisarle que lo descubriste.",
+                  "feedback": "Responder puede iniciar más contacto con quien envió el mensaje."
+                }
+              ],
+              "correctOptionId": "detectar-reportar-phishing-pregunta-2-opcion-b",
+              "hints": [
+                "No respondas ni abras enlaces del mensaje.",
+                "Pide a una persona adulta que te acompañe al reportarlo."
+              ]
+            },
+            {
+              "id": "detectar-reportar-phishing-pregunta-3",
+              "text": "Si por error abriste un mensaje sospechoso, ¿qué haces ahora?",
+              "scene": {
+                "title": "Pedir apoyo después del clic",
+                "location": "El observatorio ficticio de ciberseguridad",
+                "sender": "Bip, un robot mensajero",
+                "message": "Abrí el mensaje sin querer y no sé qué hacer.",
+                "addressText": "No escribas datos ni descargues nada; puedes pedir ayuda enseguida."
+              },
+              "options": [
+                {
+                  "id": "detectar-reportar-phishing-pregunta-3-opcion-a",
+                  "text": "Esconderlo y seguir usando la página.",
+                  "feedback": "Una persona adulta puede ayudarte a revisar la cuenta y el dispositivo."
+                },
+                {
+                  "id": "detectar-reportar-phishing-pregunta-3-opcion-b",
+                  "text": "Responder al remitente para pedir instrucciones.",
+                  "feedback": "No sigas la conversación con el remitente sospechoso."
+                },
+                {
+                  "id": "detectar-reportar-phishing-pregunta-3-opcion-c",
+                  "text": "Cerrar el mensaje, no introducir datos y avisar de inmediato a un adulto.",
+                  "feedback": "¡Correcto! Detienes la interacción y buscas ayuda segura."
+                }
+              ],
+              "correctOptionId": "detectar-reportar-phishing-pregunta-3-opcion-c",
+              "hints": [
+                "No te culpes; pedir ayuda pronto es importante.",
+                "Cuéntale a una persona adulta qué ocurrió."
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

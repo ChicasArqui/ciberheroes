@@ -9,7 +9,7 @@ async function get(baseUrl, path, contentType) {
   return response;
 }
 
-async function verify(baseUrl, { requireDatabase = false } = {}) {
+async function verify(baseUrl, { requireDatabase = false, requireLearningCatalog = false } = {}) {
   const home = await get(baseUrl, '/', /text\/html/);
   const html = await home.text();
   assert.match(html, /<div id="root"><\/div>/);
@@ -31,27 +31,23 @@ async function verify(baseUrl, { requireDatabase = false } = {}) {
   if (requireDatabase) {
     assert.equal(health.database, 'connected', 'MongoDB must be connected in Dev');
   }
+  if (requireLearningCatalog) {
+    assert.equal(health.learningCatalog, 'published', 'The Dev learning catalog must be published before serving traffic');
+  }
 
-  const lessonsResponse = await fetch(new URL('/api/lecciones', baseUrl), {
-    signal: AbortSignal.timeout(10000)
-  });
-
-  assert.equal(
-    lessonsResponse.status,
-    401,
-    '/api/lecciones must reject unauthenticated access'
-  );
-
-  assert.match(
-    lessonsResponse.headers.get('content-type') || '',
-    /application\/json/
-  );
-
-  console.log('React, /health and protected /api/lecciones responded successfully.');
+  for (const path of ['/api/lecciones', '/api/child/learning/modules', '/api/child/me/progress']) {
+    const response = await fetch(new URL(path, baseUrl), {
+      signal: AbortSignal.timeout(10000)
+    });
+    assert.equal(response.status, 401, path + ' must reject unauthenticated access');
+    assert.match(response.headers.get('content-type') || '', /application\/json/, path);
+  }
+  console.log('React, /health and the protected learning routes responded successfully.');
 }
 
 verify(process.argv[2], {
-  requireDatabase: process.argv.includes('--require-database')
+  requireDatabase: process.argv.includes('--require-database'),
+  requireLearningCatalog: process.argv.includes('--require-learning-catalog')
 }).catch(error => {
   console.error(error);
   process.exitCode = 1;

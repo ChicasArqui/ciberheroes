@@ -77,7 +77,11 @@ jobs:
           container=$(docker run --detach \
             --network host \
             --env PORT=8080 \
-            --env APP_ORIGIN=http://127.0.0.1:8080 \
+            --env APP_ORIGIN=https://miapp-dev-0pav.onrender.com \
+            --env RENDER=true \
+            --env RENDER_EXTERNAL_URL=https://miapp-dev-0pav.onrender.com \
+            --env RENDER_GIT_BRANCH=main \
+            --env LEARNING_DEV_DATABASE=ciberheroes_docker_ci \
             --env MONGODB_URI='mongodb://127.0.0.1:27017/ciberheroes_docker_ci?replicaSet=rs0&directConnection=true' \
             --env SESSION_SECRET \
             ciberheroes:ci)
@@ -85,7 +89,7 @@ jobs:
           trap 'docker logs "$container"; docker rm -f "$container"' EXIT
 
           for i in $(seq 1 10); do
-            if node scripts/verify-deployment.cjs http://127.0.0.1:8080 --require-database; then
+            if node scripts/verify-deployment.cjs http://127.0.0.1:8080 --require-database --require-learning-catalog; then
               exit 0
             fi
             sleep 2
@@ -147,7 +151,7 @@ jobs:
           EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           for i in $(seq 1 12); do
-            if node scripts/verify-deployment.cjs "$DEV_URL" --require-database; then
+            if node scripts/verify-deployment.cjs "$DEV_URL" --require-database --require-learning-catalog; then
               exit 0
             fi
             sleep 10
