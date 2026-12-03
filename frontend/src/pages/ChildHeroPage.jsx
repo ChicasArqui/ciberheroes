@@ -245,6 +245,7 @@ export default function ChildHeroPage({
       if (!isActive()) return;
       setAccessories(ownedAccessories);
       setAccessoryLoadState('ready');
+      return true;
     } catch (error) {
       if (!isActive()) return;
       const catalogUnavailable = error.code === 'ACCESSORY_CATALOG_UNAVAILABLE';
@@ -252,6 +253,7 @@ export default function ChildHeroPage({
         ? 'El catálogo de accesorios aún no está disponible.'
         : 'No pudimos cargar tus accesorios. Inténtalo nuevamente.');
       setAccessoryLoadState(catalogUnavailable ? 'catalog-unavailable' : 'unavailable');
+      return false;
     }
   }, []);
 

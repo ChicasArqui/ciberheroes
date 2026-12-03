@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Sparkles, Store } from 'lucide-react';
 import {
   getChildRedemptionReceipt,
@@ -105,7 +105,7 @@ function getRedemptionErrorMessage(error) {
     return 'Este accesorio no está disponible por ahora. Tu saldo no cambió.';
   }
   if (error.code === 'ACCESSORY_ALREADY_OWNED') {
-    return 'Este accesorio ya pertenece a tu inventario. Actualiza la tienda.';
+    return 'Este accesorio ya pertenece a tu inventario. No hubo otro cobro.';
   }
   if (error.code === 'REQUEST_ID_CONFLICT') {
     return 'No pudimos verificar esta solicitud. Cancélala y vuelve a intentarlo.';
@@ -126,7 +126,11 @@ function createRequestId() {
   return globalThis.crypto.randomUUID();
 }
 
-export default function ChildShopPanel({ active, profileId, onPurchased }) {
+export default function ChildShopPanel(props) {
+  return <ChildShopSession key={props.profileId} {...props} />;
+}
+
+function ChildShopSession({ active, profileId, onPurchased }) {
   const [shop, setShop] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -137,6 +141,18 @@ export default function ChildShopPanel({ active, profileId, onPurchased }) {
   const [isRedeeming, setIsRedeeming] = useState(false);
   const [redemptionError, setRedemptionError] = useState('');
   const [message, setMessage] = useState('');
+  const [syncPending, setSyncPending] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const mounted = useRef(false);
+  const shopRequest = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      shopRequest.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     setPendingRedemption(null);
@@ -164,17 +180,19 @@ export default function ChildShopPanel({ active, profileId, onPurchased }) {
   }, [profileId]);
 
   const loadShop = useCallback(async () => {
+    const request = ++shopRequest.current;
     setIsLoading(true);
     setLoadError('');
     try {
       const currentShop = normalizeShop(await getChildShop());
+      if (request !== shopRequest.current) return false;
       setShop(currentShop);
       return true;
     } catch (error) {
-      setLoadError(getLoadErrorMessage(error));
+      if (request === shopRequest.current) setLoadError(getLoadErrorMessage(error));
       return false;
     } finally {
-      setIsLoading(false);
+      if (request === shopRequest.current) setIsLoading(false);
     }
   }, []);
 
@@ -193,11 +211,47 @@ export default function ChildShopPanel({ active, profileId, onPurchased }) {
     window.localStorage.setItem(storageKey, JSON.stringify(redemption));
   }
 
+  function clearResolvedRedemption(redemption) {
+    const storageKey = getPendingStorageKey(profileId);
+    try {
+      const saved = window.localStorage.getItem(storageKey);
+      if (saved && JSON.parse(saved).requestId !== redemption.requestId) {
+        throw new Error('PENDING_REDEMPTION_CHANGED');
+      }
+      window.localStorage.removeItem(storageKey);
+    } catch {
+      if (mounted.current) {
+        setStorageError('No pudimos limpiar este canje. Recarga la tienda antes de iniciar otro.');
+      }
+    }
+    if (mounted.current) {
+      setPendingRedemption(null);
+      setPendingDialogOpen(false);
+    }
+  }
+
+  async function synchronizeShop() {
+    setSyncPending(true);
+    setIsSyncing(true);
+    const [catalog, inventory] = await Promise.allSettled([
+      loadShop(),
+      Promise.resolve().then(() => onPurchased?.(() => mounted.current))
+    ]);
+    if (!mounted.current) return;
+    setSyncPending(
+      catalog.status !== 'fulfilled' || !catalog.value ||
+      inventory.status !== 'fulfilled' || inventory.value === false
+    );
+    setIsSyncing(false);
+  }
+
   function requestRedemption(accessory) {
     if (
       accessory.owned ||
       !accessory.available ||
       isRedeeming ||
+      isLoading ||
+      syncPending ||
       !pendingLoaded ||
       pendingRedemption ||
       storageError
@@ -242,6 +296,7 @@ export default function ChildShopPanel({ active, profileId, onPurchased }) {
         }
       }
       if (!rawReceipt) {
+        if (!mounted.current) return;
         rawReceipt = await redeemChildAccessory({
           accessoryId: pendingRedemption.accessoryId,
           requestId: pendingRedemption.requestId,
@@ -249,44 +304,25 @@ export default function ChildShopPanel({ active, profileId, onPurchased }) {
         });
       }
       const response = normalizeReceipt(rawReceipt, pendingRedemption);
-      const ownedAccessoryIds = new Set(response.ownedAccessoryIds);
-      setShop(current => ({
-        ...current,
-        gems: response.gems,
-        accessories: current.accessories.map(accessory => ({
-          ...accessory,
-          owned: ownedAccessoryIds.has(accessory.id)
-        }))
-      }));
-      setPendingRedemption(null);
-      setPendingDialogOpen(false);
-      try {
-        window.localStorage.removeItem(getPendingStorageKey(profileId));
-      } catch {
-        setRedemptionError('Canje confirmado; no se pudo limpiar el comprobante guardado en este dispositivo.');
-      }
+      clearResolvedRedemption(pendingRedemption);
+      if (!mounted.current) return;
+      // El comprobante confirma el cobro, pero su saldo es histórico.
       setMessage(
         `¡Canje confirmado! ${pendingAccessoryName} ya está en tu inventario. Se cobraron ${response.chargedGems} gemas.`
       );
-      await onPurchased?.();
-      const refreshed = await loadShop();
-      if (!refreshed) {
-        setMessage(`¡Canje confirmado! ${pendingAccessoryName} ya está en tu inventario; no pudimos actualizar el catálogo.`);
-      }
+      await synchronizeShop();
     } catch (error) {
-      if (error.code === 'PRICE_CHANGED') {
-        try {
-          window.localStorage.removeItem(getPendingStorageKey(profileId));
-          setPendingRedemption(null);
-          setPendingDialogOpen(false);
-          await loadShop();
-        } catch {
-          setStorageError('El precio cambió y no hubo cobro, pero no pudimos limpiar el canje pendiente. No inicies otro canje en este dispositivo.');
-        }
+      const alreadyOwned = error.status === 409 && error.code === 'ACCESSORY_ALREADY_OWNED';
+      const priceChanged = error.status === 409 && error.code === 'PRICE_CHANGED';
+      if (alreadyOwned || priceChanged) {
+        clearResolvedRedemption(pendingRedemption);
+        if (!mounted.current) return;
+        if (alreadyOwned) await synchronizeShop();
+        else await loadShop();
       }
-      setRedemptionError(getRedemptionErrorMessage(error));
+      if (mounted.current) setRedemptionError(getRedemptionErrorMessage(error));
     } finally {
-      setIsRedeeming(false);
+      if (mounted.current) setIsRedeeming(false);
     }
   }
 
@@ -298,9 +334,11 @@ export default function ChildShopPanel({ active, profileId, onPurchased }) {
           <h2 id="child-shop-title">Accesorios para tu héroe</h2>
           <p>Previsualiza los accesorios y confirma el canje cuando estés listo.</p>
         </div>
-        <div className="child-shop-balance" aria-label={`${shop?.gems ?? 0} gemas disponibles`}>
+        <div className="child-shop-balance" aria-label={
+          shop && !syncPending ? `${shop.gems} gemas disponibles` : 'Saldo sin confirmar'
+        }>
           <Sparkles size={20} aria-hidden="true" />
-          <strong>{shop?.gems ?? '—'}</strong>
+          <strong>{syncPending ? '—' : shop?.gems ?? '—'}</strong>
           <span>Gemas</span>
         </div>
       </header>
@@ -308,11 +346,25 @@ export default function ChildShopPanel({ active, profileId, onPurchased }) {
       {isLoading && !shop && (
         <p className="child-shop-status" role="status">Cargando la tienda…</p>
       )}
-      {loadError && (
+      {loadError && !syncPending && (
         <div className="child-shop-error" role="alert">
           <p>{loadError}</p>
-          <button type="button" className="button button-secondary" onClick={() => void loadShop()}>
+          <button type="button" className="button button-secondary" disabled={isLoading || isRedeeming} onClick={() => void loadShop()}>
             Reintentar
+          </button>
+        </div>
+      )}
+      {message && <p className="child-shop-message" role="status">{message}</p>}
+      {syncPending && (
+        <div className="child-shop-error">
+          <p role="status">Sincronización pendiente. El saldo y el inventario se confirmarán con el servidor.</p>
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={isSyncing || isRedeeming}
+            onClick={() => void synchronizeShop()}
+          >
+            Reintentar sincronización
           </button>
         </div>
       )}
@@ -320,11 +372,10 @@ export default function ChildShopPanel({ active, profileId, onPurchased }) {
       {shop && (
         <>
           {isLoading && <p className="child-shop-status" role="status">Actualizando catálogo y saldo…</p>}
-          {message && <p className="child-shop-message" role="status">{message}</p>}
           <div className="child-shop-grid">
             {shop.accessories.map(accessory => {
               const image = getChildAccessoryImage(accessory.id);
-              const insufficient = shop.gems < accessory.priceGems;
+              const insufficient = !syncPending && shop.gems < accessory.priceGems;
               let buttonLabel = 'Canjear';
               if (accessory.owned) buttonLabel = 'Adquirido';
               else if (!accessory.available) buttonLabel = 'No disponible';
@@ -354,6 +405,8 @@ export default function ChildShopPanel({ active, profileId, onPurchased }) {
                       !accessory.available ||
                       insufficient ||
                       isRedeeming ||
+                      isLoading ||
+                      syncPending ||
                       !pendingLoaded ||
                       Boolean(pendingRedemption) ||
                       Boolean(storageError)
