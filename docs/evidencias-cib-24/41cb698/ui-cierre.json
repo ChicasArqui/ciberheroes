@@ -1,0 +1,22 @@
+{
+  "sha": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+  "workflow": 411,
+  "results": [
+    {
+      "viewport": "1440x900",
+      "fixture": "A",
+      "capture": "capturas/escritorio-catalogo-cargado.png",
+      "statusBefore": 200,
+      "statusAfter": 401,
+      "result": "PASS"
+    },
+    {
+      "viewport": "390x844",
+      "fixture": "B",
+      "capture": "capturas/movil-catalogo-cargado.png",
+      "statusBefore": 200,
+      "statusAfter": 401,
+      "result": "PASS"
+    }
+  ]
+}

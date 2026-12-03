@@ -1,0 +1,51 @@
+{
+  "base": "https://miapp-dev-0pav.onrender.com/",
+  "sha": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+  "workflow": 411,
+  "healthBefore": {
+    "at": "2026-12-03T17:01:58.411Z",
+    "http": 200,
+    "status": "healthy",
+    "server": "running",
+    "commit": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+    "database": "connected",
+    "learningCatalog": "published"
+  },
+  "cases": [
+    {
+      "id": "UI-02",
+      "viewport": "1440x900",
+      "role": "status",
+      "message": "Comprobando tu sesión del Guardián…",
+      "method": "Petición de perfiles pausada solo en Chrome"
+    },
+    {
+      "id": "UI-01",
+      "viewports": [
+        "1440x900",
+        "390x844"
+      ],
+      "http": 200,
+      "count": 0,
+      "message": "¡Tu equipo está por comenzar!",
+      "keyboard": "Crear primer perfil abre formulario. Volver restaura el estado vacío."
+    },
+    {
+      "id": "UI-03",
+      "viewport": "390x844",
+      "role": "alert",
+      "message": "No pudimos comprobar tu sesión. Revisa tu conexión e inténtalo de nuevo.",
+      "method": "Fallo de transporte simulado solo en Chrome",
+      "keyboard": "Reintentar recuperó la respuesta real y el estado vacío."
+    }
+  ],
+  "healthAfter": {
+    "at": "2026-12-03T17:02:07.302Z",
+    "http": 200,
+    "status": "healthy",
+    "server": "running",
+    "commit": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+    "database": "connected",
+    "learningCatalog": "published"
+  }
+}

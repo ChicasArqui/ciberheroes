@@ -1,0 +1,1320 @@
+{
+  "dev": "https://miapp-dev-0pav.onrender.com",
+  "sha": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+  "outcomes": [
+    {
+      "scenario": "actual",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "layout": {
+        "clientWidth": 390,
+        "scrollWidth": 394,
+        "windowWidth": 394,
+        "devicePixelRatio": 1,
+        "scrollX": 0,
+        "root": {
+          "element": "MAIN",
+          "className": "guardian-dashboard cib20-dashboard",
+          "left": 0,
+          "right": 390,
+          "width": 390,
+          "marginLeft": "0px",
+          "marginRight": "0px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "header": {
+          "element": "HEADER",
+          "className": "guardian-dashboard-header cib20-site-header",
+          "left": 0,
+          "right": 390,
+          "width": 390,
+          "marginLeft": "-18px",
+          "marginRight": "-18px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "overflowEdges": [
+          {
+            "element": "FOOTER",
+            "className": "guardian-dashboard-footer cib20-dashboard-footer",
+            "left": -4,
+            "right": 394,
+            "width": 398,
+            "marginLeft": "-22px",
+            "marginRight": "-22px",
+            "paddingLeft": "22px",
+            "paddingRight": "22px",
+            "overflowX": "visible"
+          }
+        ],
+        "controls": [
+          {
+            "name": "Cerrar sesión",
+            "left": 289,
+            "right": 329,
+            "width": 40
+          },
+          {
+            "name": "Copiar código familiar",
+            "left": 35,
+            "right": 355,
+            "width": 320
+          },
+          {
+            "name": "Crear perfil",
+            "left": 18,
+            "right": 372,
+            "width": 354
+          },
+          {
+            "name": "Editar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          },
+          {
+            "name": "Renovar PIN de C24 Cometa 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          },
+          {
+            "name": "Eliminar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          },
+          {
+            "name": "Editar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          },
+          {
+            "name": "Renovar PIN de C24 Nube 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          },
+          {
+            "name": "Eliminar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          }
+        ],
+        "clippedControls": []
+      }
+    },
+    {
+      "scenario": "actual",
+      "width": 360,
+      "height": 800,
+      "mobile": true,
+      "layout": {
+        "clientWidth": 360,
+        "scrollWidth": 364,
+        "windowWidth": 364,
+        "devicePixelRatio": 1,
+        "scrollX": 0,
+        "root": {
+          "element": "MAIN",
+          "className": "guardian-dashboard cib20-dashboard",
+          "left": 0,
+          "right": 360,
+          "width": 360,
+          "marginLeft": "0px",
+          "marginRight": "0px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "header": {
+          "element": "HEADER",
+          "className": "guardian-dashboard-header cib20-site-header",
+          "left": 0,
+          "right": 360,
+          "width": 360,
+          "marginLeft": "-18px",
+          "marginRight": "-18px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "overflowEdges": [
+          {
+            "element": "FOOTER",
+            "className": "guardian-dashboard-footer cib20-dashboard-footer",
+            "left": -4,
+            "right": 364,
+            "width": 368,
+            "marginLeft": "-22px",
+            "marginRight": "-22px",
+            "paddingLeft": "22px",
+            "paddingRight": "22px",
+            "overflowX": "visible"
+          }
+        ],
+        "controls": [
+          {
+            "name": "Cerrar sesión",
+            "left": 259,
+            "right": 299,
+            "width": 40
+          },
+          {
+            "name": "Copiar código familiar",
+            "left": 35,
+            "right": 325,
+            "width": 290
+          },
+          {
+            "name": "Crear perfil",
+            "left": 18,
+            "right": 342,
+            "width": 324
+          },
+          {
+            "name": "Editar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          },
+          {
+            "name": "Renovar PIN de C24 Cometa 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          },
+          {
+            "name": "Eliminar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          },
+          {
+            "name": "Editar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          },
+          {
+            "name": "Renovar PIN de C24 Nube 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          },
+          {
+            "name": "Eliminar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          }
+        ],
+        "clippedControls": []
+      }
+    },
+    {
+      "scenario": "actual",
+      "width": 320,
+      "height": 700,
+      "mobile": true,
+      "layout": {
+        "clientWidth": 320,
+        "scrollWidth": 341,
+        "windowWidth": 341,
+        "devicePixelRatio": 1,
+        "scrollX": 0,
+        "root": {
+          "element": "MAIN",
+          "className": "guardian-dashboard cib20-dashboard",
+          "left": 0,
+          "right": 320,
+          "width": 320,
+          "marginLeft": "0px",
+          "marginRight": "0px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "header": {
+          "element": "HEADER",
+          "className": "guardian-dashboard-header cib20-site-header",
+          "left": 0,
+          "right": 320,
+          "width": 320,
+          "marginLeft": "-18px",
+          "marginRight": "-18px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "overflowEdges": [
+          {
+            "element": "SECTION",
+            "className": "cib20-dashboard-main",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "guardian-dashboard-intro cib20-dashboard-intro",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "guardian-dashboard-intro-copy",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "P",
+            "className": "cib20-eyebrow",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "H1",
+            "className": "",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "P",
+            "className": "",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "SECTION",
+            "className": "family-code-display",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "17px",
+            "paddingRight": "17px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "family-code-copy",
+            "left": 95,
+            "right": 324.19,
+            "width": 229.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "family-code-title-row",
+            "left": 95,
+            "right": 324.19,
+            "width": 229.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "P",
+            "className": "family-code-description",
+            "left": 95,
+            "right": 324.19,
+            "width": 229.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "P",
+            "className": "family-code-privacy",
+            "left": 95,
+            "right": 324.19,
+            "width": 229.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "STRONG",
+            "className": "family-code-value",
+            "left": 35,
+            "right": 324.19,
+            "width": 289.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "22px",
+            "paddingRight": "22px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "BUTTON",
+            "className": "family-code-copy-button",
+            "left": 35,
+            "right": 324.19,
+            "width": 289.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "15px",
+            "paddingRight": "15px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "SECTION",
+            "className": "guardian-profiles-section cib20-dashboard-profiles",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "guardian-section-heading",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "",
+            "left": 18,
+            "right": 322,
+            "width": 304,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          }
+        ],
+        "controls": [
+          {
+            "name": "Cerrar sesión",
+            "left": 219,
+            "right": 259,
+            "width": 40
+          },
+          {
+            "name": "Copiar código familiar",
+            "left": 35,
+            "right": 324.19,
+            "width": 289.19
+          },
+          {
+            "name": "Crear perfil",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19
+          },
+          {
+            "name": "Editar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Renovar PIN de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Eliminar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Editar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Renovar PIN de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Eliminar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          }
+        ],
+        "clippedControls": [
+          {
+            "name": "Copiar código familiar",
+            "left": 35,
+            "right": 324.19,
+            "width": 289.19
+          },
+          {
+            "name": "Crear perfil",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19
+          },
+          {
+            "name": "Editar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Renovar PIN de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Eliminar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Editar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Renovar PIN de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Eliminar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "actual",
+      "width": 1440,
+      "height": 900,
+      "mobile": false,
+      "layout": {
+        "clientWidth": 1425,
+        "scrollWidth": 1425,
+        "windowWidth": 1440,
+        "devicePixelRatio": 1,
+        "scrollX": 0,
+        "root": {
+          "element": "MAIN",
+          "className": "guardian-dashboard cib20-dashboard",
+          "left": 0,
+          "right": 1425,
+          "width": 1425,
+          "marginLeft": "0px",
+          "marginRight": "0px",
+          "paddingLeft": "54px",
+          "paddingRight": "54px",
+          "overflowX": "visible"
+        },
+        "header": {
+          "element": "HEADER",
+          "className": "guardian-dashboard-header cib20-site-header",
+          "left": 0,
+          "right": 1425,
+          "width": 1425,
+          "marginLeft": "-54px",
+          "marginRight": "-54px",
+          "paddingLeft": "54px",
+          "paddingRight": "54px",
+          "overflowX": "visible"
+        },
+        "overflowEdges": [],
+        "controls": [
+          {
+            "name": "Cerrar sesión",
+            "left": 1188.47,
+            "right": 1315,
+            "width": 126.53
+          },
+          {
+            "name": "Copiar código familiar",
+            "left": 751.3,
+            "right": 893.73,
+            "width": 142.44
+          },
+          {
+            "name": "Crear perfil",
+            "left": 737.73,
+            "right": 915.73,
+            "width": 178
+          },
+          {
+            "name": "Editar perfil de C24 Cometa 84b774",
+            "left": 90.5,
+            "right": 322.23,
+            "width": 231.73
+          },
+          {
+            "name": "Renovar PIN de C24 Cometa 84b774",
+            "left": 90.5,
+            "right": 322.23,
+            "width": 231.73
+          },
+          {
+            "name": "Eliminar perfil de C24 Cometa 84b774",
+            "left": 90.5,
+            "right": 322.23,
+            "width": 231.73
+          },
+          {
+            "name": "Editar perfil de C24 Nube 84b774",
+            "left": 378.23,
+            "right": 609.98,
+            "width": 231.75
+          },
+          {
+            "name": "Renovar PIN de C24 Nube 84b774",
+            "left": 378.23,
+            "right": 609.98,
+            "width": 231.75
+          },
+          {
+            "name": "Eliminar perfil de C24 Nube 84b774",
+            "left": 378.23,
+            "right": 609.98,
+            "width": 231.75
+          }
+        ],
+        "clippedControls": []
+      }
+    },
+    {
+      "scenario": "override en navegador -14px",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "layout": {
+        "clientWidth": 390,
+        "scrollWidth": 394,
+        "windowWidth": 394,
+        "devicePixelRatio": 1,
+        "scrollX": 0,
+        "root": {
+          "element": "MAIN",
+          "className": "guardian-dashboard cib20-dashboard",
+          "left": 0,
+          "right": 390,
+          "width": 390,
+          "marginLeft": "0px",
+          "marginRight": "0px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "header": {
+          "element": "HEADER",
+          "className": "guardian-dashboard-header cib20-site-header",
+          "left": 4,
+          "right": 386,
+          "width": 382,
+          "marginLeft": "-14px",
+          "marginRight": "-14px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "overflowEdges": [
+          {
+            "element": "FOOTER",
+            "className": "guardian-dashboard-footer cib20-dashboard-footer",
+            "left": -4,
+            "right": 394,
+            "width": 398,
+            "marginLeft": "-22px",
+            "marginRight": "-22px",
+            "paddingLeft": "22px",
+            "paddingRight": "22px",
+            "overflowX": "visible"
+          }
+        ],
+        "controls": [
+          {
+            "name": "Cerrar sesión",
+            "left": 285,
+            "right": 325,
+            "width": 40
+          },
+          {
+            "name": "Copiar código familiar",
+            "left": 35,
+            "right": 355,
+            "width": 320
+          },
+          {
+            "name": "Crear perfil",
+            "left": 18,
+            "right": 372,
+            "width": 354
+          },
+          {
+            "name": "Editar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          },
+          {
+            "name": "Renovar PIN de C24 Cometa 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          },
+          {
+            "name": "Eliminar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          },
+          {
+            "name": "Editar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          },
+          {
+            "name": "Renovar PIN de C24 Nube 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          },
+          {
+            "name": "Eliminar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 354,
+            "width": 318
+          }
+        ],
+        "clippedControls": []
+      }
+    },
+    {
+      "scenario": "override en navegador -14px",
+      "width": 360,
+      "height": 800,
+      "mobile": true,
+      "layout": {
+        "clientWidth": 360,
+        "scrollWidth": 364,
+        "windowWidth": 364,
+        "devicePixelRatio": 1,
+        "scrollX": 0,
+        "root": {
+          "element": "MAIN",
+          "className": "guardian-dashboard cib20-dashboard",
+          "left": 0,
+          "right": 360,
+          "width": 360,
+          "marginLeft": "0px",
+          "marginRight": "0px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "header": {
+          "element": "HEADER",
+          "className": "guardian-dashboard-header cib20-site-header",
+          "left": 4,
+          "right": 356,
+          "width": 352,
+          "marginLeft": "-14px",
+          "marginRight": "-14px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "overflowEdges": [
+          {
+            "element": "FOOTER",
+            "className": "guardian-dashboard-footer cib20-dashboard-footer",
+            "left": -4,
+            "right": 364,
+            "width": 368,
+            "marginLeft": "-22px",
+            "marginRight": "-22px",
+            "paddingLeft": "22px",
+            "paddingRight": "22px",
+            "overflowX": "visible"
+          }
+        ],
+        "controls": [
+          {
+            "name": "Cerrar sesión",
+            "left": 255,
+            "right": 295,
+            "width": 40
+          },
+          {
+            "name": "Copiar código familiar",
+            "left": 35,
+            "right": 325,
+            "width": 290
+          },
+          {
+            "name": "Crear perfil",
+            "left": 18,
+            "right": 342,
+            "width": 324
+          },
+          {
+            "name": "Editar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          },
+          {
+            "name": "Renovar PIN de C24 Cometa 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          },
+          {
+            "name": "Eliminar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          },
+          {
+            "name": "Editar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          },
+          {
+            "name": "Renovar PIN de C24 Nube 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          },
+          {
+            "name": "Eliminar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 324,
+            "width": 288
+          }
+        ],
+        "clippedControls": []
+      }
+    },
+    {
+      "scenario": "override en navegador -14px",
+      "width": 320,
+      "height": 700,
+      "mobile": true,
+      "layout": {
+        "clientWidth": 320,
+        "scrollWidth": 341,
+        "windowWidth": 341,
+        "devicePixelRatio": 1,
+        "scrollX": 0,
+        "root": {
+          "element": "MAIN",
+          "className": "guardian-dashboard cib20-dashboard",
+          "left": 0,
+          "right": 320,
+          "width": 320,
+          "marginLeft": "0px",
+          "marginRight": "0px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "header": {
+          "element": "HEADER",
+          "className": "guardian-dashboard-header cib20-site-header",
+          "left": 4,
+          "right": 316,
+          "width": 312,
+          "marginLeft": "-14px",
+          "marginRight": "-14px",
+          "paddingLeft": "18px",
+          "paddingRight": "18px",
+          "overflowX": "visible"
+        },
+        "overflowEdges": [
+          {
+            "element": "SECTION",
+            "className": "cib20-dashboard-main",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "guardian-dashboard-intro cib20-dashboard-intro",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "guardian-dashboard-intro-copy",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "P",
+            "className": "cib20-eyebrow",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "H1",
+            "className": "",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "P",
+            "className": "",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "SECTION",
+            "className": "family-code-display",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "17px",
+            "paddingRight": "17px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "family-code-copy",
+            "left": 95,
+            "right": 324.19,
+            "width": 229.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "family-code-title-row",
+            "left": 95,
+            "right": 324.19,
+            "width": 229.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "P",
+            "className": "family-code-description",
+            "left": 95,
+            "right": 324.19,
+            "width": 229.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "P",
+            "className": "family-code-privacy",
+            "left": 95,
+            "right": 324.19,
+            "width": 229.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "STRONG",
+            "className": "family-code-value",
+            "left": 35,
+            "right": 324.19,
+            "width": 289.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "22px",
+            "paddingRight": "22px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "BUTTON",
+            "className": "family-code-copy-button",
+            "left": 35,
+            "right": 324.19,
+            "width": 289.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "15px",
+            "paddingRight": "15px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "SECTION",
+            "className": "guardian-profiles-section cib20-dashboard-profiles",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "guardian-section-heading",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          },
+          {
+            "element": "DIV",
+            "className": "",
+            "left": 18,
+            "right": 322,
+            "width": 304,
+            "marginLeft": "0px",
+            "marginRight": "0px",
+            "paddingLeft": "0px",
+            "paddingRight": "0px",
+            "overflowX": "visible"
+          }
+        ],
+        "controls": [
+          {
+            "name": "Cerrar sesión",
+            "left": 215,
+            "right": 255,
+            "width": 40
+          },
+          {
+            "name": "Copiar código familiar",
+            "left": 35,
+            "right": 324.19,
+            "width": 289.19
+          },
+          {
+            "name": "Crear perfil",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19
+          },
+          {
+            "name": "Editar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Renovar PIN de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Eliminar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Editar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Renovar PIN de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Eliminar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          }
+        ],
+        "clippedControls": [
+          {
+            "name": "Copiar código familiar",
+            "left": 35,
+            "right": 324.19,
+            "width": 289.19
+          },
+          {
+            "name": "Crear perfil",
+            "left": 18,
+            "right": 341.19,
+            "width": 323.19
+          },
+          {
+            "name": "Editar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Renovar PIN de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Eliminar perfil de C24 Cometa 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Editar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Renovar PIN de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          },
+          {
+            "name": "Eliminar perfil de C24 Nube 84b774",
+            "left": 36,
+            "right": 323.19,
+            "width": 287.19
+          }
+        ]
+      }
+    }
+  ],
+  "keyboard": [
+    {
+      "control": "alta",
+      "tabs": 3,
+      "hit": true,
+      "left": 18,
+      "right": 372,
+      "visibleOutline": true
+    },
+    {
+      "control": "editar",
+      "tabs": 1,
+      "hit": true,
+      "left": 36,
+      "right": 354,
+      "visibleOutline": true
+    },
+    {
+      "control": "renovar",
+      "tabs": 1,
+      "hit": true,
+      "left": 36,
+      "right": 354,
+      "visibleOutline": true
+    },
+    {
+      "control": "eliminar",
+      "tabs": 1,
+      "hit": true,
+      "left": 36,
+      "right": 354,
+      "visibleOutline": true
+    },
+    {
+      "control": "salida",
+      "tabs": 5,
+      "hit": true,
+      "left": 289,
+      "right": 329,
+      "visibleOutline": true
+    }
+  ],
+  "ax": [
+    {
+      "role": "main",
+      "name": ""
+    },
+    {
+      "role": "navigation",
+      "name": "Navegación del Guardián"
+    },
+    {
+      "role": "button",
+      "name": "Cerrar sesión"
+    },
+    {
+      "role": "heading",
+      "name": "El código de tu equipo"
+    },
+    {
+      "role": "button",
+      "name": "Copiar código familiar"
+    },
+    {
+      "role": "heading",
+      "name": "Perfiles infantiles"
+    },
+    {
+      "role": "button",
+      "name": "Crear perfil"
+    },
+    {
+      "role": "heading",
+      "name": "¡Tu equipo está creciendo!"
+    },
+    {
+      "role": "heading",
+      "name": "¡Estos son tus CiberHéroes!"
+    },
+    {
+      "role": "heading",
+      "name": "C24 Cometa 84b774"
+    },
+    {
+      "role": "button",
+      "name": "Editar perfil de C24 Cometa 84b774"
+    },
+    {
+      "role": "button",
+      "name": "Renovar PIN de C24 Cometa 84b774"
+    },
+    {
+      "role": "button",
+      "name": "Eliminar perfil de C24 Cometa 84b774"
+    },
+    {
+      "role": "heading",
+      "name": "C24 Nube 84b774"
+    },
+    {
+      "role": "button",
+      "name": "Editar perfil de C24 Nube 84b774"
+    },
+    {
+      "role": "button",
+      "name": "Renovar PIN de C24 Nube 84b774"
+    },
+    {
+      "role": "button",
+      "name": "Eliminar perfil de C24 Nube 84b774"
+    }
+  ],
+  "screenshot": "capturas/diagnostico-movil-guardian.png"
+}

@@ -1,0 +1,11 @@
+{
+  "checkedAt": "2026-12-03T11:48:14.0175369-05:00",
+  "http": 200,
+  "health": {
+    "status": "healthy",
+    "server": "running",
+    "commit": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+    "database": "connected",
+    "learningCatalog": "published"
+  }
+}
