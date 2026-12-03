@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import GuardianSpacePage from './GuardianSpacePage.jsx';
 import * as api from '../services/api.js';
 
@@ -120,6 +121,30 @@ describe('progreso en el espacio del Guardián', () => {
     expect(api.getGuardianProfileProgress).toHaveBeenCalledTimes(2);
   });
 
+  it('conserva el foco al reintentar con Enter y lo lleva al título al cargar el progreso', async () => {
+    const user = userEvent.setup();
+    let resolveRetry;
+    api.getGuardianProfileProgress
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockReturnValueOnce(new Promise(resolve => { resolveRetry = resolve; }));
+    renderGuardian();
+
+    const panel = await openProgress(luna);
+    const retryButton = await panel.findByRole('button', { name: 'Reintentar' });
+    retryButton.focus();
+    await user.keyboard('{Enter}');
+
+    expect(panel.getByRole('status').textContent).toBe('Cargando progreso…');
+    expect(panel.getByRole('button', { name: 'Reintentar' })).toBe(retryButton);
+    expect(document.activeElement).toBe(retryButton);
+    await user.keyboard('{Enter}');
+    expect(api.getGuardianProfileProgress).toHaveBeenCalledTimes(2);
+
+    await act(async () => { resolveRetry(progressFor(luna, 50)); });
+    expect(panel.getByText('50 XP')).toBeTruthy();
+    expect(document.activeElement).toBe(panel.getByRole('heading', { name: 'Progreso de Luna' }));
+  });
+
   it('limpia el panel y vuelve al login cuando la sesión del Guardián vence', async () => {
     api.getGuardianProfileProgress.mockRejectedValue(
       Object.assign(new Error('AUTHENTICATION_REQUIRED'), { status: 401 })
@@ -185,5 +210,39 @@ describe('progreso en el espacio del Guardián', () => {
     expect(screen.queryByRole('button', { name: 'Ver progreso de Luna' })).toBeNull();
     expect(screen.queryByText('50 XP')).toBeNull();
     expect(panel.getByText('75 XP')).toBeTruthy();
+  });
+
+  it('mantiene cerradas las fichas de progreso mientras cada baja siga pendiente', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let rejectLunaDeletion;
+    let resolveLolaDeletion;
+    api.getGuardianProfileProgress.mockResolvedValue(progressFor(luna, 50));
+    api.deleteChildProfile
+      .mockReturnValueOnce(new Promise((_, reject) => { rejectLunaDeletion = reject; }))
+      .mockReturnValueOnce(new Promise(resolve => { resolveLolaDeletion = resolve; }));
+    renderGuardian();
+
+    await (await openProgress(luna)).findByText('50 XP');
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar perfil de Luna' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar perfil de Lola' }));
+
+    const lunaProgress = screen.getByRole('button', { name: 'Ver progreso de Luna' });
+    const lolaProgress = screen.getByRole('button', { name: 'Ver progreso de Lola' });
+    expect(lunaProgress.disabled).toBe(true);
+    expect(lolaProgress.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Eliminar perfil de Luna' }).disabled).toBe(true);
+    expect(screen.queryByRole('region', { name: 'Progreso de Luna' })).toBeNull();
+
+    await act(async () => { resolveLolaDeletion({}); });
+    expect(screen.queryByRole('button', { name: 'Ver progreso de Lola' })).toBeNull();
+    expect(lunaProgress.disabled).toBe(true);
+    expect(screen.queryByText('50 XP')).toBeNull();
+    expect(api.getGuardianProfileProgress).toHaveBeenCalledTimes(1);
+
+    await act(async () => { rejectLunaDeletion(new Error('Network error')); });
+    expect(screen.getByRole('alert').textContent).toMatch(/No pudimos eliminar el perfil/);
+    expect(lunaProgress.disabled).toBe(false);
+    expect(screen.queryByRole('region', { name: 'Progreso de Luna' })).toBeNull();
+    expect(await (await openProgress(luna)).findByText('50 XP')).toBeTruthy();
   });
 });

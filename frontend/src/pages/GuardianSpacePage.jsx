@@ -533,11 +533,11 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
   const [isSaving, setIsSaving] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
-  const [deletingProfileId, setDeletingProfileId] = useState(null);
+  const [deletingProfileIds, setDeletingProfileIds] = useState(() => new Set());
   const [progressProfileId, setProgressProfileId] = useState(null);
   const progressTrigger = useRef(null);
   const progressProfile = profiles.find(profile =>
-    profile.id === progressProfileId && profile.id !== deletingProfileId
+    profile.id === progressProfileId && !deletingProfileIds.has(profile.id)
   );
 
   const loadSpace = useCallback(async () => {
@@ -618,13 +618,13 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
   async function handleDeleteProfile(profile) {
     const confirmed = window.confirm(`¿Dar de baja el perfil de ${profile.nickname}? Se conservarán sus datos y progreso.`);
     if (!confirmed) return;
-    setDeletingProfileId(profile.id);
+    setDeletingProfileIds(current => new Set(current).add(profile.id));
+    setProgressProfileId(current => current === profile.id ? null : current);
     setPageError('');
     setSuccessMessage('');
     try {
       await deleteChildProfile(profile.id);
       setProfiles((current) => current.filter((item) => item.id !== profile.id));
-      setProgressProfileId(current => current === profile.id ? null : current);
       setSuccessMessage(`El perfil de ${profile.nickname} se dio de baja. Sus datos y progreso se conservaron.`);
     } catch (error) {
       if (error.status === 401) {
@@ -641,7 +641,11 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
       };
       setPageError(messages[error.code] || 'No pudimos eliminar el perfil. Inténtalo otra vez.');
     } finally {
-      setDeletingProfileId(null);
+      setDeletingProfileIds(current => {
+        const pendingIds = new Set(current);
+        pendingIds.delete(profile.id);
+        return pendingIds;
+      });
     }
   }
   async function handleLogout() {
@@ -697,6 +701,7 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
               <div className="cib20-profile-grid cib20-dashboard-profile-grid">
                 {profiles.map((profile) => {
                   const avatar = avatarFor(profile.avatarId);
+                  const isDeleting = deletingProfileIds.has(profile.id);
                   return (
                     <article className="cib20-profile-card cib20-dashboard-profile-card" key={profile.id}>
                       <div className={`cib20-profile-avatar ${avatar.tone}`}><img src={avatar.image} alt={`Avatar de ${avatar.label}`} /></div>
@@ -704,12 +709,12 @@ export default function GuardianSpacePage({ onLogin, onHome }) {
                       <div className="cib20-profile-actions">
                         <button className="cib20-icon-button" type="button" onClick={() => { setSuccessMessage(''); setEditingProfile(profile); setShowForm(true); }} aria-label={`Editar perfil de ${profile.nickname}`} title="Editar perfil"><Pencil size={16} /><span>Editar</span></button>
                         <button className="cib20-icon-button cib20-renew-button" type="button" onClick={() => { setSuccessMessage(''); setPageError(''); setResettingProfile(profile); }} aria-label={`Renovar PIN de ${profile.nickname}`} title="Renovar PIN"><RefreshCw size={16} /><span>Renovar PIN</span></button>
-                        <button className="cib20-icon-button cib20-delete-button" type="button" onClick={() => handleDeleteProfile(profile)} disabled={deletingProfileId === profile.id} aria-label={`Eliminar perfil de ${profile.nickname}`} title="Eliminar perfil"><Trash2 size={16} /><span>{deletingProfileId === profile.id ? 'Eliminando…' : 'Eliminar'}</span></button>
+                        <button className="cib20-icon-button cib20-delete-button" type="button" onClick={() => handleDeleteProfile(profile)} disabled={isDeleting} aria-label={`Eliminar perfil de ${profile.nickname}`} title="Eliminar perfil"><Trash2 size={16} /><span>{isDeleting ? 'Eliminando…' : 'Eliminar'}</span></button>
                       </div>
                       <button
                         className="guardian-progress-button guardian-progress-trigger"
                         type="button"
-                        disabled={deletingProfileId === profile.id}
+                        disabled={isDeleting}
                         aria-label={`Ver progreso de ${profile.nickname}`}
                         aria-expanded={profile.id === progressProfile?.id}
                         aria-controls="guardian-profile-progress"

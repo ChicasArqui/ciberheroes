@@ -34,6 +34,7 @@ export default function GuardianProgressPanel({
 }) {
   const { id: profileId, nickname } = profile;
   const heading = useRef(null);
+  const retryButton = useRef(null);
   const [result, setResult] = useState({ status: 'loading' });
   const [retry, setRetry] = useState(0);
 
@@ -49,7 +50,12 @@ export default function GuardianProgressPanel({
       try {
         const response = await getGuardianProfileProgress(profileId, { signal });
         if (!signal.aborted) {
-          setResult({ status: 'ready', progress: readProgress(response, profileId) });
+          const progress = readProgress(response, profileId);
+          const button = retryButton.current;
+          if (button && button.ownerDocument.activeElement === button) {
+            heading.current?.focus();
+          }
+          setResult({ status: 'ready', progress });
         }
       } catch (error) {
         if (signal.aborted) return;
@@ -70,11 +76,13 @@ export default function GuardianProgressPanel({
   }, [onProfileUnavailable, onSessionExpired, profileId, retry]);
 
   function retryProgress() {
-    setResult({ status: 'loading' });
+    if (result.status !== 'error') return;
+    setResult({ status: 'retrying' });
     setRetry(previous => previous + 1);
   }
 
   const progress = result.progress;
+  const retrying = result.status === 'retrying';
   return (
     <section className="guardian-progress-panel" aria-labelledby="guardian-progress-heading">
       <div className="guardian-progress-header">
@@ -89,11 +97,17 @@ export default function GuardianProgressPanel({
         <button className="guardian-progress-button" type="button" onClick={onClose}>Cerrar progreso</button>
       </div>
 
-      {result.status === 'loading' && <p role="status">Cargando progreso…</p>}
-      {result.status === 'error' && (
+      {(result.status === 'loading' || retrying) && <p role="status">Cargando progreso…</p>}
+      {(result.status === 'error' || retrying) && (
         <div>
-          <p role="alert">No pudimos cargar el progreso. Inténtalo de nuevo.</p>
-          <button className="guardian-progress-button" type="button" onClick={retryProgress}>
+          {result.status === 'error' && <p role="alert">No pudimos cargar el progreso. Inténtalo de nuevo.</p>}
+          <button
+            className="guardian-progress-button"
+            type="button"
+            ref={retryButton}
+            aria-disabled={retrying}
+            onClick={retryProgress}
+          >
             <RefreshCw size={16} aria-hidden="true" /> Reintentar
           </button>
         </div>
