@@ -4,7 +4,6 @@ import {
   changeChildPin,
   getApiErrorMessage,
   getChildLearningMap,
-  getChildProgress,
   getChildSession,
   loginChild,
   logoutChild,
@@ -124,12 +123,9 @@ export default function ChildAccessPage({ onExit }) {
     }
 
     try {
-      const [{ modules }, current] = await Promise.all([
-        getChildLearningMap(),
-        getChildProgress()
-      ]);
+      const { modules, progress } = await getChildLearningMap();
       if (request !== learningRequestRef.current) return;
-      setProgress(current.progress);
+      setProgress(progress);
       setLessons(modules);
       setLessonsError('');
       setLessonsStatus(modules.length ? 'success' : 'empty');

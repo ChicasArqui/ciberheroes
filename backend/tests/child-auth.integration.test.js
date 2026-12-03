@@ -560,7 +560,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const profile = await createChildProfile(guardian);
     const child = request.agent(app);
     const base = '/api/child/learning';
-    const progressUrl = '/api/child/me/progress';
+    const mapUrl = `${base}/modules`;
     await loginChild(child, profile.id, '123456');
     await child.post(`${base}/attempts`).send({ levelId: level.id })
       .expect(403, { error: 'PIN_CHANGE_REQUIRED' });
@@ -598,7 +598,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(await attempts.findOne({ _id: attempt.id })).toEqual(before);
     expect(await progress.findOne({ _id: profileId })).toBeNull();
     expect(await receipts.countDocuments({ attemptId: attempt.id })).toBe(0);
-    await child.get(progressUrl).expect(200, { progress: { xp: 0, gems: 0, completedLevelIds: [] } });
+    await child.get(mapUrl).expect(200)
+      .expect(({ body }) => expect(body.progress).toEqual({ xp: 0, gems: 0, completedLevelIds: [] }));
 
     const { body: confirmed } = await child.post(answers).send(answer).expect(200);
     expect(confirmed.reward).toEqual({ ...level.reward, firstCompletion: true });
@@ -615,8 +616,11 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await otherChild.post('/api/child/pin/change')
       .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
     await otherChild.post(answers).send(answer).expect(404, { error: 'ATTEMPT_NOT_FOUND' });
-    await otherChild.get(progressUrl).query({ profileId: profile.id })
-      .expect(200, { progress: { xp: 0, gems: 0, completedLevelIds: [] } });
+    await otherChild.get(mapUrl).query({ profileId: profile.id }).expect(200)
+      .expect(({ body }) => {
+        expect(body.progress).toEqual({ xp: 0, gems: 0, completedLevelIds: [] });
+        expect(body.modules[0].levels.slice(0, 2).map(level => level.state)).toEqual(['AVAILABLE', 'LOCKED']);
+      });
 
     const { body: { attempt: replay } } = await start().expect(201);
     const wrong = question.options.find(option => option.id !== question.correctOptionId);
@@ -632,7 +636,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const { body: { attempt: fresh } } = await start().expect(201);
     expect(fresh.id).not.toBe(replay.id);
     expect(fresh).toMatchObject({ status: 'ACTIVE', shieldsRemaining: level.initialShields, revision: 0 });
-    await child.get(progressUrl).expect(200, { progress: confirmed.progress });
+    await child.get(mapUrl).expect(200)
+      .expect(({ body }) => expect(body.progress).toEqual(confirmed.progress));
   }, 30000);
 
   test('el catálogo activo usa la versión numérica válida y excluye borradores', async () => {
@@ -795,18 +800,14 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const profile = await createChildProfile(guardian);
     const child = request.agent(app);
     const base = '/api/child/learning';
-    const progressUrl = '/api/child/me/progress';
+    const mapUrl = `${base}/modules`;
     const emptyProgress = { xp: 0, gems: 0, completedLevelIds: [] };
-    await request(app).get(progressUrl).expect(401);
-    await guardian.get(progressUrl).expect(401);
+    await request(app).get(mapUrl).expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
+    await guardian.get(mapUrl).expect(401, { error: 'CHILD_AUTHENTICATION_REQUIRED' });
     await loginChild(child, profile.id, '123456');
-    await child.get(`${base}/modules`).expect(403);
-    await child.get(progressUrl).expect(403, { error: 'PIN_CHANGE_REQUIRED' });
+    await child.get(mapUrl).expect(403, { error: 'PIN_CHANGE_REQUIRED' });
     await child.post('/api/child/pin/change')
       .send({ newPin: '654321', confirmationPin: '654321' }).expect(200);
-    await child.get(progressUrl).expect('Cache-Control', 'no-store').expect(200, { progress: emptyProgress });
-    expect(await db.collection('child_progress').countDocuments()).toBe(0);
-
     const invalid = structuredClone(catalog);
     invalid.modules[0].levels[0].requiresLevelIds = ['regalos'];
     expect(() => validateLearningCatalog(invalid)).toThrow('Nivel inválido: desconocidos');
@@ -814,6 +815,9 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     invalid.modules[0].levels[0].questions[0].correctOptionId = 'inexistente';
     expect(() => validateLearningCatalog(invalid)).toThrow('Nivel inválido: desconocidos');
     expect(await publishLearningCatalog(db, catalog)).toBe(true);
+    await child.get(mapUrl).expect('Cache-Control', 'no-store').expect(200)
+      .expect(({ body }) => expect(body.progress).toEqual(emptyProgress));
+    expect(await db.collection('child_progress').countDocuments()).toBe(0);
     const published = await db.collection('learning_catalogs').findOne({ _id: catalog._id });
     const revised = structuredClone(catalog);
     revised.modules[0].levels[0].questions[0].text = 'Pregunta nueva';
@@ -833,6 +837,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     for (const [index, level] of levels.entries()) {
       const map = await child.get(`${base}/modules`).expect(200);
       expect(map.body.catalogVersion).toBe(catalog._id);
+      expect(map.body.progress).toEqual({ xp, gems, completedLevelIds: completed });
       expect(map.body.modules.map(module => module.levels.length)).toEqual([5, 5, 5, 5]);
       expect(map.body.modules.flatMap(module => module.levels).map(entry => entry.state))
         .toEqual(levels.map((_, position) => position < index ? 'COMPLETED' :
@@ -867,7 +872,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       expect(result.body.progress).toEqual({ xp, gems, completedLevelIds: completed });
     }
 
-    await child.get(progressUrl).expect(200, { progress: { xp, gems, completedLevelIds: completed } });
+    await child.get(mapUrl).expect(200)
+      .expect(({ body }) => expect(body.progress).toEqual({ xp, gems, completedLevelIds: completed }));
     const childProgress = db.collection('child_progress');
     const profileId = new mongoose.Types.ObjectId(profile.id);
     const availableGems = gems - 5;
@@ -876,10 +882,8 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await child.post('/api/child/logout').expect(200);
     const fresh = request.agent(app);
     await loginChild(fresh, profile.id, '654321');
-    await fresh.get(progressUrl).expect(200, {
-      progress: { xp, gems: availableGems, completedLevelIds: completed }
-    });
-    const reloaded = await fresh.get(`${base}/modules`).expect(200);
+    const reloaded = await fresh.get(mapUrl).expect(200);
+    expect(reloaded.body.progress).toEqual({ xp, gems: availableGems, completedLevelIds: completed });
     expect(reloaded.body.modules.flatMap(module => module.levels).every(level => level.state === 'COMPLETED'))
       .toBe(true);
     expect(await publishLearningCatalog(db, catalog)).toBe(false);

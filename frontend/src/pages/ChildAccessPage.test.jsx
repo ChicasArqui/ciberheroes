@@ -10,7 +10,6 @@ vi.mock('../services/api.js', async (importOriginal) => ({
   ...await importOriginal(),
   getChildSession: vi.fn(),
   getChildLearningMap: vi.fn(),
-  getChildProgress: vi.fn(),
   startChildMission: vi.fn(),
   submitChildMissionAnswer: vi.fn(),
   selectChildFamily: vi.fn(),
@@ -22,15 +21,16 @@ vi.mock('../services/api.js', async (importOriginal) => ({
 function learningMap(...levels) {
   return {
     catalogVersion: 'mapa-demo-1',
+    progress: { xp: 0, gems: 0, completedLevelIds: [] },
     modules: levels.length ? [{
       id: 'mapa',
       title: 'Mapa de prueba',
       order: 1,
-      levels: levels.map(({ id, title }, index) => ({
+      levels: levels.map(({ id, title, state = 'AVAILABLE' }, index) => ({
         id: String(id),
         title,
         order: index + 1,
-        state: 'AVAILABLE'
+        state
       }))
     }] : []
   };
@@ -362,7 +362,6 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   api.getChildSession.mockRejectedValue(unauthenticated());
   api.getChildLearningMap.mockResolvedValue(learningMap());
-  api.getChildProgress.mockResolvedValue({ progress: { xp: 0, gems: 0, completedLevelIds: [] } });
   api.logoutChild.mockResolvedValue({ message: 'SesiÃ³n cerrada' });
 });
 
@@ -390,10 +389,10 @@ describe('restauración de sesión infantil', () => {
     api.getChildSession.mockResolvedValue({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    api.getChildLearningMap.mockResolvedValue(learningMap({ id: 1, title: 'Contacto seguro' }));
-    api.getChildProgress
-      .mockResolvedValueOnce({ progress: { xp: 100, gems: 7, completedLevelIds: [] } })
-      .mockResolvedValue({ progress: { xp: 150, gems: 11, completedLevelIds: ['1'] } });
+    const map = learningMap({ id: 1, title: 'Contacto seguro' });
+    api.getChildLearningMap
+      .mockResolvedValueOnce({ ...map, progress: { xp: 100, gems: 7, completedLevelIds: [] } })
+      .mockResolvedValue({ ...map, progress: { xp: 150, gems: 11, completedLevelIds: ['1'] } });
     const attempt = {
       id: 'attempt-1', status: 'ACTIVE', revision: 0, shieldsRemaining: 2, lastFeedback: null,
       currentQuestion: { id: 'question-1', text: '¿Qué harías?', options: [{ id: 'a', text: 'Pedir ayuda' }] }
@@ -414,7 +413,7 @@ describe('restauración de sesión infantil', () => {
     expect(await screen.findByText('150 XP')).toBeTruthy();
     expect(screen.getByText('11 gemas')).toBeTruthy();
     expect(screen.queryByText('20 gemas')).toBeNull();
-    expect(api.getChildProgress).toHaveBeenCalledTimes(2);
+    expect(api.getChildLearningMap).toHaveBeenCalledTimes(2);
   });
 
   it('permite cancelar el cambio de perfil y vuelve al código familiar al confirmarlo', async () => {
@@ -467,11 +466,14 @@ describe('restauración de sesión infantil', () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    api.getChildLearningMap.mockResolvedValueOnce(learningMap(
-      { id: 1, title: 'Aventura restaurada', description: 'Lista.' }
-    ));
-    api.getChildProgress.mockResolvedValueOnce({
-      progress: { xp: 125, gems: 31, completedLevelIds: ['desconocidos'] }
+    const { getChildLearningMap } = await vi.importActual('../services/api.js');
+    api.getChildLearningMap.mockImplementationOnce(getChildLearningMap);
+    const fetchMap = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path) => {
+      if (path !== '/api/child/learning/modules') return new Response(null, { status: 404 });
+      return Response.json({
+        ...learningMap({ id: 'desconocidos', title: 'Aventura restaurada', state: 'COMPLETED' }),
+        progress: { xp: 125, gems: 31, completedLevelIds: ['desconocidos'] }
+      });
     });
 
     render(<ChildAccessPage onExit={vi.fn()} />);
@@ -479,11 +481,14 @@ describe('restauración de sesión infantil', () => {
     expect(await screen.findByRole('heading', { name: /Hola, Pipo/ })).toBeTruthy();
     expect(await screen.findByText('125 XP')).toBeTruthy();
     expect(screen.getByText('31 Gemas')).toBeTruthy();
+    expect(screen.getByLabelText('1 de 1 niveles completados')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
     await openMapLessonList();
     expect(screen.getByRole('heading', { name: 'Aventura restaurada' })).toBeTruthy();
     expect(api.getChildLearningMap).toHaveBeenCalledOnce();
-    expect(api.getChildProgress).toHaveBeenCalledOnce();
+    expect(fetchMap).toHaveBeenCalledExactlyOnceWith(
+      '/api/child/learning/modules', expect.objectContaining({ credentials: 'include' })
+    );
   });
 
   it('mantiene el cambio obligatorio al restaurar una sesión restringida', async () => {
@@ -719,10 +724,8 @@ describe('verificación final de CIB-22', () => {
       .mockResolvedValueOnce({
         profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
       });
-    api.getChildLearningMap.mockResolvedValue(learningMap(
-      { id: 1, title: 'Aventura segura', description: 'Aprende a protegerte.' }
-    ));
-    api.getChildProgress.mockResolvedValue({
+    api.getChildLearningMap.mockResolvedValue({
+      ...learningMap({ id: 1, title: 'Aventura segura' }),
       progress: { xp: 50, gems: 9, completedLevelIds: ['desconocidos'] }
     });
 

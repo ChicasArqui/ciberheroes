@@ -217,7 +217,7 @@ Para exigir aprobación antes de que se ejecute el job, una persona administrado
 - `POST /api/child/learning/attempts/:attemptId/answers` requiere `{ questionId, optionId, requestId, expectedRevision }`. El cliente toma `expectedRevision` del intento que está mostrando. Un valor ausente, fraccionario o fuera del rango de enteros seguros devuelve `400 INVALID_INPUT`.
 - Si la revisión o la pregunta ya cambió, el servidor responde `409 { error: "QUESTION_NOT_CURRENT", attempt }` con el intento vigente del perfil autenticado. La pestaña lo aplica sin reenviar la respuesta. Un intento ajeno responde `404 ATTEMPT_NOT_FOUND`.
 - En un reintento por error de red, conserva `requestId`, `expectedRevision`, `questionId` y `optionId`. El recibo confirmado se comprueba antes que la revisión actual. Si la clave existe y toda la entrada coincide, devuelve el resultado guardado. Si difiere, responde `409 REQUEST_ID_CONFLICT`. Los recibos anteriores sin revisión permanecen guardados y sus claves tampoco se pueden reutilizar.
-- La respuesta, el intento, el recibo y los premios se escriben en la misma transacción de MongoDB. El saldo vigente se consulta en `GET /api/child/me/progress` porque el recibo puede reflejar un saldo anterior.
+- La respuesta, el intento, el recibo y los premios se escriben en la misma transacción de MongoDB. `GET /api/child/learning/modules` devuelve `{ catalogVersion, modules, progress }`. El mapa y el saldo (`xp`, `gems` y `completedLevelIds`) se hidratan juntos desde MongoDB, ya que un recibo repetido puede reflejar un saldo anterior. `GET /api/child/me/progress` corresponde a CIB-36.
 
 ## Seguridad y enfoque educativo
 

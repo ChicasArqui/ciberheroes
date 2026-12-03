@@ -8,7 +8,7 @@ function toProgressDto(progress) {
   };
 }
 
-async function getChildProgress(profileId) {
+async function getLearningProgress(profileId) {
   const progress = await mongoose.connection.db.collection('child_progress').findOne(
     { _id: profileId },
     { projection: { xp: 1, gems: 1, completedLevelIds: 1 } }
@@ -33,4 +33,4 @@ function getLevelState(level, completedLevelIds) {
     : 'LOCKED';
 }
 
-module.exports = { getChildProgress, getCompletedLevelIds, getLevelState, toProgressDto };
+module.exports = { getLearningProgress, getCompletedLevelIds, getLevelState, toProgressDto };

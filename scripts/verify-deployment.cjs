@@ -37,7 +37,7 @@ async function verify(baseUrl, { requireDatabase = false, requireLearningCatalog
     assert.equal(health.learningCatalog, 'published', 'The Dev learning catalog must be published before serving traffic');
   }
 
-  for (const path of ['/api/lecciones', '/api/child/learning/modules', '/api/child/me/progress']) {
+  for (const path of ['/api/lecciones', '/api/child/learning/modules']) {
     const response = await fetch(new URL(path, baseUrl), {
       signal: AbortSignal.timeout(10000),
       redirect: 'error',

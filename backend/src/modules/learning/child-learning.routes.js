@@ -6,7 +6,7 @@ const { startOrResumeAttempt } = require('./learning-attempt.service');
 const { answerAttempt } = require('./learning-answer.service');
 const { findPublishedLearningCatalog } = require('./learning-catalog');
 
-const { getCompletedLevelIds, getLevelState } = require('./learning-progress');
+const { getLearningProgress, getLevelState } = require('./learning-progress');
 
 const router = express.Router();
 
@@ -18,7 +18,8 @@ router.get('/modules', requireCompletedChildSetup, async (req, res, next) => {
       return res.status(503).json({ error: 'LEARNING_SERVICE_UNAVAILABLE' });
     }
 
-    const completedLevelIds = await getCompletedLevelIds(req.childProfile._id);
+    const progress = await getLearningProgress(req.childProfile._id);
+    const completedLevelIds = new Set(progress.completedLevelIds);
     const modules = catalog.modules
       .sort((a, b) => a.order - b.order)
       .map(module => ({
@@ -36,7 +37,7 @@ router.get('/modules', requireCompletedChildSetup, async (req, res, next) => {
           }))
       }));
 
-    return res.json({ catalogVersion: catalog._id, modules });
+    return res.json({ catalogVersion: catalog._id, modules, progress });
   } catch (error) {
     return next(error);
   }
