@@ -432,18 +432,14 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     const login = await loginChild(request.agent(app), ownProfile.id, '123456');
     const cookie = login.headers['set-cookie'].find(value => value.startsWith('ciberheroes.sid=')).split(';')[0];
 
-    const client = request(app);
     const otherProfileRoute = `/api/guardian/profiles/${otherProfile.id}`;
-    for (const protectedRequest of [
-      client.get('/api/guardian/family'),
-      client.get('/api/guardian/profiles'),
-      client.post('/api/guardian/profiles'),
-      client.patch(otherProfileRoute),
-      client.post(`${otherProfileRoute}/pin/reset`),
-      client.delete(otherProfileRoute)
-    ]) {
-      await protectedRequest.set('Cookie', cookie).expect(401, { error: 'AUTHENTICATION_REQUIRED' });
-    }
+    const denial = { error: 'AUTHENTICATION_REQUIRED' };
+    await request(app).get('/api/guardian/family').set('Cookie', cookie).expect(401, denial);
+    await request(app).get('/api/guardian/profiles').set('Cookie', cookie).expect(401, denial);
+    await request(app).post('/api/guardian/profiles').set('Cookie', cookie).expect(401, denial);
+    await request(app).patch(otherProfileRoute).set('Cookie', cookie).expect(401, denial);
+    await request(app).post(`${otherProfileRoute}/pin/reset`).set('Cookie', cookie).expect(401, denial);
+    await request(app).delete(otherProfileRoute).set('Cookie', cookie).expect(401, denial);
 
     for (const route of ['/api/child/family/select', '/api/child/family/lookup']) {
       await request(app).post(route).set('Cookie', cookie)
