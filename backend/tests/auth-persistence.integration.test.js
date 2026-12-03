@@ -290,6 +290,7 @@ describeWithMongo('integración real: registro, MongoDB y sesión', () => {
     await request(restarted).post('/api/auth/login').send(input).expect(401);
   });
 
+  // Mongo real y varias comprobaciones scrypt pueden superar 5 s en CI.
   test('Mongo conserva la comprobación por cuenta y el uso único del token entre instancias', async () => {
     const verify = jest.fn().mockResolvedValue(true);
     const verifier = { publicConfig: cData => ({ siteKey: 'publica-ficticia', cData }), verify };
@@ -325,7 +326,7 @@ describeWithMongo('integración real: registro, MongoDB y sesión', () => {
     const tokens = await mongoose.connection.db.collection('auth_challenge_tokens').find().toArray();
     expect(tokens).toHaveLength(2);
     expect(JSON.stringify(tokens)).not.toContain('token-concurrente-ficticio');
-  });
+  }, 30000);
 
   test('en Render Mongo mantiene un contador del visitante entre proxies concurrentes', async () => {
     const authRateLimiters = createAuthRateLimiters({

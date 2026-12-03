@@ -161,7 +161,7 @@ test.each(['high', 'critical', 'unknown', 'unexpected'])(
   }
 );
 
-test('does not trust an approval claimed by the sanitizer without a verifiable registry entry', () => {
+test('ignores approval metadata claimed by a CodeQL artifact', () => {
   write('sast-codeql', 'codeql-sanitized.json', {
     blocked: false,
     reviewSubjectDigest: 'b'.repeat(64),

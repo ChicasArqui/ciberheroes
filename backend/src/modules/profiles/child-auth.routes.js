@@ -12,7 +12,9 @@ const {
 const {
   requireFamilySelection,
   requireChildSession,
-  requireChildPinChange
+  requireChildPinChange,
+  allowChildFamilyLookup,
+  requirePinVerificationSelection
 } = require('./child-auth.middleware');
 const { getClientIp } = require('../../config/client-ip');
 
@@ -23,15 +25,33 @@ function familySelectionRateLimit(rateLimiter) {
       if (!result.allowed) {
         res.set('Retry-After', String(result.retryAfter));
         return res.status(429).json({
-          error: 'TOO_MANY_REQUESTS',
+          error: 'FAMILY_LOOKUP_RATE_LIMITED',
           retryAfter: result.retryAfter
         });
       }
       return next();
     } catch {
       return res.status(503).json({
-        error: 'AUTH_SERVICE_UNAVAILABLE'
+        error: 'FAMILY_LOOKUP_UNAVAILABLE'
       });
+    }
+  };
+}
+
+function childPinChangeRateLimit(rateLimiter) {
+  return async (req, res, next) => {
+    try {
+      const result = await rateLimiter.consume(req.session.childProfileId);
+      if (!result.allowed) {
+        res.set('Retry-After', String(result.retryAfter));
+        return res.status(429).json({
+          error: 'TOO_MANY_REQUESTS',
+          retryAfter: result.retryAfter
+        });
+      }
+      return next();
+    } catch {
+      return res.status(503).json({ error: 'AUTH_SERVICE_UNAVAILABLE' });
     }
   };
 }
@@ -39,12 +59,16 @@ function familySelectionRateLimit(rateLimiter) {
 function createChildAuthRoutes(
   childPinRateLimiter,
   childFamilySelectionRateLimiter,
-  routeLimits = createRouteRateLimiters()
+  routeLimits = createRouteRateLimiters(),
+  childPinChangeRateLimiterInstance = {
+    consume: async () => ({ allowed: true })
+  }
 ) {
   const router = express.Router();
 
   router.post(
-    '/family/select',
+    ['/family/select', '/family/lookup'],
+    allowChildFamilyLookup,
     familySelectionRateLimit(childFamilySelectionRateLimiter),
     selectChildFamilyController
   );
@@ -54,14 +78,19 @@ function createChildAuthRoutes(
     res.locals.childPinRateLimiter = childPinRateLimiter;
     next();
   }, requireFamilySelection, loginChildController);
+  router.post('/pin/verify', routeLimits.childLogin, (req, res, next) => {
+    res.locals.childPinRateLimiter = childPinRateLimiter;
+    next();
+  }, requirePinVerificationSelection, loginChildController);
 
   router.post('/logout', logoutChildController);
 
   router.post(
-    '/change-pin',
+    ['/change-pin', '/pin/change'],
     routeLimits.childPinChange,
     requireChildSession,
     requireChildPinChange,
+    childPinChangeRateLimit(childPinChangeRateLimiterInstance),
     changeChildPinController
   );
 

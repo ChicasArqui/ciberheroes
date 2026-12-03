@@ -17,6 +17,9 @@ const {
   createChildFamilySelectionRateLimiter
 } = require('./modules/profiles/child-family-select-rate-limit');
 const {
+  createChildPinChangeRateLimiter
+} = require('./modules/profiles/child-pin-change-rate-limit');
+const {
   createGuardianProfileRateLimiters
 } = require('./modules/profiles/guardian-profile-rate-limit');
 const {
@@ -60,6 +63,11 @@ async function startServer() {
     dbName,
     secret
   });
+  const childPinChangeRateLimiter = createChildPinChangeRateLimiter({
+    storeClient,
+    dbName,
+    secret
+  });
   const guardianProfileRateLimiters = createGuardianProfileRateLimiters({
     storeClient,
     dbName,
@@ -77,6 +85,7 @@ async function startServer() {
     authRateLimiters.ready,
     childPinRateLimiter.ready,
     childFamilySelectionRateLimiter.ready,
+    childPinChangeRateLimiter.ready,
     guardianProfileRateLimiters.ready
   ]);
 
@@ -86,6 +95,7 @@ async function startServer() {
     authRateLimiters,
     childPinRateLimiter,
     childFamilySelectionRateLimiter,
+    childPinChangeRateLimiter,
     guardianProfileRateLimiters
   });
 

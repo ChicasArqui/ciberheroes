@@ -44,9 +44,6 @@ jobs:
       - name: Sanitize and evaluate CodeQL findings
         id: sanitize
         if: steps.analyze.outcome == 'success'
-        env:
-          CODEQL_REVIEW_TRUSTED_KEYS: ${{ vars.CODEQL_REVIEW_TRUSTED_KEYS }}
-          CODEQL_CANDIDATE_AUTHOR: ${{ github.event.pull_request.user.login || github.actor }}
         run: |
           mkdir -p "$RUNNER_TEMP/codeql-evidence"
           node scripts/sanitize-codeql.cjs \

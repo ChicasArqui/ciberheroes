@@ -149,14 +149,26 @@ describe('Route rate limiting', () => {
     await request(app).get('/api/guardian/family').expect(429);
   });
 
-  test('protects child login before session validation', async () => {
+  test('shares the IP quota between child login and PIN verification', async () => {
     const app = baseApp.createApp({
       routeRateLimiters: createTestLimits()
     });
 
     await request(app).post('/api/child/login').send({}).expect(401);
-    await request(app).post('/api/child/login').send({}).expect(401);
+    await request(app).post('/api/child/pin/verify').send({}).expect(401);
+    await request(app).post('/api/child/pin/verify').send({}).expect(429);
     await request(app).post('/api/child/login').send({}).expect(429);
+  });
+
+  test('fails closed on both PIN verification routes when the IP store fails', async () => {
+    const app = baseApp.createApp({ routeRateLimiters: createTestLimits() });
+    jest.spyOn(RateLimiterMemory.prototype, 'consume')
+      .mockRejectedValue(new Error('private store error'));
+
+    for (const path of ['/login', '/pin/verify']) {
+      await request(app).post('/api/child' + path)
+        .expect(503, { error: 'AUTH_SERVICE_UNAVAILABLE' });
+    }
   });
 });
 
@@ -193,6 +205,14 @@ describe('Security route coverage', () => {
       })
     });
   }
+
+  test('shares the IP quota between both PIN change routes', async () => {
+    const app = createProtectedApp();
+    await request(app).post('/api/child/change-pin').expect(401);
+    await request(app).post('/api/child/pin/change').expect(401);
+    await request(app).post('/api/child/pin/change').expect(429);
+    await request(app).post('/api/child/change-pin').expect(429);
+  });
 
   test.each([
     ['get', '/api/child/session'],

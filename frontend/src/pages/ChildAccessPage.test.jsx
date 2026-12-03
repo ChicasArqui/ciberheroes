@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import ChildAccessPage from './ChildAccessPage.jsx';
 import * as api from '../services/api.js';
 
@@ -11,7 +12,8 @@ vi.mock('../services/api.js', async (importOriginal) => ({
   getChildLessons: vi.fn(),
   selectChildFamily: vi.fn(),
   loginChild: vi.fn(),
-  changeChildPin: vi.fn()
+  changeChildPin: vi.fn(),
+  logoutChild: vi.fn()
 }));
 
 const unauthenticated = () => Object.assign(
@@ -19,13 +21,418 @@ const unauthenticated = () => Object.assign(
   { code: 'CHILD_AUTHENTICATION_REQUIRED', status: 401 }
 );
 
+describe('CIB-22 observation contracts', () => {
+
+  it.each([
+    ['login', 1],
+    ['login', 2],
+    ['pin-change', 1],
+    ['pin-change', 2]
+  ])(
+    'preserves confirmation after %s with %s session failures',
+    async (source, failures) => {
+      const user = userEvent.setup();
+      const profile = {
+        id: 'profile-1',
+        nickname: 'Pipo',
+        avatarId: 'zorro',
+        mustChangePin: false
+      };
+
+      api.selectChildFamily.mockResolvedValue({
+        profiles: [profile]
+      });
+
+      api.loginChild.mockResolvedValue({});
+      api.changeChildPin.mockResolvedValue({});
+
+      api.getChildSession.mockRejectedValueOnce(
+        unauthenticated()
+      );
+
+      if (source === 'pin-change') {
+        api.getChildSession.mockResolvedValueOnce({
+          profile: {
+            ...profile,
+            mustChangePin: true
+          }
+        });
+      }
+
+      for (let i = 0; i < failures; i++) {
+        api.getChildSession.mockRejectedValueOnce(
+          new TypeError('Network failure')
+        );
+      }
+
+      api.getChildSession.mockResolvedValueOnce({
+        profile
+      });
+
+      render(<ChildAccessPage onExit={vi.fn()} />);
+
+      await user.type(
+        await screen.findByLabelText(/C.digo familiar/),
+        'AB23CD45'
+      );
+
+      await user.click(
+        screen.getByRole('button', { name: 'Continuar' })
+      );
+
+      await user.click(
+        await screen.findByRole('button', { name: /Pipo/ })
+      );
+
+      await user.type(
+        screen.getByLabelText(/^PIN de seis/),
+        source === 'login' ? '654321' : '123456'
+      );
+
+      await user.click(
+        screen.getByRole('button', {
+          name: 'Entrar a mi aventura'
+        })
+      );
+
+      if (source === 'pin-change') {
+        await user.type(
+          await screen.findByLabelText(/Nuevo PIN de seis/),
+          '654321'
+        );
+
+        await user.type(
+          screen.getByLabelText(/Repite tu nuevo PIN/),
+          '654321'
+        );
+
+        await user.click(
+          screen.getByRole('button', { name: 'Guardar PIN' })
+        );
+      }
+
+      for (let i = 0; i < failures; i++) {
+        const retry = await screen.findByRole(
+          'button',
+          { name: 'Reintentar' }
+        );
+
+        expect(api.getChildLessons).not.toHaveBeenCalled();
+
+        await user.click(retry);
+      }
+
+      const heading = await screen.findByRole('heading', {
+        name: /Acceso confirmado/
+      });
+
+      expect(heading).toBeTruthy();
+      expect(document.activeElement).toBe(heading);
+
+      expect(api.loginChild).toHaveBeenCalledTimes(1);
+
+      expect(api.changeChildPin).toHaveBeenCalledTimes(
+        source === 'pin-change' ? 1 : 0
+      );
+
+      expect(api.getChildSession).toHaveBeenCalledTimes(
+        failures + (source === 'pin-change' ? 3 : 2)
+      );
+
+      expect(api.getChildLessons).not.toHaveBeenCalled();
+
+      await user.click(
+        screen.getByRole('button', {
+          name: 'Ver mis aventuras'
+        })
+      );
+
+      await waitFor(() => {
+        expect(api.getChildLessons).toHaveBeenCalledTimes(1);
+      });
+    }
+  );
+
+
+  it.each([
+    new TypeError('Network failure'),
+    Object.assign(new Error('Server failure'), { status: 500 })
+  ])('retries session verification after a failure', async (error) => {
+    const user = userEvent.setup();
+
+    api.getChildSession
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce({
+        profile: {
+          id: 'profile-1',
+          nickname: 'Pipo',
+          mustChangePin: false
+        }
+      });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    await screen.findByRole('alert');
+    await user.click(
+      screen.getByRole('button', { name: 'Reintentar' })
+    );
+
+    expect(await screen.findByRole('heading', {
+      name: /Hola, Pipo/
+    })).toBeTruthy();
+
+    expect(api.getChildSession).toHaveBeenCalledTimes(2);
+    expect(api.logoutChild).not.toHaveBeenCalled();
+  });
+
+  it.each(['initial', 'lessons'])(
+    'returns to family after unauthenticated logout retry (%s)',
+    async (source) => {
+      const user = userEvent.setup();
+
+      const forbidden = Object.assign(
+        new Error('Forbidden'),
+        { status: 403 }
+      );
+
+      if (source === 'initial') {
+        api.getChildSession.mockRejectedValueOnce(forbidden);
+      } else {
+        api.getChildSession.mockResolvedValueOnce({
+          profile: {
+            id: 'profile-1',
+            nickname: 'Pipo',
+            mustChangePin: false
+          }
+        });
+
+        api.getChildLessons.mockRejectedValueOnce(forbidden);
+      }
+
+      api.logoutChild
+        .mockRejectedValueOnce(new Error('Network failure'))
+        .mockRejectedValueOnce(unauthenticated());
+
+      render(<ChildAccessPage onExit={vi.fn()} />);
+
+      await screen.findByRole('alert');
+
+      await user.click(
+        screen.getByRole('button', { name: 'Reintentar' })
+      );
+
+      expect(await screen.findByLabelText(
+        /C.digo familiar/
+      )).toBeTruthy();
+
+      expect(api.logoutChild).toHaveBeenCalledTimes(2);
+
+      expect(api.getChildLessons).toHaveBeenCalledTimes(
+        source === 'initial' ? 0 : 1
+      );
+    }
+  );
+
+  it('treats the first unauthenticated visit as a normal family form state', async () => {
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const familyCode = await screen.findByLabelText(/C.digo familiar/);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(familyCode.getAttribute('aria-invalid')).toBe('false');
+    expect(familyCode.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('recovers from an initial forbidden session when logout succeeds on retry', async () => {
+    const user = userEvent.setup();
+    api.getChildSession.mockRejectedValueOnce(Object.assign(new Error('forbidden'), {
+      status: 403,
+      code: 'SESSION_FORBIDDEN'
+    }));
+    api.logoutChild
+      .mockRejectedValueOnce(new Error('logout unavailable'))
+      .mockResolvedValueOnce({ message: 'SesiÃ³n cerrada' });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    expect((await screen.findByRole('alert')).textContent).toContain('No se pudo cerrar');
+    const retry = screen.getByRole('button', { name: 'Reintentar' });
+    expect(screen.queryByText('Estamos comprobando tu sesiÃ³n')).toBeNull();
+
+    await user.click(retry);
+
+    expect(api.logoutChild).toHaveBeenCalledTimes(2);
+    expect(await screen.findByLabelText(/C.digo familiar/)).toBeTruthy();
+  });
+
+  it('allows repeated recovery when logout keeps failing during initial restoration', async () => {
+    const user = userEvent.setup();
+    api.getChildSession.mockRejectedValueOnce(Object.assign(new Error('forbidden'), {
+      status: 403,
+      code: 'SESSION_FORBIDDEN'
+    }));
+    api.logoutChild
+      .mockRejectedValueOnce(new Error('logout unavailable'))
+      .mockRejectedValueOnce(new Error('logout unavailable again'))
+      .mockResolvedValueOnce({ message: 'SesiÃ³n cerrada' });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    await user.click(retry);
+    expect(api.logoutChild).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
+    expect(screen.queryByLabelText(/C.digo familiar/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(api.logoutChild).toHaveBeenCalledTimes(3);
+    expect(await screen.findByLabelText(/C.digo familiar/)).toBeTruthy();
+  });
+
+  it('keeps a valid restricted session and shows only the required PIN change', async () => {
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('restricted'), {
+      status: 403,
+      code: 'PIN_CHANGE_REQUIRED'
+    }));
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: true }
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    expect(await screen.findByRole('heading', { name: 'Crea tu PIN personal' })).toBeTruthy();
+    expect(screen.queryByText(/Elige una aventura/)).toBeNull();
+    expect(api.logoutChild).not.toHaveBeenCalled();
+  });
+
+  it('retries logout instead of reloading lessons after a forbidden lesson request', async () => {
+    const user = userEvent.setup();
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('forbidden'), {
+      status: 403,
+      code: 'OTHER_FORBIDDEN'
+    }));
+    api.logoutChild
+      .mockRejectedValueOnce(new Error('logout unavailable'))
+      .mockResolvedValueOnce({ message: 'SesiÃ³n cerrada' });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/No se pudo cerrar/);
+    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    expect(api.logoutChild).toHaveBeenCalledOnce();
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(api.logoutChild).toHaveBeenCalledTimes(2);
+    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    expect(await screen.findByLabelText(/C.digo familiar/)).toBeTruthy();
+  });
+});
+
 beforeEach(() => {
   vi.resetAllMocks();
   api.getChildSession.mockRejectedValue(unauthenticated());
   api.getChildLessons.mockResolvedValue([]);
+  api.logoutChild.mockResolvedValue({ message: 'SesiÃ³n cerrada' });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+async function reachConfirmedAccess() {
+  const user = userEvent.setup();
+  render(<ChildAccessPage onExit={vi.fn()} />);
+  const familyCode = await screen.findByLabelText(/C.digo familiar/);
+  await user.type(familyCode, 'AB23CD45');
+  await user.keyboard('{Enter}');
+  await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+  const pin = screen.getByLabelText(/PIN de seis/);
+  await user.type(pin, '654321');
+  await user.keyboard('{Enter}');
+  expect(await screen.findByRole('heading', { name: /Acceso confirmado/ })).toBeTruthy();
+  return user;
+}
+
+describe('restauración de sesión infantil', () => {
+  it('permite cancelar el cambio de perfil y vuelve al código familiar al confirmarlo', async () => {
+    const confirm = vi.spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    const onExit = vi.fn();
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.getChildLessons.mockResolvedValueOnce([
+      { id: 1, title: 'Aventura del perfil', description: 'Lista.' }
+    ]);
+    render(<ChildAccessPage onExit={onExit} />);
+    await screen.findByText('Aventura del perfil');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    expect(api.logoutChild).not.toHaveBeenCalled();
+    expect(screen.getByText('Aventura del perfil')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    const familyCode = await screen.findByLabelText('Código familiar');
+    expect(familyCode.value).toBe('');
+    expect(screen.queryByText('Aventura del perfil')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Hola, Pipo/ })).toBeNull();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(api.logoutChild).toHaveBeenCalledOnce();
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it('permite reintentar el cambio de perfil si falla el cierre', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.logoutChild.mockRejectedValueOnce(new Error('network failure'));
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await screen.findByText(/Todavía no hay aventuras disponibles/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('No se pudo cerrar la sesión');
+    expect(screen.queryByLabelText('Código familiar')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(await screen.findByLabelText('Código familiar')).toBeTruthy();
+    expect(api.logoutChild).toHaveBeenCalledTimes(2);
+  });
+
+  it('entra directamente al espacio sin mostrar confirmación al restaurar una sesión válida', async () => {
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    api.getChildLessons.mockResolvedValueOnce([
+      { id: 1, title: 'Aventura restaurada', description: 'Lista.' }
+    ]);
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    expect(await screen.findByRole('heading', { name: /Hola, Pipo/ })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
+    expect(await screen.findByText('Aventura restaurada')).toBeTruthy();
+    expect(api.getChildLessons).toHaveBeenCalledOnce();
+  });
+
+  it('mantiene el cambio obligatorio al restaurar una sesión restringida', async () => {
+    api.getChildSession.mockResolvedValueOnce({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: true }
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    expect(await screen.findByRole('heading', { name: 'Crea tu PIN personal' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
+    expect(api.getChildLessons).not.toHaveBeenCalled();
+  });
+});
 
 describe('acceso de CiberHéroe', () => {
   it('selecciona familia y perfil, aplica PIN obligatorio y valida el espacio antes de mostrarlo', async () => {
@@ -82,6 +489,10 @@ describe('acceso de CiberHéroe', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar PIN' }));
 
+    const confirmationHeading = await screen.findByRole('heading', { name: '¡Acceso confirmado!' });
+    expect(confirmationHeading).toBeTruthy();
+    expect(document.activeElement).toBe(confirmationHeading);
+    fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
     expect(await screen.findByText('Contraseñas seguras')).toBeTruthy();
     expect(api.changeChildPin).toHaveBeenCalledWith({
       newPin: '654321',
@@ -125,11 +536,33 @@ describe('búsqueda y selección familiar', () => {
     return input;
   }
 
-  it.each(['  ', 'ABC-1234', 'ABC123'])('rechaza el código inválido %s sin consultar la API', async (code) => {
+  it.each(['  ', 'ABC-1234', 'ABC123', 'AB13CD45'])('rechaza el código inválido %s sin consultar la API', async (code) => {
     render(<ChildAccessPage onExit={vi.fn()} />);
-    await submitCode(code);
-    expect((await screen.findByRole('alert')).textContent).toContain('ocho letras o números');
+    const input = await submitCode(code);
+    expect((await screen.findByRole('alert')).textContent).toContain('ocho caracteres');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe('child-family-code-error');
     expect(api.selectChildFamily).not.toHaveBeenCalled();
+  });
+
+  it('vuelve al código familiar cuando vence la selección durante la verificación del PIN', async () => {
+    api.selectChildFamily.mockResolvedValue({ profiles: [luna] });
+    api.loginChild.mockRejectedValue(Object.assign(new Error('INVALID_CREDENTIALS'), {
+      code: 'INVALID_CREDENTIALS',
+      status: 401,
+      resetSelection: true
+    }));
+    render(<ChildAccessPage onExit={vi.fn()} />);
+
+    await submitCode('AB23CD45');
+    fireEvent.click(await screen.findByRole('button', { name: /Luna/ }));
+    fireEvent.change(screen.getByLabelText('PIN de seis dígitos'), { target: { value: '654321' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('La selección venció');
+    expect(screen.getByLabelText('Código familiar').value).toBe('');
+    expect(screen.queryByLabelText('PIN de seis dígitos')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
   });
 
   it('normaliza el código, indica la carga y muestra solo avatares locales', async () => {
@@ -206,5 +639,312 @@ describe('búsqueda y selección familiar', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('El PIN no es correcto');
     expect(api.loginChild).toHaveBeenCalledExactlyOnceWith({ profileId: sol.id, pin: '654321' });
     expect(api.getChildLessons).not.toHaveBeenCalled();
+  });
+});
+
+describe('verificación final de CIB-22', () => {
+  it('confirma el acceso con un PIN definitivo sin mostrar el cambio obligatorio', async () => {
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({
+        profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+      });
+    api.getChildLessons.mockResolvedValue([
+      { id: 1, title: 'Aventura segura', description: 'Aprende a protegerte.' }
+    ]);
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('Código familiar'), {
+      target: { value: 'AB23CD45' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pipo/ }));
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    expect(document.activeElement).toBe(pin);
+    const user = userEvent.setup();
+    await user.click(pin);
+    await user.paste('654321');
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
+
+    expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
+    expect(screen.queryByText('Crea tu PIN personal')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
+    expect(await screen.findByText('Aventura segura')).toBeTruthy();
+    expect(api.loginChild).toHaveBeenCalledWith({ profileId: 'profile-1', pin: '654321' });
+  });
+
+  it('confirma el PIN aunque falle la carga de lecciones', async () => {
+    const user = userEvent.setup();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({
+        profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+      });
+    api.getChildLessons.mockRejectedValue(new Error('LEARNING_SERVICE_UNAVAILABLE'));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    await user.type(pin, '654321');
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('marca el PIN incorrecto de forma accesible y permite reintentarlo', async () => {
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockRejectedValue(Object.assign(new Error('private detail'), {
+      status: 401,
+      code: 'INVALID_CREDENTIALS'
+    }));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('Código familiar'), {
+      target: { value: 'AB23CD45' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pipo/ }));
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    fireEvent.change(pin, { target: { value: '000000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('El PIN no es correcto');
+    expect(alert.textContent).not.toContain('private detail');
+    expect(pin.getAttribute('aria-invalid')).toBe('true');
+    expect(pin.getAttribute('aria-describedby')).toBe('child-pin-error');
+    expect(document.activeElement).toBe(pin);
+  });
+
+  it('muestra una recuperación genérica ante un error de red', async () => {
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText('Código familiar'), {
+      target: { value: 'AB23CD45' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pipo/ }));
+    fireEvent.change(screen.getByLabelText('PIN de seis dígitos'), {
+      target: { value: '123456' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'No pudimos comprobar tu acceso. Reintenta en un momento.'
+    );
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy();
+  });
+
+  it('permite completar el acceso usando el teclado', async () => {
+    const user = userEvent.setup();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({
+        profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+      });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    await user.type(pin, '654321');
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
+    expect(api.loginChild).toHaveBeenCalledWith({ profileId: 'profile-1', pin: '654321' });
+  });
+
+  it('filtra caracteres inválidos del PIN', async () => {
+    const user = userEvent.setup();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    await user.type(pin, '12a-34!56');
+
+    expect(pin.value).toBe('123456');
+    expect(api.loginChild).not.toHaveBeenCalled();
+  });
+
+  it('permite mostrar u ocultar el PIN temporal mientras se escribe', async () => {
+    const user = userEvent.setup();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    const toggle = screen.getByRole('button', { name: 'Mostrar PIN temporal' });
+
+    expect(pin.type).toBe('password');
+    await user.type(pin, '135790');
+    await user.click(toggle);
+
+    expect(pin.type).toBe('text');
+    expect(screen.getByRole('button', { name: 'Ocultar PIN temporal' })
+      .getAttribute('aria-pressed')).toBe('true');
+
+    await user.click(screen.getByRole('button', { name: 'Ocultar PIN temporal' }));
+    expect(pin.type).toBe('password');
+  });
+
+  it('permite reintentar con éxito después de un PIN incorrecto', async () => {
+    const user = userEvent.setup();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild
+      .mockRejectedValueOnce(Object.assign(new Error('private detail'), {
+        status: 401,
+        code: 'INVALID_CREDENTIALS'
+      }))
+      .mockResolvedValueOnce({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({
+        profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+      });
+
+    const onExit = vi.fn();
+    render(<ChildAccessPage onExit={onExit} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    await user.type(pin, '000000');
+    await user.keyboard('{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toContain('El PIN no es correcto');
+
+    await user.clear(pin);
+    await user.type(pin, '654321');
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
+    expect(api.loginChild).toHaveBeenCalledTimes(2);
+  });
+
+  it('permite cerrar sesión desde la confirmación final', async () => {
+    const user = userEvent.setup();
+    const onExit = vi.fn();
+    api.selectChildFamily.mockResolvedValue({
+      profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }]
+    });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({
+        profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+      });
+
+    render(<ChildAccessPage onExit={onExit} />);
+    const familyCode = await screen.findByLabelText('Código familiar');
+    await user.type(familyCode, 'AB23CD45');
+    await user.keyboard('{Enter}');
+    await user.click(await screen.findByRole('button', { name: /Pipo/ }));
+    const pin = screen.getByLabelText('PIN de seis dígitos');
+    await user.type(pin, '654321');
+    await user.keyboard('{Enter}');
+
+    await user.click(await screen.findByRole('button', { name: 'Cerrar sesión' }));
+    expect(onExit).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [401, 'Tu sesi'],
+    [403, 'Ingresa nuevamente el código familiar']
+  ])('regresa al acceso cuando lecciones responde %s', async (status, expected) => {
+    api.selectChildFamily.mockResolvedValue({ profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }] });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
+    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('lesson error'), {
+      status,
+      code: status === 401 ? 'SESSION_EXPIRED' : 'FAMILY_SELECTION_REQUIRED'
+    }));
+
+    const user = await reachConfirmedAccess();
+    await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
+    expect(await screen.findByLabelText(/C.digo familiar/)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(expected);
+  });
+
+  it.each([
+    [500, new Error('server failure')],
+    [undefined, new Error('network failure')]
+  ])('muestra error recuperable para fallos de lecciones (%s)', async (status, failure) => {
+    api.selectChildFamily.mockResolvedValue({ profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }] });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
+    api.getChildLessons
+      .mockRejectedValueOnce(Object.assign(failure, status ? { status } : {}))
+      .mockResolvedValueOnce([{ id: 2, title: 'Aventura recuperada', description: 'Lista.' }]);
+
+    const user = await reachConfirmedAccess();
+    await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
+    expect((await screen.findByRole('alert')).textContent).toContain('No pudimos cargar tus aventuras');
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Aventura recuperada')).toBeTruthy();
+    expect(api.getChildLessons).toHaveBeenCalledTimes(2);
+    expect(api.logoutChild).not.toHaveBeenCalled();
+  });
+
+  it('muestra carga y diferencia una lista vacía de un error', async () => {
+    api.selectChildFamily.mockResolvedValue({ profiles: [{ id: 'profile-1', nickname: 'Pipo', avatarId: 'zorro' }] });
+    api.loginChild.mockResolvedValue({});
+    api.getChildSession
+      .mockRejectedValueOnce(unauthenticated())
+      .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
+    let resolveLessons;
+    api.getChildLessons.mockImplementationOnce(() => new Promise((resolve) => { resolveLessons = resolve; }));
+
+    const user = await reachConfirmedAccess();
+    await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
+    expect(screen.getByRole('status').textContent).toContain('Cargando tus aventuras');
+    resolveLessons([]);
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('Todavía no hay aventuras');
+    });
   });
 });

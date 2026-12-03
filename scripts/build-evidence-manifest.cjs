@@ -1,7 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { safeFindingDetails } = require('./codeql-finding-details.cjs');
-const { loadReviewContext, reviewDecisions } = require('./codeql-review-policy.cjs');
 
 const input = process.argv[2];
 const output = process.argv[3];
@@ -87,13 +86,10 @@ readEvidence(
     }
 
     let blockingFindings = report.blocked;
-    const context = loadReviewContext();
-    const reviews = reviewDecisions(report.findings, context);
-    for (const [index, finding] of report.findings.entries()) {
-      const review = report.reviewSubjectDigest === context.subjectDigest ? reviews[index] : null;
+    for (const finding of report.findings) {
       const severity = ['low', 'medium', 'high', 'critical', 'unknown'].includes(finding.severity)
         ? finding.severity : 'unknown';
-      const blocking = ['high', 'critical', 'unknown'].includes(severity) && !review;
+      const blocking = ['high', 'critical', 'unknown'].includes(severity);
       const ruleId = typeof finding.ruleId === 'string' && /^[a-zA-Z0-9_./-]+$/.test(finding.ruleId)
         ? finding.ruleId : 'unknown';
       blockingFindings ||= blocking || ruleId === 'unknown';
@@ -101,8 +97,8 @@ readEvidence(
         'CodeQL SAST',
         ruleId,
         ruleId === 'unknown' ? 'unknown' : severity,
-        blocking || ruleId === 'unknown' ? 'BLOCK' : review ? 'APPROVED_EXCEPTION' : 'REVIEW_REQUIRED',
-        { ...safeFindingDetails(finding), ...(review ? { review } : {}) }
+        blocking || ruleId === 'unknown' ? 'BLOCK' : 'REVIEW_REQUIRED',
+        safeFindingDetails(finding)
       );
     }
     addCheck('CodeQL SAST', blockingFindings ? 'FAIL' : 'PASS');

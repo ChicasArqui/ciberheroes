@@ -37,6 +37,7 @@ function createApp({
   authRateLimiters = createAuthRateLimiters(),
   childPinRateLimiter,
   childFamilySelectionRateLimiter = createChildFamilySelectionRateLimiter(),
+  childPinChangeRateLimiter,
   guardianProfileRateLimiters = createGuardianProfileRateLimiters()
 } = {}) {
   const app = express();
@@ -75,7 +76,8 @@ function createApp({
     createChildAuthRoutes(
       childPinRateLimiter,
       childFamilySelectionRateLimiter,
-      routeRateLimiters
+      routeRateLimiters,
+      childPinChangeRateLimiter
     )
   );
 

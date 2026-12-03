@@ -1,7 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { sarifFindingDetails } = require('./codeql-finding-details.cjs');
-const { loadReviewContext, reviewDecisions } = require('./codeql-review-policy.cjs');
 
 function main() {
   const input = process.argv[2];
@@ -107,19 +106,13 @@ function main() {
     }
   }
 
-  const context = loadReviewContext();
-  const decisions = reviewDecisions(findings, context);
-  const blocked = findings.some((finding, index) =>
-    ['critical', 'high', 'unknown'].includes(finding.severity) && !decisions[index]
+  const blocked = findings.some(finding =>
+    ['critical', 'high', 'unknown'].includes(finding.severity)
   );
-  for (const [index, finding] of findings.entries()) {
-    if (decisions[index]) finding.review = decisions[index];
-  }
 
   const evidence = {
     commitSha: /^[a-f0-9]{40}$/i.test(process.env.GITHUB_SHA || '') ? process.env.GITHUB_SHA : null,
     scanner: 'CodeQL',
-    ...(context.subjectDigest ? { reviewSubjectDigest: context.subjectDigest } : {}),
     scope: 'static-analysis',
     reportCount: files.length,
     findingCount: findings.length,

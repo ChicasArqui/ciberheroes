@@ -292,8 +292,6 @@ jobs:
         id: manifest
         if: always()
         env:
-          CODEQL_REVIEW_TRUSTED_KEYS: ${{ vars.CODEQL_REVIEW_TRUSTED_KEYS }}
-          CODEQL_CANDIDATE_AUTHOR: ${{ github.event.pull_request.user.login || github.actor }}
           SAST_RESULT: ${{ needs.sast.result }}
           DAST_RESULT: ${{ needs.dast-isolated.result }}
           TEST_RESULT: ${{ needs.test-build.result }}

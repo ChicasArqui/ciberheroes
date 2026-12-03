@@ -1,5 +1,24 @@
 {
   "version": 1,
+  "technicalResolution": {
+    "candidateSha": "a84278e5136645e369bd15e37ae21cf16463a1b7",
+    "analyses": [
+      {
+        "runNumber": 364,
+        "event": "push",
+        "sha": "a84278e5136645e369bd15e37ae21cf16463a1b7",
+        "url": "https://github.com/ChicasArqui/ciberheroes/actions/runs/46882167042",
+        "findingCount": 0
+      },
+      {
+        "runNumber": 365,
+        "event": "pull_request",
+        "sha": "e79f25f9aec6608784545f8f0531c5f90a6b9372",
+        "url": "https://github.com/ChicasArqui/ciberheroes/actions/runs/46882178662",
+        "findingCount": 0
+      }
+    ]
+  },
   "reviews": [
     {
       "alert": 2,
@@ -16,7 +35,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 3,
@@ -33,7 +52,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 16,
@@ -50,7 +69,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 17,
@@ -67,7 +86,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 18,
@@ -84,7 +103,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 7,
@@ -101,7 +120,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 8,
@@ -118,7 +137,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 19,
@@ -135,7 +154,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 20,
@@ -152,7 +171,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 11,
@@ -169,7 +188,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 12,
@@ -186,7 +205,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 13,
@@ -203,7 +222,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 14,
@@ -220,7 +239,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     },
     {
       "alert": 15,
@@ -237,7 +256,7 @@
       "responsible": null,
       "reviewer": null,
       "reviewedAt": null,
-      "status": "PENDING_REVIEW"
+      "status": "RESOLVED_TECHNICALLY"
     }
   ]
 }
