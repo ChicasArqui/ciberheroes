@@ -419,15 +419,21 @@ describe('servicio de tienda infantil', () => {
   });
 
   test('rechaza otra compra del accesorio y el reuso de clave con otro cuerpo', async () => {
-    const { progress, getProgress } = setupDatabase({
+    const { progress, getProgress, receipts } = setupDatabase({
       childProgress: { gems: 50, ownedAccessoryIds: [], revision: 1 }
     });
-
-    await redeemChildAccessory(PROFILE_ID, {
+    const confirmed = {
       accessoryId: 'hoja',
       requestId: 'canje-repetido',
       expectedPriceGems: 15
-    });
+    };
+
+    const receipt = await redeemChildAccessory(PROFILE_ID, confirmed);
+    await expect(redeemChildAccessory(PROFILE_ID, confirmed)).resolves.toEqual(receipt);
+    await expect(redeemChildAccessory(PROFILE_ID, {
+      ...confirmed,
+      expectedPriceGems: 30
+    })).rejects.toMatchObject({ code: 'REQUEST_ID_CONFLICT' });
     await expect(redeemChildAccessory(PROFILE_ID, {
       accessoryId: 'estrella',
       requestId: 'canje-repetido',
@@ -441,6 +447,8 @@ describe('servicio de tienda infantil', () => {
 
     expect(progress.updateOne).toHaveBeenCalledTimes(1);
     expect(getProgress()).toMatchObject({ gems: 35, ownedAccessoryIds: ['hoja'] });
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0].request).toEqual({ accessoryId: 'hoja', expectedPriceGems: 15 });
   });
 
   test('no altera el progreso si no hay saldo, el producto no existe o no está disponible', async () => {

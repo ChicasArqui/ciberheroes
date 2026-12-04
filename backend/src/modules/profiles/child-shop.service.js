@@ -61,7 +61,10 @@ function normalizeRequest(input) {
     expectedPriceGems: input.expectedPriceGems
   };
   const requestFingerprint = createHash('sha256')
-    .update(JSON.stringify({ accessoryId: request.accessoryId }))
+    .update(JSON.stringify({
+      accessoryId: request.accessoryId,
+      expectedPriceGems: request.expectedPriceGems
+    }))
     .digest('hex');
   return { ...request, requestFingerprint };
 }
@@ -298,7 +301,7 @@ async function runRedemptionTransaction(
     await redemptions.insertOne({
       ...key,
       accessoryId: accessory.id,
-      request: { accessoryId: accessory.id },
+      request: { accessoryId: accessory.id, expectedPriceGems },
       requestFingerprint,
       chargedGems: accessory.priceGems,
       httpStatus: 201,
