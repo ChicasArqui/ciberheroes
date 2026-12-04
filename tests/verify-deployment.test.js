@@ -1,4 +1,4 @@
-const { verify } = require('../scripts/verify-deployment.cjs');
+const { verify, runVerification } = require('../scripts/verify-deployment.cjs');
 
 const sha = 'a'.repeat(40);
 
@@ -160,4 +160,27 @@ test('Dev smoke requires a published catalog', async () => {
     })
   });
   await expect(verify('https://dev.example', { ...options, request })).resolves.toBeUndefined();
+});
+
+
+test('simulates the Render ingress header only for the local Docker smoke', async () => {
+  const request = jest.spyOn(globalThis, 'fetch').mockImplementation(createRequest());
+  try {
+    expect(() => runVerification(['https://prod.example', '--simulate-render-ingress']))
+      .toThrow('restricted to the local Docker smoke test');
+    expect(request).not.toHaveBeenCalled();
+
+    await runVerification(['http://127.0.0.1:8080', '--simulate-render-ingress']);
+    expect(request).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({
+      headers: { 'CF-Connecting-IP': '127.0.0.1' }
+    }));
+
+    request.mockClear();
+    await runVerification(['https://prod.example', '--require-https']);
+    expect(request).toHaveBeenCalledWith(expect.any(URL), expect.not.objectContaining({
+      headers: expect.anything()
+    }));
+  } finally {
+    request.mockRestore();
+  }
 });

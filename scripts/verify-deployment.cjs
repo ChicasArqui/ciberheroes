@@ -81,18 +81,27 @@ async function verify(baseUrl, {
   console.log('React, health and six protected routes passed smoke checks.');
 }
 
-if (require.main === module) {
-  verify(process.argv[2], {
-    requireDatabase: process.argv.includes('--require-database'),
-    requireLearningCatalog: process.argv.includes('--require-learning-catalog'),
-    requireHttps: process.argv.includes('--require-https'),
-    request: process.argv.includes('--no-redirects')
-      ? (url, options) => fetch(url, { ...options, redirect: 'error', cache: 'no-store' })
+function runVerification([baseUrl, ...flags]) {
+  const simulateRenderIngress = flags.includes('--simulate-render-ingress');
+  if (simulateRenderIngress && new URL(baseUrl).origin !== 'http://127.0.0.1:8080') {
+    throw new Error('Simulated Render ingress is restricted to the local Docker smoke test.');
+  }
+
+  return verify(baseUrl, {
+    requireDatabase: flags.includes('--require-database'),
+    requireLearningCatalog: flags.includes('--require-learning-catalog'),
+    requireHttps: flags.includes('--require-https'),
+    request: simulateRenderIngress
+      ? (url, options) => fetch(url, { ...options, headers: { 'CF-Connecting-IP': '127.0.0.1' } })
       : fetch
-  }).catch(error => {
+  });
+}
+
+if (require.main === module) {
+  Promise.resolve().then(() => runVerification(process.argv.slice(2))).catch(error => {
     console.error(error);
     process.exitCode = 1;
   });
 }
 
-module.exports = { verify, verifyHealth };
+module.exports = { verify, verifyHealth, runVerification };

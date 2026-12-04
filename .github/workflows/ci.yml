@@ -166,7 +166,7 @@ jobs:
 
           ready=false
           for i in $(seq 1 10); do
-            if EXPECTED_COMMIT="$GITHUB_SHA" node scripts/verify-deployment.cjs http://127.0.0.1:8080 --require-database --require-learning-catalog; then
+            if EXPECTED_COMMIT="$GITHUB_SHA" node scripts/verify-deployment.cjs http://127.0.0.1:8080 --require-database --require-learning-catalog --simulate-render-ingress; then
               ready=true
               break
             fi
