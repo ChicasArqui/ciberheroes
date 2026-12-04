@@ -1,4 +1,5 @@
 const express = require('express');
+const { createRouteRateLimiters, sendRouteRateLimitError } = require('./config/route-rate-limit');
 const path = require('node:path');
 const { getDatabaseStatus } = require('./config/database');
 const { requireAllowedOrigin } = require('./config/origin');
@@ -34,6 +35,7 @@ const contentSecurityPolicy = [
 
 function createApp({
   sessionMiddleware,
+  routeRateLimiters = createRouteRateLimiters(),
   authRateLimiters = createAuthRateLimiters(),
   childPinRateLimiter,
   childFamilySelectionRateLimiter = createChildFamilySelectionRateLimiter(),
@@ -71,13 +73,14 @@ function createApp({
 
   app.use('/api/lecciones', learningRoutes);
   app.use('/api/child/learning', childLearningRoutes);
-  app.use('/api/auth', authRoutes(authRateLimiters));
-  app.use('/api/guardian', createGuardianRoutes(guardianProfileRateLimiters));
+  app.use('/api/auth', authRoutes(authRateLimiters, routeRateLimiters));
+  app.use('/api/guardian', createGuardianRoutes(guardianProfileRateLimiters, routeRateLimiters));
   app.use(
     '/api/child',
     createChildAuthRoutes(
       childPinRateLimiter,
       childFamilySelectionRateLimiter,
+      routeRateLimiters,
       childPinChangeRateLimiter
     )
   );
@@ -103,6 +106,7 @@ function createApp({
     res.status(404).type('text/plain').send('Recurso no encontrado');
   });
 
+  app.use(sendRouteRateLimitError);
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
 

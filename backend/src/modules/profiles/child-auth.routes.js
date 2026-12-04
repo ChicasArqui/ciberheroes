@@ -1,4 +1,5 @@
 const express = require('express');
+const { createRouteRateLimiters } = require('../../config/route-rate-limit');
 
 const {
   selectChildFamilyController,
@@ -67,6 +68,7 @@ function childPinChangeRateLimit(rateLimiter) {
 function createChildAuthRoutes(
   childPinRateLimiter,
   childFamilySelectionRateLimiter,
+  routeLimits = createRouteRateLimiters(),
   childPinChangeRateLimiterInstance = {
     consume: async () => ({ allowed: true })
   }
@@ -74,19 +76,13 @@ function createChildAuthRoutes(
   const router = express.Router();
 
   router.post(
-    '/family/select',
+    ['/family/select', '/family/lookup'],
     allowChildFamilyLookup,
     familySelectionRateLimit(childFamilySelectionRateLimiter),
     selectChildFamilyController
   );
-  router.post(
-    '/family/lookup',
-    allowChildFamilyLookup,
-    familySelectionRateLimit(childFamilySelectionRateLimiter),
-    selectChildFamilyController
-  );
+  router.get('/session', routeLimits.childSession, requireChildSession, getChildSessionController);
 
-  router.get('/session', requireChildSession, getChildSessionController);
   router.get(
     '/me/profile',
     requireCompletedChildSetup,
@@ -114,11 +110,11 @@ function createChildAuthRoutes(
     updateChildPersonalizationController
   );
 
-  router.post('/login', (req, res, next) => {
+  router.post('/login', routeLimits.childLogin, (req, res, next) => {
     res.locals.childPinRateLimiter = childPinRateLimiter;
     next();
   }, requireFamilySelection, loginChildController);
-  router.post('/pin/verify', (req, res, next) => {
+  router.post('/pin/verify', routeLimits.childLogin, (req, res, next) => {
     res.locals.childPinRateLimiter = childPinRateLimiter;
     next();
   }, requirePinVerificationSelection, loginChildController);
@@ -126,14 +122,8 @@ function createChildAuthRoutes(
   router.post('/logout', logoutChildController);
 
   router.post(
-    '/change-pin',
-    requireChildSession,
-    requireChildPinChange,
-    childPinChangeRateLimit(childPinChangeRateLimiterInstance),
-    changeChildPinController
-  );
-  router.post(
-    '/pin/change',
+    ['/change-pin', '/pin/change'],
+    routeLimits.childPinChange,
     requireChildSession,
     requireChildPinChange,
     childPinChangeRateLimit(childPinChangeRateLimiterInstance),

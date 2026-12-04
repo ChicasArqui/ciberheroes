@@ -1,0 +1,59 @@
+name: CodeQL SAST
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze JavaScript and TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Analyze and upload results
+        id: analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          output: codeql-results
+          category: /language:javascript-typescript
+
+      - name: Sanitize and evaluate CodeQL findings
+        id: sanitize
+        if: steps.analyze.outcome == 'success'
+        run: |
+          mkdir -p "$RUNNER_TEMP/codeql-evidence"
+          node scripts/sanitize-codeql.cjs \
+            codeql-results \
+            "$RUNNER_TEMP/codeql-evidence/codeql-sanitized.json"
+
+      - name: Upload sanitized SAST evidence
+        if: ${{ always() && (steps.sanitize.outcome == 'success' || steps.sanitize.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sast-codeql-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/codeql-evidence/codeql-sanitized.json
+          if-no-files-found: error

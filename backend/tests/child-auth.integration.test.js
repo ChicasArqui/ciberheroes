@@ -5,6 +5,7 @@ const { MongoStore } = require('connect-mongo');
 const request = require('./helpers/supertest');
 
 const baseApp = require('../src/app');
+const { createRouteRateLimiters } = require('../src/config/route-rate-limit');
 const { createSessionMiddleware } = require('../src/config/session');
 
 const Guardian = require('../src/modules/auth/guardian.model');
@@ -104,13 +105,21 @@ const OWNED_COLLECTIONS = [
   'child_family_select_global',
   'child_pin_change_profile',
   'guardian_profile_create',
-  'guardian_profile_reset'
+  'guardian_profile_reset',
+  'route_oauthStart',
+  'route_oauthCallback',
+  'route_childLogin',
+  'route_childSession',
+  'route_childPinChange',
+  'route_guardianRead',
+  'route_guardianWrite'
 ];
 
 describeWithMongo('integración real: perfiles y autenticación infantil', () => {
   let app;
   let sessionStore;
   let childPinRateLimiter;
+  let childPinChangeRateLimiter;
 
   const previousAutoIndex = mongoose.get('autoIndex');
 
@@ -182,7 +191,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       dbName,
       secret
     });
-    const childPinChangeRateLimiter = createChildPinChangeRateLimiter({
+    childPinChangeRateLimiter = createChildPinChangeRateLimiter({
       storeClient,
       dbName,
       secret
@@ -193,7 +202,14 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       secret
     });
 
+    const routeRateLimiters = createRouteRateLimiters({
+      storeClient,
+      dbName,
+      secret
+    });
+
     await Promise.all([
+      routeRateLimiters.ready,
       authRateLimiters.ready,
       childPinRateLimiter.ready,
       childFamilySelectionRateLimiter.ready,
@@ -203,6 +219,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     app = baseApp.createApp({
       sessionMiddleware,
+      routeRateLimiters,
       authRateLimiters,
       childPinRateLimiter,
       childFamilySelectionRateLimiter,
@@ -571,6 +588,9 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     expect(resumed.body.attempt.catalogVersion).toBe(original._id);
     await request(app).get(latestUrl).set('Cookie', cookie).expect(200, resumed.body);
     expect(await LearningAttempt.countDocuments()).toBe(1);
+
+    await child.post(answers).send({ ...wrong, requestId: { value: wrong.requestId } })
+      .expect(400, { error: 'INVALID_INPUT' });
 
     await child.post(answers).send({ ...wrong, optionId: 'pedir-ayuda' })
       .expect(409, { error: 'REQUEST_ID_CONFLICT' });
@@ -1317,7 +1337,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     const childAgent = request.agent(app);
     const family = await guardianAgent.get('/api/guardian/family').expect(200);
-    const selection = await childAgent.post('/api/child/family/select')
+    const selection = await childAgent.post('/api/child/family/lookup')
       .send({ familyCode: family.body.familyCode })
       .expect(200);
 
@@ -1330,7 +1350,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       /familyId|familySelectionId|pinVersion|pinHash/
     );
 
-    const login = await childAgent.post('/api/child/login')
+    const login = await childAgent.post('/api/child/pin/verify')
       .send({ profileId: createdProfile.id, pin: '123456' })
       .expect(200);
 
@@ -1346,6 +1366,13 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     });
 
     expect(login.body.profile).not.toHaveProperty('pinHash');
+
+    await childAgent.get('/api/lecciones').expect(403, { error: 'PIN_CHANGE_REQUIRED' });
+    for (const route of ['/family/select', '/family/lookup']) {
+      await childAgent.post('/api/child' + route)
+        .send({ familyCode: family.body.familyCode })
+        .expect(403, { error: 'INVALID_SESSION_STATE' });
+    }
 
     // La sesión infantil no hereda permisos del Guardián.
     await childAgent
@@ -1404,7 +1431,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
       .expect(200);
 
     const changePin = await childAgent
-      .post('/api/child/change-pin')
+      .post('/api/child/pin/change')
       .send({
         newPin: '654321',
         confirmationPin: '654321'
@@ -1412,6 +1439,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
 
     expect(changePin.status).toBe(200);
     expect(changePin.body.profile.mustChangePin).toBe(false);
+    await childAgent.get('/api/lecciones').expect(200);
 
     const updatedProfile = await ChildProfile.findById(
       createdProfile.id
@@ -1561,7 +1589,7 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     }
 
     const blockedSelection = await childAgent
-      .post('/api/child/family/select')
+      .post('/api/child/family/lookup')
       .send({ familyCode: family.body.familyCode })
       .expect(429);
 
@@ -1630,6 +1658,47 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await guardianAgent.get('/api/guardian/family')
       .expect(401, { error: 'AUTHENTICATION_REQUIRED' });
   });
+
+  test('comparte la cuota por perfil entre las dos rutas de cambio de PIN', async () => {
+    const guardian = await registerGuardian('shared-pin-change@example.com');
+    const profile = await createChildProfile(guardian);
+    const child = request.agent(app);
+    await loginChild(child, profile.id, '123456');
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const route = attempt % 2 === 0 ? '/change-pin' : '/pin/change';
+      await child.post('/api/child' + route).send({}).expect(400);
+    }
+
+    for (const route of ['/pin/change', '/change-pin']) {
+      const response = await child.post('/api/child' + route).expect(429);
+      expect(response.body.error).toBe('TOO_MANY_REQUESTS');
+      expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
+    }
+    await child.get('/api/lecciones').expect(403, { error: 'PIN_CHANGE_REQUIRED' });
+  }, 30000);
+
+  test('mantiene la sesión restringida si falla el almacén de la cuota por perfil', async () => {
+    const guardian = await registerGuardian('pin-change-store@example.com');
+    const profile = await createChildProfile(guardian);
+    const child = request.agent(app);
+    await loginChild(child, profile.id, '123456');
+
+    const consume = jest.spyOn(childPinChangeRateLimiter, 'consume')
+      .mockRejectedValue(new Error('private store error'));
+    try {
+      for (const route of ['/change-pin', '/pin/change']) {
+        await child.post('/api/child' + route)
+          .send({ newPin: '654321', confirmationPin: '654321' })
+          .expect(503, { error: 'AUTH_SERVICE_UNAVAILABLE' });
+      }
+    } finally {
+      consume.mockRestore();
+    }
+    await child.get('/api/lecciones').expect(403, { error: 'PIN_CHANGE_REQUIRED' });
+    const stored = await ChildProfile.findById(profile.id).select('+pinHash');
+    expect(await verifyPassword('123456', stored.pinHash)).toBe(true);
+  }, 30000);
 
   test('permite PIN temporales iguales sin compararlos ni revelarlos', async () => {
     const guardianAgent = await registerGuardian('guardian-pin-privacy@example.com');

@@ -5,7 +5,13 @@ const path = require('node:path');
 // Base exclusiva para pruebas. La configuración del backend y Atlas no se usan.
 const result = spawnSync(process.execPath, [
   require.resolve('jest/bin/jest'),
-  '--coverage', '--ci', '--runInBand'
+  '--coverage', '--ci', '--runInBand',
+  ...(process.env.TEST_EVIDENCE_DIR ? [
+    '--json',
+    '--outputFile=' + path.join(process.env.TEST_EVIDENCE_DIR, 'jest-raw.json'),
+    '--coverageReporters=text',
+    '--coverageReporters=json-summary'
+  ] : [])
 ], {
   cwd: path.resolve(__dirname, '..'),
   stdio: 'inherit',

@@ -50,3 +50,35 @@ describe('isValidGuardianPassword', () => {
     expect(isValidGuardianPassword('ClaveSegura123abcXYZ')).toBe(false);
   });
 });
+
+
+describe('Email validation security regression', () => {
+  test.each([
+    'test@example.com',
+    'test@sub.example.com',
+    'test.name+tag@example.com'
+  ])('accepts valid email: %s', email => {
+    expect(isValidGuardianEmail(email)).toBe(true);
+  });
+
+  test.each([
+    'test@example',
+    '@example.com',
+    'test@@example.com',
+    'test@.com',
+    'test@example.',
+    'test name@example.com'
+  ])('rejects invalid email: %s', email => {
+    expect(isValidGuardianEmail(email)).toBe(false);
+  });
+
+  test('rejects long malformed input', () => {
+    const email = 'a@' + 'a'.repeat(100000);
+    expect(isValidGuardianEmail(email)).toBe(false);
+  });
+
+  test('rejects long input without an at sign', () => {
+    expect(isValidGuardianEmail('a'.repeat(100000)))
+      .toBe(false);
+  });
+});

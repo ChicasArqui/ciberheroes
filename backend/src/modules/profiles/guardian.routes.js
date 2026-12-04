@@ -1,5 +1,6 @@
 
 const express = require('express');
+const { createRouteRateLimiters } = require('../../config/route-rate-limit');
 const {
   requireGuardianSession
 } = require('../auth/guardian-auth.middleware');
@@ -24,16 +25,17 @@ function attachRateLimiter(rateLimiter) {
   };
 }
 
-function createGuardianRoutes(guardianProfileRateLimiters) {
+function createGuardianRoutes(guardianProfileRateLimiters, routeLimits = createRouteRateLimiters()) {
   const router = express.Router();
   const useRateLimiter = attachRateLimiter(guardianProfileRateLimiters);
 
-  router.get('/family', requireGuardianSession, getGuardianFamilyController);
-  router.get('/profiles', requireGuardianSession, listChildProfilesController);
-  router.get('/profiles/:profileId/progress', requireGuardianSession, getGuardianProfileProgress);
+  router.get('/family', routeLimits.guardianRead, requireGuardianSession, getGuardianFamilyController);
+  router.get('/profiles', routeLimits.guardianRead, requireGuardianSession, listChildProfilesController);
+  router.get('/profiles/:profileId/progress', routeLimits.guardianRead, requireGuardianSession, getGuardianProfileProgress);
 
   router.post(
     '/profiles',
+    routeLimits.guardianWrite,
     requireGuardianSession,
     useRateLimiter,
     createChildProfileController
@@ -41,12 +43,14 @@ function createGuardianRoutes(guardianProfileRateLimiters) {
 
   router.patch(
     '/profiles/:profileId',
+    routeLimits.guardianWrite,
     requireGuardianSession,
     updateChildProfileController
   );
 
   router.post(
     '/profiles/:profileId/pin/reset',
+    routeLimits.guardianWrite,
     requireGuardianSession,
     useRateLimiter,
     resetChildProfilePinController
@@ -54,6 +58,7 @@ function createGuardianRoutes(guardianProfileRateLimiters) {
 
   router.delete(
     '/profiles/:profileId',
+    routeLimits.guardianWrite,
     requireGuardianSession,
     deleteChildProfileController
   );

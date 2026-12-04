@@ -25,9 +25,14 @@ function revisionConflict(attempt, level) {
 async function answerAttempt(profileId, attemptId, { questionId, optionId, requestId, expectedRevision }) {
   const request = { questionId, optionId, expectedRevision };
   const key = { profileId, attemptId, requestId };
-  const ownerFilter = { _id: attemptId, profileId };
+  const receiptFilter = {
+    profileId,
+    attemptId: { $eq: attemptId },
+    requestId: { $eq: requestId }
+  };
+  const ownerFilter = { _id: { $eq: attemptId }, profileId };
 
-  const previous = await LearningAnswerRequest.findOne(key).lean();
+  const previous = await LearningAnswerRequest.findOne(receiptFilter).lean();
   if (previous) return replay(previous, request);
 
   const db = mongoose.connection.db;
@@ -38,7 +43,7 @@ async function answerAttempt(profileId, attemptId, { questionId, optionId, reque
   }
 
   const runTransaction = () => mongoose.connection.transaction(async session => {
-    const receipt = await LearningAnswerRequest.findOne(key).session(session).lean();
+    const receipt = await LearningAnswerRequest.findOne(receiptFilter).session(session).lean();
     if (receipt) return replay(receipt, request);
 
     const attempt = await LearningAttempt.findOne(ownerFilter).session(session).lean();
@@ -81,7 +86,7 @@ async function answerAttempt(profileId, attemptId, { questionId, optionId, reque
       {
         ...ownerFilter,
         status: 'ACTIVE',
-        revision: expectedRevision,
+        revision: { $eq: expectedRevision },
         catalogVersion: attempt.catalogVersion,
         questionIndex: attempt.questionIndex
       },
@@ -121,7 +126,7 @@ async function answerAttempt(profileId, attemptId, { questionId, optionId, reque
 
     // La escritura condicional falló y la transacción se abortó. Lee el estado
     // autorizado fuera de ese snapshot, después de comprobar el recibo.
-    const receipt = await LearningAnswerRequest.findOne(key).lean();
+    const receipt = await LearningAnswerRequest.findOne(receiptFilter).lean();
     if (receipt) return replay(receipt, request);
     const current = await LearningAttempt.findOne(ownerFilter).lean();
     if (!current) return failure(404, 'ATTEMPT_NOT_FOUND');

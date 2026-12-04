@@ -1,68 +1,186 @@
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
-const { runVerification } = require('../scripts/verify-deployment.cjs');
+const { verify, runVerification } = require('../scripts/verify-deployment.cjs');
 
-const workflow = readFileSync(join(__dirname, '../.github/workflows/ci.yml'), 'utf8');
-// Use the flags from CI so a change to the production command is tested here as well.
-const smokeFlags = new Map(Array.from(
-  workflow.matchAll(/^\s*if node scripts\/verify-deployment\.cjs "\$(DEV_URL|PROD_URL)" ([^;\r\n]+); then\s*$/gm),
-  ([, target, flags]) => [target, flags.trim().split(/\s+/)]
-));
-const candidate = 'a'.repeat(40);
-const productionUrl = 'https://prod.example';
+const sha = 'a'.repeat(40);
 
-function simulateDeployment(overrides = {}) {
-  const health = { status: 'healthy', server: 'running', commit: candidate, database: 'connected', ...overrides };
-  const routes = new Map([
-    ['/', [200, 'text/html', '<div id="root"></div><script src="/assets/app.js"></script><link href="/assets/app.css">']],
-    ['/assets/app.js', [200, 'text/javascript', '// React bundle']],
-    ['/assets/app.css', [200, 'text/css', 'body {}']],
-    ['/health', [200, 'application/json', JSON.stringify(health)]],
-    ['/api/lecciones', [401, 'application/json', '{"error":"CHILD_AUTHENTICATION_REQUIRED"}']],
-    ['/api/child/learning/modules', [401, 'application/json', '{"error":"CHILD_AUTHENTICATION_REQUIRED"}']]
-  ]);
+const protectedRoutes = new Map(Object.entries({
+  '/api/guardian/family': 'AUTHENTICATION_REQUIRED',
+  '/api/guardian/profiles': 'AUTHENTICATION_REQUIRED',
+  '/api/child/session': 'CHILD_AUTHENTICATION_REQUIRED',
+  '/api/lecciones/1': 'CHILD_AUTHENTICATION_REQUIRED',
+  '/api/child/learning/modules': 'CHILD_AUTHENTICATION_REQUIRED',
+  '/api/lecciones': 'CHILD_AUTHENTICATION_REQUIRED'
+}));
 
-  jest.spyOn(globalThis, 'fetch').mockImplementation(async url => {
-    expect(routes.has(url.pathname)).toBe(true);
-    const [status, contentType, body] = routes.get(url.pathname);
-    return new globalThis.Response(body, { status, headers: { 'content-type': contentType } });
+function createRequest(overrides = {}) {
+  const responses = new Map(Object.entries(overrides));
+  return jest.fn(async (url) => {
+    const path = new URL(url).pathname;
+
+    if (responses.has(path)) {
+      return responses.get(path)();
+    }
+
+    switch (path) {
+      case '/':
+        return new Response(
+          '<div id="root"></div>' +
+          '<script src="/assets/app.js"></script>' +
+          '<link href="/assets/app.css" rel="stylesheet">',
+          { headers: { 'content-type': 'text/html' } }
+        );
+
+      case '/assets/app.js':
+        return new Response('console.log("test");', {
+          headers: { 'content-type': 'application/javascript' }
+        });
+
+      case '/assets/app.css':
+        return new Response('body {}', {
+          headers: { 'content-type': 'text/css' }
+        });
+
+      case '/health':
+        return Response.json({
+          status: 'healthy',
+          server: 'running',
+          database: 'connected',
+          commit: sha
+        });
+
+      default:
+        if (protectedRoutes.has(path)) {
+          return Response.json(
+            { error: protectedRoutes.get(path) },
+            { status: 401 }
+          );
+        }
+
+        throw new Error('Unexpected request: ' + path);
+    }
   });
 }
 
-beforeEach(() => {
-  jest.replaceProperty(process, 'env', { ...process.env, EXPECTED_COMMIT: candidate });
-  jest.spyOn(console, 'log').mockImplementation(() => {});
+function run(request) {
+  return verify('http://localhost:8080', {
+    request,
+    requireDatabase: true,
+    expectedCommit: sha
+  });
+}
+
+test('accepts a healthy application with six protected routes', async () => {
+  const request = createRequest();
+
+  await expect(run(request)).resolves.toBeUndefined();
+
+  expect(request).toHaveBeenCalledTimes(10);
 });
 
-afterEach(() => {
-  jest.restoreAllMocks();
+test.each(Array.from(protectedRoutes.keys()))(
+  'rejects unauthenticated HTTP 200 on %s',
+  async (path) => {
+    const request = createRequest({
+      [path]: () => Response.json({ data: [] })
+    });
+
+    await expect(run(request)).rejects.toThrow('expected HTTP 401');
+  }
+);
+
+test.each(Array.from(protectedRoutes.keys()))(
+  'rejects an incorrect authentication error on %s',
+  async (path) => {
+    const request = createRequest({
+      [path]: () => Response.json(
+        { error: 'WRONG_ERROR' },
+        { status: 401 }
+      )
+    });
+
+    await expect(run(request)).rejects.toThrow(
+      'unexpected authentication error'
+    );
+  }
+);
+
+test('rejects a non-JSON authentication response', async () => {
+  const request = createRequest({
+    '/api/lecciones': () => new Response(
+      'Unauthorized',
+      { status: 401 }
+    )
+  });
+
+  await expect(run(request)).rejects.toThrow('expected JSON');
 });
 
-test('production access smoke accepts a healthy deployment without the Dev catalog field', async () => {
-  simulateDeployment();
+test('rejects a deployment with an incorrect SHA', async () => {
+  const request = createRequest({
+    '/health': () => Response.json({
+      status: 'healthy',
+      server: 'running',
+      database: 'connected',
+      commit: 'b'.repeat(40)
+    })
+  });
 
-  await expect(runVerification([productionUrl, ...smokeFlags.get('PROD_URL')])).resolves.toBeUndefined();
+  await expect(run(request)).rejects.toThrow(
+    'Deployment commit does not match'
+  );
 });
 
-test.each([
-  ['a different commit', productionUrl, { commit: 'b'.repeat(40) }, /Deployment commit does not match/],
-  ['a disconnected database', productionUrl, { database: 'disconnected' }, /MongoDB must be connected/],
-  ['an HTTP URL', 'http://prod.example', {}, /Deployment URL must use HTTPS/]
-])('production access smoke rejects %s', async (_scenario, url, overrides, message) => {
-  simulateDeployment(overrides);
+test('rejects a disconnected database', async () => {
+  const request = createRequest({
+    '/health': () => Response.json({
+      status: 'healthy',
+      server: 'running',
+      database: 'disconnected',
+      commit: sha
+    })
+  });
 
-  await expect(runVerification([url, ...smokeFlags.get('PROD_URL')])).rejects.toThrow(message);
+  await expect(run(request)).rejects.toThrow(
+    'MongoDB must be connected'
+  );
 });
 
-test('development smoke still rejects a missing published catalog', async () => {
-  simulateDeployment();
-
-  await expect(runVerification(['https://dev.example', ...smokeFlags.get('DEV_URL')]))
-    .rejects.toThrow(/learning catalog must be published/);
+test('production smoke rejects HTTP', async () => {
+  await expect(verify('http://prod.example', { requireHttps: true, request: createRequest() }))
+    .rejects.toThrow('Deployment URL must use HTTPS');
 });
 
-test('development smoke accepts a published catalog', async () => {
-  simulateDeployment({ learningCatalog: 'published' });
+test('Dev smoke requires a published catalog', async () => {
+  const options = { requireLearningCatalog: true, expectedCommit: sha };
+  await expect(verify('https://dev.example', { ...options, request: createRequest() }))
+    .rejects.toThrow('learning catalog must be published');
+  const request = createRequest({
+    '/health': () => Response.json({
+      status: 'healthy', server: 'running', database: 'connected',
+      commit: sha, learningCatalog: 'published'
+    })
+  });
+  await expect(verify('https://dev.example', { ...options, request })).resolves.toBeUndefined();
+});
 
-  await expect(runVerification(['https://dev.example', ...smokeFlags.get('DEV_URL')])).resolves.toBeUndefined();
+
+test('simulates the Render ingress header only for the local Docker smoke', async () => {
+  const request = jest.spyOn(globalThis, 'fetch').mockImplementation(createRequest());
+  try {
+    expect(() => runVerification(['https://prod.example', '--simulate-render-ingress']))
+      .toThrow('restricted to the local Docker smoke test');
+    expect(request).not.toHaveBeenCalled();
+
+    await runVerification(['http://127.0.0.1:8080', '--simulate-render-ingress']);
+    expect(request).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({
+      headers: { 'CF-Connecting-IP': '127.0.0.1' }
+    }));
+
+    request.mockClear();
+    await runVerification(['https://prod.example', '--require-https']);
+    expect(request).toHaveBeenCalledWith(expect.any(URL), expect.not.objectContaining({
+      headers: expect.anything()
+    }));
+  } finally {
+    request.mockRestore();
+  }
 });
