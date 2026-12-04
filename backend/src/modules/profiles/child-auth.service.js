@@ -128,6 +128,9 @@ async function authenticateChild(
     nickname: profile.nickname,
     avatarId: profile.avatarId,
     mustChangePin: profile.mustChangePin,
+    scale: profile.scale,
+    equippedAccessoryId: profile.equippedAccessoryId,
+    equippedAccessoryPosition: profile.equippedAccessoryPosition,
     pinVersion: profile.pinVersion ?? ((profile.authVersion ?? 0) + 1)
   };
 }

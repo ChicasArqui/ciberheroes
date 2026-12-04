@@ -10,6 +10,8 @@
     "test": "jest",
     "test:coverage": "jest --coverage --ci --runInBand",
     "test:mongo": "node scripts/test-mongo.cjs",
+    "seed:accessories": "node backend/scripts/seed-accessory-catalog.cjs",
+    "seed:accessories:remote": "node backend/scripts/seed-accessory-catalog.cjs --remote",
     "mongo:up": "docker compose -f compose.mongo.yml up -d --wait --wait-timeout 120",
     "mongo:down": "docker compose -f compose.mongo.yml down",
     "mongo:status": "docker compose -f compose.mongo.yml ps",

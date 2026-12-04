@@ -6,6 +6,12 @@ jest.mock('../src/modules/profiles/child-profile.service', () => ({
   deleteChildProfile: jest.fn()
 }));
 
+jest.mock('../src/modules/profiles/child-shop.service', () => ({
+  getChildShop: jest.fn(),
+  redeemChildAccessory: jest.fn(),
+  getChildRedemptionReceipt: jest.fn()
+}));
+
 const {
   listChildProfiles,
   createChildProfile,
@@ -13,13 +19,17 @@ const {
   resetChildProfilePin,
   deleteChildProfile
 } = require('../src/modules/profiles/child-profile.service');
+const {
+  getChildRedemptionReceipt
+} = require('../src/modules/profiles/child-shop.service');
 
 const {
   listChildProfilesController,
   createChildProfileController,
   updateChildProfileController,
   resetChildProfilePinController,
-  deleteChildProfileController
+  deleteChildProfileController,
+  getChildRedemptionReceiptController
 } = require('../src/modules/profiles/child-profile.controller');
 
 describe('controlador de perfiles infantiles', () => {
@@ -312,6 +322,26 @@ describe('controlador de perfiles infantiles', () => {
         expect(res.status).toHaveBeenCalledWith(404);
         expect(res.json).toHaveBeenCalledWith({ error: 'PROFILE_NOT_FOUND' });
       });
+    });
+  });
+
+  describe('getChildRedemptionReceiptController', () => {
+    test('informa el conflicto de clave igual que el canje para que el cliente pueda cerrar la solicitud', async () => {
+      req.session = { childProfileId: '507f1f77bcf86cd799439011' };
+      req.params.requestId = 'canje-001';
+      getChildRedemptionReceipt.mockRejectedValue(Object.assign(
+        new Error('REQUEST_ID_CONFLICT'),
+        { code: 'REQUEST_ID_CONFLICT' }
+      ));
+
+      await getChildRedemptionReceiptController(req, res);
+
+      expect(getChildRedemptionReceipt).toHaveBeenCalledWith(
+        '507f1f77bcf86cd799439011',
+        'canje-001'
+      );
+      expect(res.status).toHaveBeenCalledWith(409);
+      expect(res.json).toHaveBeenCalledWith({ error: 'REQUEST_ID_CONFLICT' });
     });
   });
 });

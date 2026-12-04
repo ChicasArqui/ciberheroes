@@ -48,7 +48,7 @@
    SIDEBAR
    ========================= */
 
-.child-learning-space .child-learning-sidebar {
+:is(.child-learning-space, .child-hero-dashboard) .child-learning-sidebar {
   position: relative !important;
 
   width: var(--sidebar-size);
@@ -76,7 +76,7 @@
 
 /* LOGO */
 
-.child-learning-space .learning-brand {
+:is(.child-learning-space, .child-hero-dashboard) .learning-brand {
   min-height: var(--learning-brand-height, 72px);
 
   display: flex;
@@ -91,34 +91,25 @@
 }
 
 .learning-brand-shield {
-  width: 58px;
-  height: 58px;
+  width: 48px;
+  height: 48px;
 
-  flex: 0 0 58px;
+  flex: 0 0 48px;
 
   display: grid;
   place-items: center;
 
-  border-radius: 18px;
-
-  background:
-    linear-gradient(
-      145deg,
-      #845bc9,
-      #583493
-    );
-
-  color: #fff;
-
-  box-shadow: 0 4px 0 #422773;
+  border-radius: 14px;
+  background: #f0e9fb;
+  color: #7956c8;
 }
 
 .learning-brand-shield svg {
-  width: 29px;
-  height: 29px;
+  width: 27px;
+  height: 27px;
 }
 
-.child-learning-space .learning-brand strong {
+:is(.child-learning-space, .child-hero-dashboard) .learning-brand strong {
   display: block;
 
   font-family: 'Baloo 2', sans-serif;
@@ -130,7 +121,35 @@
   color: #6842b1 !important;
 }
 
-.child-learning-space .learning-brand span {
+:is(.child-learning-space, .child-hero-dashboard) .learning-brand strong > span {
+  display: inline;
+  margin: 0;
+  font-size: inherit !important;
+  font-weight: inherit;
+}
+
+:is(.child-learning-space, .child-hero-dashboard) .learning-brand strong > span:first-child {
+  color: #245be7 !important;
+}
+
+:is(.child-learning-space, .child-hero-dashboard) .learning-brand strong > span:nth-child(2) {
+  color: #7956c8 !important;
+}
+
+:is(.child-learning-space, .child-hero-dashboard) .learning-brand strong > i {
+  color: #00c8dc;
+  font-style: normal;
+}
+
+:is(.child-learning-space, .child-hero-dashboard) .learning-brand .learning-brand-tagline {
+  display: block;
+  margin-top: 6px;
+  color: #77707d !important;
+  font-size: 11px !important;
+  font-weight: 700;
+}
+
+:is(.child-learning-space, .child-hero-dashboard) .learning-brand span {
   display: block;
 
   margin-top: 6px;
@@ -143,7 +162,7 @@
 
 /* PERFIL */
 
-.child-learning-space .child-learning-profile {
+:is(.child-learning-space, .child-hero-dashboard) .child-learning-profile {
   min-height: var(--learning-profile-height, 96px);
 
   display: flex;
@@ -243,7 +262,7 @@
 
 /* MENU */
 
-.child-learning-space
+:is(.child-learning-space, .child-hero-dashboard)
 .child-learning-sidebar nav {
   display: flex !important;
   flex-direction: column;
@@ -251,7 +270,7 @@
   gap: 6px !important;
 }
 
-.child-learning-space
+:is(.child-learning-space, .child-hero-dashboard)
 .child-learning-sidebar nav button {
   width: 100%;
 
@@ -316,7 +335,7 @@
   color: #bd8323;
 }
 
-.child-learning-space
+:is(.child-learning-space, .child-hero-dashboard)
 .child-learning-sidebar
 nav button[aria-current='page'] {
   background:
@@ -332,7 +351,7 @@ nav button[aria-current='page'] {
     0 5px 0 #51348c !important;
 }
 
-.child-learning-space
+:is(.child-learning-space, .child-hero-dashboard)
 .child-learning-sidebar
 nav button[aria-current='page']
 .sidebar-icon {
@@ -341,7 +360,7 @@ nav button[aria-current='page']
   color: #fff;
 }
 
-.child-learning-space
+:is(.child-learning-space, .child-hero-dashboard)
 .child-learning-sidebar
 nav button:disabled {
   opacity: .62 !important;
@@ -410,7 +429,7 @@ nav button:disabled {
     );
 }
 
-.child-learning-space
+:is(.child-learning-space, .child-hero-dashboard)
 .child-learning-account {
   display: grid !important;
 
@@ -427,7 +446,7 @@ nav button:disabled {
   border: 0 !important;
 }
 
-.child-learning-space
+:is(.child-learning-space, .child-hero-dashboard)
 .child-learning-account button {
   min-width: 0;
   min-height: 45px;
@@ -449,7 +468,7 @@ nav button:disabled {
   font-size: 11px !important;
 }
 
-.child-learning-space
+:is(.child-learning-space, .child-hero-dashboard)
 .child-learning-account button svg {
   width: 17px !important;
   height: 17px !important;

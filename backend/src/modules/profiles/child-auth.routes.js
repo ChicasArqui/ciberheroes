@@ -12,11 +12,20 @@ const {
 const {
   requireFamilySelection,
   requireChildSession,
+  requireCompletedChildSetup,
   requireChildPinChange,
   allowChildFamilyLookup,
   requirePinVerificationSelection
 } = require('./child-auth.middleware');
 const { getClientIp } = require('../../config/client-ip');
+const {
+  getChildPersonalizationController,
+  getChildAccessoriesController,
+  getChildShopController,
+  redeemChildAccessoryController,
+  getChildRedemptionReceiptController,
+  updateChildPersonalizationController
+} = require('./child-profile.controller');
 
 function familySelectionRateLimit(rateLimiter) {
   return async (req, res, next) => {
@@ -73,6 +82,33 @@ function createChildAuthRoutes(
     selectChildFamilyController
   );
   router.get('/session', routeLimits.childSession, requireChildSession, getChildSessionController);
+
+  router.get(
+    '/me/profile',
+    requireCompletedChildSetup,
+    getChildPersonalizationController
+  );
+  router.get(
+    '/me/accessories',
+    requireCompletedChildSetup,
+    getChildAccessoriesController
+  );
+  router.get('/me/shop', requireCompletedChildSetup, getChildShopController);
+  router.post(
+    '/me/shop/redemptions',
+    requireCompletedChildSetup,
+    redeemChildAccessoryController
+  );
+  router.get(
+    '/me/shop/redemptions/:requestId',
+    requireCompletedChildSetup,
+    getChildRedemptionReceiptController
+  );
+  router.patch(
+    '/me/profile',
+    requireCompletedChildSetup,
+    updateChildPersonalizationController
+  );
 
   router.post('/login', routeLimits.childLogin, (req, res, next) => {
     res.locals.childPinRateLimiter = childPinRateLimiter;

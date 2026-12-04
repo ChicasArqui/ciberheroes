@@ -28,6 +28,9 @@ const {
 const {
   ensureChildProfileIndexes
 } = require('./modules/profiles/child-profile-indexes');
+const {
+  ensureChildShopIndexes
+} = require('./modules/profiles/child-shop.indexes');
 
 const PORT = process.env.PORT || 3000;
 
@@ -41,6 +44,7 @@ async function startServer() {
   await ensureAuthIndexes();
   await LearningAttempt.createIndexes();
   await LearningAnswerRequest.createIndexes();
+  await ensureChildShopIndexes();
 
   const storeClient = mongoose.connection.getClient();
   const dbName = mongoose.connection.name;

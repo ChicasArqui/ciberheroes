@@ -27,6 +27,22 @@ const childProfileSchema = new mongoose.Schema({
     trim: true,
     enum: CHILD_AVATAR_IDS
   },
+  scale: {
+    type: Number,
+    default: 1,
+    enum: [0.8, 1, 1.2]
+  },
+  equippedAccessoryId: {
+    type: String,
+    default: null
+  },
+  equippedAccessoryPosition: {
+    type: new mongoose.Schema({
+      x: { type: Number, min: 5, max: 95, default: 50 },
+      y: { type: Number, min: 5, max: 95, default: 25 }
+    }, { _id: false }),
+    default: () => ({ x: 50, y: 25 })
+  },
   pinHash: {
     type: String,
     required: true,

@@ -13,6 +13,7 @@ WORKDIR /app/backend
 COPY backend/package*.json ./
 RUN npm ci --omit=dev
 COPY backend/src/ ./src/
+COPY backend/scripts/seed-accessory-catalog.cjs ./scripts/seed-accessory-catalog.cjs
 COPY --from=frontend-build /app/frontend/dist /app/frontend/dist
 
 USER node

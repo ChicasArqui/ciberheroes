@@ -12,6 +12,8 @@ export default function LearningHeader({
   navigationBusy,
   accountBusy,
   onNavigate,
+  onOpenHero,
+  onOpenShop,
   onChangeProfile,
   onExit
 }) {
@@ -21,6 +23,8 @@ export default function LearningHeader({
   const actions = [
     { label: 'Inicio', action: () => onNavigate('home'), current: home, disabled: navigationBusy },
     { label: 'Mapa', action: () => onNavigate('map'), current: view === 'map', disabled: navigationBusy },
+    { label: 'Mi héroe', action: onOpenHero, disabled: accountBusy },
+    { label: 'Tienda Mágica', action: onOpenShop, disabled: accountBusy },
     { label: 'Sala de Trofeos', action: () => onNavigate('trophies'), current: view === 'trophies', disabled: navigationBusy },
     { label: 'Cambiar Perfil', action: onChangeProfile, disabled: accountBusy },
     { label: 'Cerrar sesión', action: onExit, disabled: accountBusy }
