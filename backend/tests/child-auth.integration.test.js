@@ -583,6 +583,9 @@ describeWithMongo('integración real: perfiles y autenticación infantil', () =>
     await request(app).get(latestUrl).set('Cookie', cookie).expect(200, resumed.body);
     expect(await LearningAttempt.countDocuments()).toBe(1);
 
+    await child.post(answers).send({ ...wrong, requestId: { value: wrong.requestId } })
+      .expect(400, { error: 'INVALID_INPUT' });
+
     await child.post(answers).send({ ...wrong, optionId: 'pedir-ayuda' })
       .expect(409, { error: 'REQUEST_ID_CONFLICT' });
     await child.post(answers).send({ ...wrong, expectedRevision: 1 })
