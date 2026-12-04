@@ -14,7 +14,13 @@ test('checks a real cookie contract, protected family operation and revocation i
     .mockResolvedValueOnce(Response.json({ familyCode: 'AB12CD34' }))
     .mockResolvedValueOnce(Response.json({}))
     .mockResolvedValueOnce(Response.json({}, { status: 401 }));
-  await verifyAuthenticatedSmoke({ expectedCommit, request });
+  const appOrigin = 'https://dev.example';
+  await verifyAuthenticatedSmoke({ expectedCommit, appOrigin, request });
+  expect(request.mock.calls[1][1].headers).toMatchObject({
+    Origin: appOrigin,
+    'X-Forwarded-Proto': 'https',
+    'CF-Connecting-IP': '127.0.0.1'
+  });
 
   expect(request.mock.calls.map(([url]) => url.origin)).toEqual(Array(5).fill('http://127.0.0.1:8080'));
   expect(request.mock.calls.map(([url]) => url.pathname)).toEqual([

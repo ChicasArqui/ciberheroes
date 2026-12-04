@@ -148,11 +148,13 @@ jobs:
           export SESSION_SECRET=$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")
           echo "::add-mask::$SESSION_SECRET"
 
+          export APP_ORIGIN=https://miapp-dev-0pav.onrender.com
+
           # This job runs on Linux; host networking reaches the local MongoDB.
           container=$(docker run --detach \
             --network host \
             --env PORT=8080 \
-            --env APP_ORIGIN=https://miapp-dev-0pav.onrender.com \
+            --env APP_ORIGIN \
             --env RENDER=true \
             --env RENDER_EXTERNAL_URL=https://miapp-dev-0pav.onrender.com \
             --env RENDER_GIT_BRANCH=main \

@@ -5,7 +5,7 @@ const { verifyHealth } = require('./verify-deployment.cjs');
 // The fixture may write only to the isolated service started by the Docker smoke job.
 const origin = 'http://127.0.0.1:8080';
 
-async function verifyAuthenticatedSmoke({ expectedCommit, request = fetch } = {}) {
+async function verifyAuthenticatedSmoke({ expectedCommit, appOrigin = origin, request = fetch } = {}) {
   assert.ok(/^[a-f0-9]{40}$/.test(expectedCommit || ''), 'Expected candidate SHA is required');
   const send = (pathname, options) => request(new URL(pathname, origin), {
     ...options,
@@ -15,8 +15,12 @@ async function verifyAuthenticatedSmoke({ expectedCommit, request = fetch } = {}
   });
   await verifyHealth(new URL(origin), { expectedCommit, requireDatabase: true, request: send });
 
-  // Model the TLS-terminating proxy for the production cookie on this loopback fixture.
-  const headers = { Origin: origin, 'X-Forwarded-Proto': 'https' };
+  // Simulate Render ingress only for the isolated loopback service.
+  const headers = {
+    Origin: appOrigin,
+    'X-Forwarded-Proto': 'https',
+    'CF-Connecting-IP': '127.0.0.1'
+  };
   const registration = await send('/api/auth/register', {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
@@ -44,7 +48,10 @@ async function verifyAuthenticatedSmoke({ expectedCommit, request = fetch } = {}
 }
 
 if (require.main === module) {
-  verifyAuthenticatedSmoke({ expectedCommit: process.env.EXPECTED_COMMIT })
+  verifyAuthenticatedSmoke({
+    expectedCommit: process.env.EXPECTED_COMMIT,
+    appOrigin: process.env.APP_ORIGIN
+  })
     .then(() => console.log('Isolated authenticated smoke passed.'))
     .catch(() => {
       console.error('Isolated authenticated smoke failed.');
