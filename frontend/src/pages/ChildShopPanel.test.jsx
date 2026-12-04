@@ -173,7 +173,7 @@ describe('tienda de accesorios infantiles', () => {
     });
   });
 
-  it('recupera el comprobante guardado después de desmontar y no compara el cobro con el precio anterior', async () => {
+  it('recupera el comprobante al precio confirmado aunque cambie el precio del catálogo', async () => {
     api.redeemChildAccessory.mockRejectedValueOnce(new Error('network error'));
     const firstRender = render(
       <ChildShopPanel active profileId="profile-1" onPurchased={vi.fn()} />
@@ -183,23 +183,17 @@ describe('tienda de accesorios infantiles', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     firstRender.unmount();
 
-    api.getChildRedemptionReceipt.mockResolvedValue({
-      ...receipt,
-      chargedGems: 30,
-      gems: 0
+    api.getChildRedemptionReceipt.mockResolvedValue(receipt);
+    api.getChildShop.mockResolvedValue({
+      ...confirmedShop,
+      accessories: [{ ...confirmedShop.accessories[0], priceGems: 30 }]
     });
-    api.getChildShop
-      .mockResolvedValueOnce(initialShop)
-      .mockResolvedValueOnce({
-        ...confirmedShop,
-        gems: 0
-      });
     render(<ChildShopPanel active profileId="profile-1" onPurchased={vi.fn()} />);
     expect(await screen.findByRole('dialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar canje' }));
 
     expect(await screen.findByText(
-      '¡Canje confirmado! Hoja ya está en tu inventario. Se cobraron 30 gemas.'
+      '¡Canje confirmado! Hoja ya está en tu inventario. Se cobraron 15 gemas.'
     )).toBeTruthy();
     expect(api.getChildRedemptionReceipt).toHaveBeenCalledWith('request-123');
     expect(api.redeemChildAccessory).toHaveBeenCalledTimes(1);
@@ -399,6 +393,9 @@ describe('tienda de accesorios infantiles', () => {
         accessoryId: 'estrella', chargedGems: 30, gems: 0, ownedAccessoryIds: ['estrella']
       });
     }, 1],
+    ['el comprobante guardado tiene otro precio confirmado', () => {
+      api.getChildRedemptionReceipt.mockResolvedValueOnce({ ...receipt, chargedGems: 30, gems: 0 });
+    }, 1],
     ['la consulta del comprobante repite el conflicto', () => {
       api.getChildRedemptionReceipt.mockRejectedValueOnce(createApiError('REQUEST_ID_CONFLICT', 409));
     }, 1],
@@ -429,6 +426,7 @@ describe('tienda de accesorios infantiles', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Confirmar canje' }));
 
     expect(await screen.findByText(/la cerramos sin cobrar de nuevo/)).toBeTruthy();
+    expect(screen.queryByText(/¡Canje confirmado!/)).toBeNull();
     expect(api.redeemChildAccessory).toHaveBeenCalledTimes(submissions);
     expect(localStorage.getItem(key)).toBeNull();
     expect(localStorage.getItem(otherKey)).toBe(otherPending);

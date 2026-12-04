@@ -89,8 +89,14 @@ function isReceipt(response) {
 }
 
 function normalizeReceipt(response, pendingRedemption) {
-  if (!isReceipt(response) || response.accessoryId !== pendingRedemption.accessoryId) {
+  if (!isReceipt(response)) {
     throw new Error('REDEMPTION_RESPONSE_INVALID');
+  }
+  if (
+    response.accessoryId !== pendingRedemption.accessoryId ||
+    response.chargedGems !== pendingRedemption.priceGems
+  ) {
+    throw createRequestIdConflict();
   }
 
   return response;
@@ -317,10 +323,6 @@ function ChildShopSession({ active, profileId, onPurchased }) {
           rawReceipt = await getChildRedemptionReceipt(pendingRedemption.requestId);
         } catch (error) {
           if (error.code !== 'REDEMPTION_NOT_FOUND') throw error;
-        }
-        // Un comprobante válido de otro accesorio equivale al conflicto de clave del POST.
-        if (isReceipt(rawReceipt) && rawReceipt.accessoryId !== pendingRedemption.accessoryId) {
-          throw createRequestIdConflict();
         }
       }
       if (!rawReceipt) {
