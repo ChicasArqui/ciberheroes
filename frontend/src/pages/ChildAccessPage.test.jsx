@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChildAccessPage from './ChildAccessPage.jsx';
 import * as api from '../services/api.js';
@@ -9,12 +9,40 @@ import * as api from '../services/api.js';
 vi.mock('../services/api.js', async (importOriginal) => ({
   ...await importOriginal(),
   getChildSession: vi.fn(),
-  getChildLessons: vi.fn(),
+  getChildLearningMap: vi.fn(),
+  getChildProgress: vi.fn(),
+  getChildAchievements: vi.fn(),
+  getLatestChildMissionAttempt: vi.fn(),
+  startChildMission: vi.fn(),
+  submitChildMissionAnswer: vi.fn(),
   selectChildFamily: vi.fn(),
   loginChild: vi.fn(),
   changeChildPin: vi.fn(),
   logoutChild: vi.fn()
 }));
+
+function learningMap(...levels) {
+  return {
+    catalogVersion: 'mapa-demo-1',
+    progress: { xp: 0, gems: 0, completedLevelIds: [] },
+    modules: levels.length ? [{
+      id: 'mapa',
+      title: 'Mapa de prueba',
+      order: 1,
+      levels: levels.map(({ id, title, state = 'AVAILABLE' }, index) => ({
+        id: String(id),
+        title,
+        order: index + 1,
+        state
+      }))
+    }] : []
+  };
+}
+
+async function openMapLessonList() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Explorar Mapa' }));
+  fireEvent.click(screen.getByRole('button', { name: /Mundo 1 Mapa de prueba/ }));
+}
 
 const unauthenticated = () => Object.assign(
   new Error('CHILD_AUTHENTICATION_REQUIRED'),
@@ -117,7 +145,7 @@ describe('CIB-22 observation contracts', () => {
           { name: 'Reintentar' }
         );
 
-        expect(api.getChildLessons).not.toHaveBeenCalled();
+        expect(api.getChildLearningMap).not.toHaveBeenCalled();
 
         await user.click(retry);
       }
@@ -139,7 +167,7 @@ describe('CIB-22 observation contracts', () => {
         failures + (source === 'pin-change' ? 3 : 2)
       );
 
-      expect(api.getChildLessons).not.toHaveBeenCalled();
+      expect(api.getChildLearningMap).not.toHaveBeenCalled();
 
       await user.click(
         screen.getByRole('button', {
@@ -148,7 +176,7 @@ describe('CIB-22 observation contracts', () => {
       );
 
       await waitFor(() => {
-        expect(api.getChildLessons).toHaveBeenCalledTimes(1);
+        expect(api.getChildLearningMap).toHaveBeenCalledTimes(1);
       });
     }
   );
@@ -206,7 +234,7 @@ describe('CIB-22 observation contracts', () => {
           }
         });
 
-        api.getChildLessons.mockRejectedValueOnce(forbidden);
+        api.getChildLearningMap.mockRejectedValueOnce(forbidden);
       }
 
       api.logoutChild
@@ -227,7 +255,7 @@ describe('CIB-22 observation contracts', () => {
 
       expect(api.logoutChild).toHaveBeenCalledTimes(2);
 
-      expect(api.getChildLessons).toHaveBeenCalledTimes(
+      expect(api.getChildLearningMap).toHaveBeenCalledTimes(
         source === 'initial' ? 0 : 1
       );
     }
@@ -292,7 +320,7 @@ describe('CIB-22 observation contracts', () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('restricted'), {
+    api.getChildLearningMap.mockRejectedValueOnce(Object.assign(new Error('restricted'), {
       status: 403,
       code: 'PIN_CHANGE_REQUIRED'
     }));
@@ -311,7 +339,7 @@ describe('CIB-22 observation contracts', () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('forbidden'), {
+    api.getChildLearningMap.mockRejectedValueOnce(Object.assign(new Error('forbidden'), {
       status: 403,
       code: 'OTHER_FORBIDDEN'
     }));
@@ -321,21 +349,23 @@ describe('CIB-22 observation contracts', () => {
 
     render(<ChildAccessPage onExit={vi.fn()} />);
     expect((await screen.findByRole('alert')).textContent).toMatch(/No se pudo cerrar/);
-    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    expect(api.getChildLearningMap).toHaveBeenCalledOnce();
     expect(api.logoutChild).toHaveBeenCalledOnce();
 
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
 
     expect(api.logoutChild).toHaveBeenCalledTimes(2);
-    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    expect(api.getChildLearningMap).toHaveBeenCalledOnce();
     expect(await screen.findByLabelText(/C.digo familiar/)).toBeTruthy();
   });
 });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   api.getChildSession.mockRejectedValue(unauthenticated());
-  api.getChildLessons.mockResolvedValue([]);
+  api.getChildLearningMap.mockResolvedValue(learningMap());
+  api.getLatestChildMissionAttempt.mockResolvedValue({ attempt: null });
   api.logoutChild.mockResolvedValue({ message: 'SesiÃ³n cerrada' });
 });
 
@@ -359,6 +389,114 @@ async function reachConfirmedAccess() {
 }
 
 describe('restauración de sesión infantil', () => {
+  it.each([
+    { status: 401, code: 'SESSION_EXPIRED', target: /C.digo familiar/ },
+    { status: 403, code: 'PIN_CHANGE_REQUIRED', target: /Nuevo PIN/ }
+  ])('prioriza $status tardío de trofeos frente a un error de servicio', async ({ status, code, target }) => {
+    const user = userEvent.setup();
+    const profile = { id: 'perfil-1', nickname: 'Pipo', avatarId: 'zorro', mustChangePin: false };
+    api.getChildSession.mockResolvedValueOnce({ profile })
+      .mockResolvedValue({ profile: { ...profile, mustChangePin: true } });
+    api.getChildLearningMap.mockResolvedValue(learningMap({ id: 1, title: 'Contacto seguro' }));
+    let rejectSession;
+    api.getChildAchievements.mockRejectedValue(Object.assign(new Error('service unavailable'), { status: 500 }));
+    api.getChildProgress.mockImplementation(() => new Promise((_, reject) => { rejectSession = reject; }));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Ver trofeos' }));
+    await waitFor(() => expect(api.getChildProgress).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
+    await act(async () => rejectSession(Object.assign(new Error(code), { status, code })));
+    expect(await screen.findByLabelText(target)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Sala de Trofeos' })).toBeNull();
+  });
+
+  it.each([
+    { endpoint: 'trofeos', status: 401, code: 'SESSION_EXPIRED', target: /C.digo familiar/ },
+    { endpoint: 'saldo', status: 401, code: 'SESSION_EXPIRED', target: /C.digo familiar/ },
+    { endpoint: 'saldo', status: 403, code: 'PIN_CHANGE_REQUIRED', target: /Nuevo PIN/ }
+  ])('atiende $status de $endpoint y cancela la otra consulta pendiente', async ({ endpoint, status, code, target }) => {
+    const user = userEvent.setup();
+    const profile = { id: 'perfil-1', nickname: 'Pipo', avatarId: 'zorro', mustChangePin: false };
+    api.getChildSession.mockResolvedValueOnce({ profile })
+      .mockResolvedValue({ profile: { ...profile, mustChangePin: true } });
+    api.getChildLearningMap.mockResolvedValue(learningMap({ id: 1, title: 'Contacto seguro' }));
+    const [fails, pending] = endpoint === 'trofeos'
+      ? [api.getChildAchievements, api.getChildProgress]
+      : [api.getChildProgress, api.getChildAchievements];
+    const onAbort = vi.fn();
+    fails.mockRejectedValue(Object.assign(new Error(code), { status, code }));
+    pending.mockImplementation(({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => {
+        onAbort();
+        reject(signal.reason);
+      }, { once: true });
+    }));
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Ver trofeos' }));
+    expect(await screen.findByLabelText(target)).toBeTruthy();
+    expect(pending).toHaveBeenCalledOnce();
+    expect(onAbort).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('heading', { name: 'Sala de Trofeos' })).toBeNull();
+  });
+
+  it('mantiene el saldo y los desbloqueos de la misma lectura al recuperar un recibo histórico', async () => {
+    api.getChildSession.mockResolvedValue({
+      profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
+    });
+    const map = learningMap(
+      { id: 1, title: 'Contacto seguro' },
+      { id: 2, title: 'Siguiente nivel', state: 'LOCKED' }
+    );
+    const updated = learningMap(
+      { id: 1, title: 'Contacto seguro', state: 'COMPLETED' },
+      { id: 2, title: 'Siguiente nivel', state: 'AVAILABLE' }
+    );
+    api.getChildLearningMap
+      .mockResolvedValue({ ...updated, progress: { xp: 150, gems: 11, completedLevelIds: ['1'] } })
+      .mockResolvedValueOnce({ ...map, progress: { xp: 100, gems: 7, completedLevelIds: [] } })
+      .mockResolvedValueOnce({ ...map, progress: { xp: 100, gems: 7, completedLevelIds: [] } });
+    api.getChildProgress.mockResolvedValue({
+      progress: { xp: 150, gems: 11, completedLevelIds: ['1'] }
+    });
+    const attempt = {
+      id: 'attempt-1', status: 'ACTIVE', revision: 0, shieldsRemaining: 2, lastFeedback: null,
+      currentQuestion: { id: 'question-1', text: '¿Qué harías?', options: [{ id: 'a', text: 'Pedir ayuda' }] }
+    };
+    api.getLatestChildMissionAttempt.mockResolvedValueOnce({ attempt: null })
+      .mockResolvedValueOnce({ attempt: { ...attempt, revision: 2, status: 'PASSED', currentQuestion: null } });
+    api.startChildMission.mockResolvedValue({ attempt });
+    api.submitChildMissionAnswer.mockRejectedValueOnce(new Error('network')).mockResolvedValue({
+      attempt: { ...attempt, revision: 1, shieldsRemaining: 1 },
+      correct: true,
+      feedback: 'Tu respuesta quedó guardada.',
+      progress: { xp: 50, gems: 20, completedLevelIds: [] }
+    });
+
+    render(<ChildAccessPage onExit={vi.fn()} />);
+    expect(await screen.findByText('100 XP')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Empezar aventura' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pedir ayuda' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reintentar respuesta' }));
+    expect(await screen.findByText('Tu respuesta quedó guardada.')).toBeTruthy();
+    expect(screen.getByText('100 XP')).toBeTruthy();
+    expect(screen.getByText('7 gemas')).toBeTruthy();
+    expect(screen.queryByText('150 XP')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar aventura' }));
+    expect(await screen.findByRole('heading', { name: '¡Misión completada!' })).toBeTruthy();
+    expect(await screen.findByText('150 XP')).toBeTruthy();
+    expect(screen.getByText('11 gemas')).toBeTruthy();
+    expect(screen.queryByText('20 gemas')).toBeNull();
+    expect(api.getChildLearningMap).toHaveBeenCalledTimes(3);
+    expect(api.getChildProgress).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Volver al módulo' })[0]);
+    const unlocked = await screen.findByRole('button', { name: /Siguiente nivel.*Disponible/ });
+    expect(unlocked.disabled).toBe(false);
+  });
+
   it('permite cancelar el cambio de perfil y vuelve al código familiar al confirmarlo', async () => {
     const confirm = vi.spyOn(window, 'confirm')
       .mockReturnValueOnce(false)
@@ -367,20 +505,20 @@ describe('restauración de sesión infantil', () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    api.getChildLessons.mockResolvedValueOnce([
+    api.getChildLearningMap.mockResolvedValueOnce(learningMap(
       { id: 1, title: 'Aventura del perfil', description: 'Lista.' }
-    ]);
+    ));
     render(<ChildAccessPage onExit={onExit} />);
-    await screen.findByText('Aventura del perfil');
+    await screen.findByRole('region', { name: 'Progreso del CiberHéroe' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar Perfil' }));
     expect(api.logoutChild).not.toHaveBeenCalled();
-    expect(screen.getByText('Aventura del perfil')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Progreso del CiberHéroe' })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar Perfil' }));
     const familyCode = await screen.findByLabelText('Código familiar');
     expect(familyCode.value).toBe('');
-    expect(screen.queryByText('Aventura del perfil')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Progreso del CiberHéroe' })).toBeNull();
     expect(screen.queryByRole('heading', { name: /Hola, Pipo/ })).toBeNull();
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(api.logoutChild).toHaveBeenCalledOnce();
@@ -396,7 +534,7 @@ describe('restauración de sesión infantil', () => {
     render(<ChildAccessPage onExit={vi.fn()} />);
     await screen.findByText(/Todavía no hay aventuras disponibles/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cambiar perfil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar Perfil' }));
     expect((await screen.findByRole('alert')).textContent).toContain('No se pudo cerrar la sesión');
     expect(screen.queryByLabelText('Código familiar')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
@@ -409,16 +547,29 @@ describe('restauración de sesión infantil', () => {
     api.getChildSession.mockResolvedValueOnce({
       profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
     });
-    api.getChildLessons.mockResolvedValueOnce([
-      { id: 1, title: 'Aventura restaurada', description: 'Lista.' }
-    ]);
+    const { getChildLearningMap } = await vi.importActual('../services/api.js');
+    api.getChildLearningMap.mockImplementationOnce(getChildLearningMap);
+    const fetchMap = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path) => {
+      if (path !== '/api/child/learning/modules') return new Response(null, { status: 404 });
+      return Response.json({
+        ...learningMap({ id: 'desconocidos', title: 'Aventura restaurada', state: 'COMPLETED' }),
+        progress: { xp: 125, gems: 31, completedLevelIds: ['desconocidos'] }
+      });
+    });
 
     render(<ChildAccessPage onExit={vi.fn()} />);
 
     expect(await screen.findByRole('heading', { name: /Hola, Pipo/ })).toBeTruthy();
+    expect(await screen.findByText('125 XP')).toBeTruthy();
+    expect(screen.getByText('31 Gemas')).toBeTruthy();
+    expect(screen.getByLabelText('1 de 1 niveles completados')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
-    expect(await screen.findByText('Aventura restaurada')).toBeTruthy();
-    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    await openMapLessonList();
+    expect(screen.getByRole('heading', { name: 'Aventura restaurada' })).toBeTruthy();
+    expect(api.getChildLearningMap).toHaveBeenCalledOnce();
+    expect(fetchMap).toHaveBeenCalledExactlyOnceWith(
+      '/api/child/learning/modules', expect.objectContaining({ credentials: 'include' })
+    );
   });
 
   it('mantiene el cambio obligatorio al restaurar una sesión restringida', async () => {
@@ -430,7 +581,7 @@ describe('restauración de sesión infantil', () => {
 
     expect(await screen.findByRole('heading', { name: 'Crea tu PIN personal' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Acceso confirmado/ })).toBeNull();
-    expect(api.getChildLessons).not.toHaveBeenCalled();
+    expect(api.getChildLearningMap).not.toHaveBeenCalled();
   });
 });
 
@@ -449,9 +600,9 @@ describe('acceso de CiberHéroe', () => {
       .mockResolvedValueOnce({
         profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
       });
-    api.getChildLessons.mockResolvedValue([
+    api.getChildLearningMap.mockResolvedValue(learningMap(
       { id: 1, title: 'Contraseñas seguras', description: 'Protege tus cuentas.' }
-    ]);
+    ));
 
     render(<ChildAccessPage onExit={vi.fn()} />);
 
@@ -493,12 +644,13 @@ describe('acceso de CiberHéroe', () => {
     expect(confirmationHeading).toBeTruthy();
     expect(document.activeElement).toBe(confirmationHeading);
     fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
-    expect(await screen.findByText('Contraseñas seguras')).toBeTruthy();
+    await openMapLessonList();
+    expect(screen.getByRole('heading', { name: 'Contraseñas seguras' })).toBeTruthy();
     expect(api.changeChildPin).toHaveBeenCalledWith({
       newPin: '654321',
       confirmationPin: '654321'
     });
-    expect(api.getChildLessons).toHaveBeenCalledOnce();
+    expect(api.getChildLearningMap).toHaveBeenCalledOnce();
   });
 
   it('no muestra el espacio infantil si falla la comprobación de sesión', async () => {
@@ -583,7 +735,7 @@ describe('búsqueda y selección familiar', () => {
     expect(first.querySelector('img').getAttribute('src')).toBe('/assets/avatars/zorro.png');
     expect(second.querySelector('img')).toBeNull();
     expect(api.loginChild).not.toHaveBeenCalled();
-    expect(api.getChildLessons).not.toHaveBeenCalled();
+    expect(api.getChildLearningMap).not.toHaveBeenCalled();
   });
 
   it('muestra la lista vacía y limpia el código al buscar otra familia', async () => {
@@ -638,7 +790,7 @@ describe('búsqueda y selección familiar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Entrar a mi aventura' }));
     expect((await screen.findByRole('alert')).textContent).toContain('El PIN no es correcto');
     expect(api.loginChild).toHaveBeenCalledExactlyOnceWith({ profileId: sol.id, pin: '654321' });
-    expect(api.getChildLessons).not.toHaveBeenCalled();
+    expect(api.getChildLearningMap).not.toHaveBeenCalled();
   });
 });
 
@@ -653,9 +805,10 @@ describe('verificación final de CIB-22', () => {
       .mockResolvedValueOnce({
         profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
       });
-    api.getChildLessons.mockResolvedValue([
-      { id: 1, title: 'Aventura segura', description: 'Aprende a protegerte.' }
-    ]);
+    api.getChildLearningMap.mockResolvedValue({
+      ...learningMap({ id: 1, title: 'Aventura segura' }),
+      progress: { xp: 50, gems: 9, completedLevelIds: ['desconocidos'] }
+    });
 
     render(<ChildAccessPage onExit={vi.fn()} />);
     fireEvent.change(await screen.findByLabelText('Código familiar'), {
@@ -673,7 +826,10 @@ describe('verificación final de CIB-22', () => {
     expect(await screen.findByRole('heading', { name: '¡Acceso confirmado!' })).toBeTruthy();
     expect(screen.queryByText('Crea tu PIN personal')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Ver mis aventuras' }));
-    expect(await screen.findByText('Aventura segura')).toBeTruthy();
+    expect(await screen.findByText('50 XP')).toBeTruthy();
+    expect(screen.getByText('9 Gemas')).toBeTruthy();
+    await openMapLessonList();
+    expect(screen.getByRole('heading', { name: 'Aventura segura' })).toBeTruthy();
     expect(api.loginChild).toHaveBeenCalledWith({ profileId: 'profile-1', pin: '654321' });
   });
 
@@ -688,7 +844,7 @@ describe('verificación final de CIB-22', () => {
       .mockResolvedValueOnce({
         profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false }
       });
-    api.getChildLessons.mockRejectedValue(new Error('LEARNING_SERVICE_UNAVAILABLE'));
+    api.getChildLearningMap.mockRejectedValue(new Error('LEARNING_SERVICE_UNAVAILABLE'));
 
     render(<ChildAccessPage onExit={vi.fn()} />);
     const familyCode = await screen.findByLabelText('Código familiar');
@@ -897,7 +1053,7 @@ describe('verificación final de CIB-22', () => {
     api.getChildSession
       .mockRejectedValueOnce(unauthenticated())
       .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
-    api.getChildLessons.mockRejectedValueOnce(Object.assign(new Error('lesson error'), {
+    api.getChildLearningMap.mockRejectedValueOnce(Object.assign(new Error('lesson error'), {
       status,
       code: status === 401 ? 'SESSION_EXPIRED' : 'FAMILY_SELECTION_REQUIRED'
     }));
@@ -917,16 +1073,17 @@ describe('verificación final de CIB-22', () => {
     api.getChildSession
       .mockRejectedValueOnce(unauthenticated())
       .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
-    api.getChildLessons
+    api.getChildLearningMap
       .mockRejectedValueOnce(Object.assign(failure, status ? { status } : {}))
-      .mockResolvedValueOnce([{ id: 2, title: 'Aventura recuperada', description: 'Lista.' }]);
+      .mockResolvedValueOnce(learningMap({ id: 2, title: 'Aventura recuperada' }));
 
     const user = await reachConfirmedAccess();
     await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('No pudimos cargar tus aventuras');
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('Aventura recuperada')).toBeTruthy();
-    expect(api.getChildLessons).toHaveBeenCalledTimes(2);
+    await openMapLessonList();
+    expect(screen.getByRole('heading', { name: 'Aventura recuperada' })).toBeTruthy();
+    expect(api.getChildLearningMap).toHaveBeenCalledTimes(2);
     expect(api.logoutChild).not.toHaveBeenCalled();
   });
 
@@ -937,12 +1094,12 @@ describe('verificación final de CIB-22', () => {
       .mockRejectedValueOnce(unauthenticated())
       .mockResolvedValueOnce({ profile: { id: 'profile-1', nickname: 'Pipo', mustChangePin: false } });
     let resolveLessons;
-    api.getChildLessons.mockImplementationOnce(() => new Promise((resolve) => { resolveLessons = resolve; }));
+    api.getChildLearningMap.mockImplementationOnce(() => new Promise((resolve) => { resolveLessons = resolve; }));
 
     const user = await reachConfirmedAccess();
     await user.click(screen.getByRole('button', { name: /Ver mis aventuras/ }));
     expect(screen.getByRole('status').textContent).toContain('Cargando tus aventuras');
-    resolveLessons([]);
+    resolveLessons(learningMap());
     await waitFor(() => {
       expect(screen.getByRole('status').textContent).toContain('Todavía no hay aventuras');
     });

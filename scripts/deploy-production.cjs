@@ -53,6 +53,7 @@ async function deployProduction({
   if (response.body) {
     await response.body.cancel().catch(() => {});
   }
+  console.log('Render production hook returned HTTP ' + response.status + '.');
   if (response.status === 202) {
     throw new Error('Render queued the deployment without confirming it started. Check Render before retrying.');
   }
@@ -66,6 +67,7 @@ async function deployProduction({
     try {
       await verify(target, {
         requireDatabase: true,
+        requireHttps: true,
         expectedCommit: sha,
         request: (url, options) => request(url, {
           redirect: 'error',

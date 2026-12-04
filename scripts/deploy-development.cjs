@@ -51,7 +51,7 @@ async function verifyDevelopment({
     cache: 'no-store',
     signal: AbortSignal.any([options.signal, deadline])
   });
-  const checks = { requireDatabase: true, expectedCommit: sha, request: boundedRequest };
+  const checks = { requireDatabase: true, requireLearningCatalog: true, expectedCommit: sha, request: boundedRequest };
 
   while (!deadline.aborted) {
     // GitHub's concurrency group excludes other main pipelines, not external Render deploys.

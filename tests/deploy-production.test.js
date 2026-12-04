@@ -39,6 +39,7 @@ function simulate({ hookStatus = 200, commits = [approved], hookError, database 
           { status: 401 }
         );
       case '/api/child/session':
+      case '/api/child/learning/modules':
       case '/api/lecciones/1':
         return Response.json(
           { error: 'CHILD_AUTHENTICATION_REQUIRED' },
@@ -81,7 +82,7 @@ test('pins exactly one ref and waits for the approved SHA and the complete read-
     '/', '/assets/app.js', '/assets/app.css', '/health',
     '/', '/assets/app.js', '/assets/app.css', '/health',
     '/api/guardian/family', '/api/guardian/profiles',
-    '/api/child/session', '/api/lecciones/1', '/api/lecciones'
+    '/api/child/session', '/api/lecciones/1', '/api/child/learning/modules', '/api/lecciones'
   ]);
 });
 

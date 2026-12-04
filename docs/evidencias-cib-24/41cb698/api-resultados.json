@@ -1,0 +1,601 @@
+{
+  "base": "https://miapp-dev-0pav.onrender.com",
+  "sha": "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+  "workflow": 411,
+  "rows": [
+    {
+      "caseId": "DEV-antes",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:24:54.594Z"
+    },
+    {
+      "caseId": "SEG-anonimo-guardian",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "AUTHENTICATION_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:24:54.779Z"
+    },
+    {
+      "caseId": "SEG-anonimo-lecciones",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "CHILD_AUTHENTICATION_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:24:54.915Z"
+    },
+    {
+      "caseId": "GUA-A-registro",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 201,
+        "http": 201,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:24:57.836Z"
+    },
+    {
+      "caseId": "GUA-A-salir-inicial",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:24:58.252Z"
+    },
+    {
+      "caseId": "GUA-A-login",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:00.602Z"
+    },
+    {
+      "caseId": "GUA-A-familia",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:01.386Z"
+    },
+    {
+      "caseId": "GUA-A-alta-Cometa",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 201,
+        "http": 201,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:03.510Z"
+    },
+    {
+      "caseId": "GUA-A-alta-Nube",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 201,
+        "http": 201,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:05.717Z"
+    },
+    {
+      "caseId": "GUA-A-persistencia-listado",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:06.501Z"
+    },
+    {
+      "caseId": "GUA-B-registro",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 201,
+        "http": 201,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:08.866Z"
+    },
+    {
+      "caseId": "GUA-B-salir-inicial",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:09.268Z"
+    },
+    {
+      "caseId": "GUA-B-login",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:11.595Z"
+    },
+    {
+      "caseId": "GUA-B-familia",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:12.362Z"
+    },
+    {
+      "caseId": "GUA-B-alta-Faro",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 201,
+        "http": 201,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:14.313Z"
+    },
+    {
+      "caseId": "GUA-B-persistencia-listado",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:15.075Z"
+    },
+    {
+      "caseId": "SEG-familia-B-ve-solo-sus-perfiles",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:15.860Z"
+    },
+    {
+      "caseId": "CIB-A-seleccion",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:16.935Z"
+    },
+    {
+      "caseId": "CIB-A-pin-incorrecto",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "INVALID_CREDENTIALS",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:18.918Z"
+    },
+    {
+      "caseId": "CIB-A-reseleccion",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:20.087Z"
+    },
+    {
+      "caseId": "CIB-A-pin-temporal",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": "PIN_CHANGE_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:22.273Z"
+    },
+    {
+      "caseId": "CIB-A-recarga-restringida",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:22.790Z"
+    },
+    {
+      "caseId": "CIB-A-lecciones-bloqueadas",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 403,
+        "http": 403,
+        "code": "PIN_CHANGE_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:23.308Z"
+    },
+    {
+      "caseId": "CIB-A-sin-rol-guardian",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "AUTHENTICATION_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:23.690Z"
+    },
+    {
+      "caseId": "CIB-A-cambio-pin",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": "PIN_CHANGED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:27.260Z"
+    },
+    {
+      "caseId": "CIB-A-sesion-restringida-revocada",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "CHILD_AUTHENTICATION_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:27.531Z"
+    },
+    {
+      "caseId": "CIB-A-lecciones-activas",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:28.553Z"
+    },
+    {
+      "caseId": "CIB-A-logout",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:28.940Z"
+    },
+    {
+      "caseId": "CIB-A-sesion-revocada",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "CHILD_AUTHENTICATION_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:29.213Z"
+    },
+    {
+      "caseId": "CIB-A-seleccion-nueva",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:30.239Z"
+    },
+    {
+      "caseId": "CIB-A-pin-anterior-rechazado",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "INVALID_CREDENTIALS",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:32.414Z"
+    },
+    {
+      "caseId": "CIB-A-reseleccion-nueva",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:33.569Z"
+    },
+    {
+      "caseId": "CIB-A-pin-definitivo",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": "VERIFIED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:35.767Z"
+    },
+    {
+      "caseId": "CIB-A-recarga-definitiva",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:36.279Z"
+    },
+    {
+      "caseId": "CIB-A-salir-final",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:36.673Z"
+    },
+    {
+      "caseId": "CIB-B-seleccion",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:37.708Z"
+    },
+    {
+      "caseId": "CIB-B-pin-temporal",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": "PIN_CHANGE_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:40.062Z"
+    },
+    {
+      "caseId": "CIB-B-recarga-restringida",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:40.577Z"
+    },
+    {
+      "caseId": "CIB-B-lecciones-bloqueadas",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 403,
+        "http": 403,
+        "code": "PIN_CHANGE_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:41.091Z"
+    },
+    {
+      "caseId": "CIB-B-sin-rol-guardian",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "AUTHENTICATION_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:41.482Z"
+    },
+    {
+      "caseId": "CIB-B-cambio-pin",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": "PIN_CHANGED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:44.870Z"
+    },
+    {
+      "caseId": "CIB-B-sesion-restringida-revocada",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "CHILD_AUTHENTICATION_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:45.126Z"
+    },
+    {
+      "caseId": "CIB-B-lecciones-activas",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:46.144Z"
+    },
+    {
+      "caseId": "CIB-B-logout",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:46.542Z"
+    },
+    {
+      "caseId": "CIB-B-sesion-revocada",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "CHILD_AUTHENTICATION_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:46.816Z"
+    },
+    {
+      "caseId": "CIB-B-seleccion-nueva",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:47.848Z"
+    },
+    {
+      "caseId": "CIB-B-pin-definitivo",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": "VERIFIED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:50.067Z"
+    },
+    {
+      "caseId": "CIB-B-recarga-definitiva",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:50.593Z"
+    },
+    {
+      "caseId": "CIB-B-salir-final",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:50.982Z"
+    },
+    {
+      "caseId": "GUA-A-ve-cambio-persistido",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:51.745Z"
+    },
+    {
+      "caseId": "GUA-A-logout",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:52.139Z"
+    },
+    {
+      "caseId": "GUA-A-revocacion",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 401,
+        "http": 401,
+        "code": "AUTHENTICATION_REQUIRED",
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:52.398Z"
+    },
+    {
+      "caseId": "GUA-B-logout",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:52.850Z"
+    },
+    {
+      "caseId": "DEV-despues-API",
+      "status": "PASS",
+      "observed": {
+        "expectedHttp": 200,
+        "http": 200,
+        "code": null,
+        "assertion": true
+      },
+      "at": "2026-12-03T16:25:52.982Z"
+    }
+  ]
+}

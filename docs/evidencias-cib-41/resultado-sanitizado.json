@@ -1,0 +1,140 @@
+{
+  "entorno": "Chrome y MongoDB local con cuentas ficticias",
+  "catalogVersion": "us05-v2",
+  "perfilA": {
+    "antes": {
+      "xp": 0,
+      "completedLevelIds": [],
+      "modules": [
+        {
+          "id": "contacto-seguro",
+          "title": "Contacto seguro",
+          "completedLevels": 0,
+          "totalLevels": 5
+        },
+        {
+          "id": "contrasenas",
+          "title": "Contraseñas",
+          "completedLevels": 0,
+          "totalLevels": 5
+        },
+        {
+          "id": "privacidad",
+          "title": "Privacidad",
+          "completedLevels": 0,
+          "totalLevels": 5
+        },
+        {
+          "id": "phishing",
+          "title": "Phishing",
+          "completedLevels": 0,
+          "totalLevels": 5
+        }
+      ]
+    },
+    "despuesDeJugar": {
+      "xp": 50,
+      "completedLevelIds": [
+        "desconocidos"
+      ],
+      "modules": [
+        {
+          "id": "contacto-seguro",
+          "title": "Contacto seguro",
+          "completedLevels": 1,
+          "totalLevels": 5
+        },
+        {
+          "id": "contrasenas",
+          "title": "Contraseñas",
+          "completedLevels": 0,
+          "totalLevels": 5
+        },
+        {
+          "id": "privacidad",
+          "title": "Privacidad",
+          "completedLevels": 0,
+          "totalLevels": 5
+        },
+        {
+          "id": "phishing",
+          "title": "Phishing",
+          "completedLevels": 0,
+          "totalLevels": 5
+        }
+      ]
+    }
+  },
+  "perfilB": {
+    "xp": 125,
+    "completedLevelIds": [
+      "desconocidos",
+      "regalos"
+    ],
+    "modules": [
+      {
+        "id": "contacto-seguro",
+        "title": "Contacto seguro",
+        "completedLevels": 2,
+        "totalLevels": 5
+      },
+      {
+        "id": "contrasenas",
+        "title": "Contraseñas",
+        "completedLevels": 0,
+        "totalLevels": 5
+      },
+      {
+        "id": "privacidad",
+        "title": "Privacidad",
+        "completedLevels": 0,
+        "totalLevels": 5
+      },
+      {
+        "id": "phishing",
+        "title": "Phishing",
+        "completedLevels": 0,
+        "totalLevels": 5
+      }
+    ]
+  },
+  "perfilSinActividad": {
+    "xp": 0,
+    "completedLevelIds": [],
+    "modules": [
+      {
+        "id": "contacto-seguro",
+        "title": "Contacto seguro",
+        "completedLevels": 0,
+        "totalLevels": 5
+      },
+      {
+        "id": "contrasenas",
+        "title": "Contraseñas",
+        "completedLevels": 0,
+        "totalLevels": 5
+      },
+      {
+        "id": "privacidad",
+        "title": "Privacidad",
+        "completedLevels": 0,
+        "totalLevels": 5
+      },
+      {
+        "id": "phishing",
+        "title": "Phishing",
+        "completedLevels": 0,
+        "totalLevels": 5
+      }
+    ]
+  },
+  "restricciones": {
+    "otraFamilia": 404,
+    "sesionInfantil": 401,
+    "perfilInactivo": 404,
+    "cacheControl": "no-store"
+  },
+  "panelMovilSinDesbordamiento": true,
+  "commitBaseMain": "a0c39745f4b8d296f7cceada8bcd18aed85f808a",
+  "arbolGitProbadoAntesDeAgregarEstaEvidencia": "39581ac7a48b88f193062dcda7d2ab11d19c8bc6"
+}

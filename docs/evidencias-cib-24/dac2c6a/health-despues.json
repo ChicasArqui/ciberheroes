@@ -1,0 +1,10 @@
+﻿{
+    "checkedAt":  "2026-12-03T09:03:15.4629968-05:00",
+    "http":  200,
+    "health":  {
+                   "status":  "healthy",
+                   "server":  "running",
+                   "commit":  "dac2c6a37995b0168e7d7ce399023b85bc9c4daf",
+                   "database":  "connected"
+               }
+}

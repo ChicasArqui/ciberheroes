@@ -1,0 +1,96 @@
+.guardian-progress-panel {
+  margin-top: 22px;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #e8dff0;
+  border-radius: 22px;
+  background: #fff;
+}
+
+.guardian-progress-header,
+.guardian-progress-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.guardian-progress-header {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.guardian-progress-profile {
+  min-width: 0;
+}
+
+.guardian-progress-profile h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.guardian-progress-avatar {
+  display: grid;
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: 14px;
+  background: #f5effa;
+  overflow: hidden;
+}
+
+.guardian-progress-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.guardian-progress-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid #dfd0ef;
+  border-radius: 12px;
+  background: #f5effa;
+  color: #593291;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.guardian-progress-button:hover,
+.guardian-progress-button[aria-expanded='true'] {
+  background: #ece0f8;
+}
+
+.guardian-progress-trigger {
+  width: 100%;
+}
+
+.guardian-progress-xp {
+  color: #593291;
+}
+
+.guardian-progress-empty {
+  color: #51465e;
+}
+
+.guardian-progress-modules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+  padding: 0;
+  margin: 16px 0 0;
+  list-style: none;
+}
+
+.guardian-progress-modules li {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f8f4fc;
+  overflow-wrap: anywhere;
+}

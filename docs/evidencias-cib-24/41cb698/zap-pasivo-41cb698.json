@@ -1,0 +1,189 @@
+{
+    "sha":  "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+    "url":  "https://miapp-dev-0pav.onrender.com",
+    "workflow":  411,
+    "tool":  "OWASP ZAP 2.17.1",
+    "mode":  "safe",
+    "scope":  [
+                  "https://miapp-dev-0pav.onrender.com"
+              ],
+    "passiveRules":  56,
+    "queue":  0,
+    "healthBefore":  {
+                         "at":  "2026-12-03T17:17:59.113Z",
+                         "status":  "healthy",
+                         "server":  "running",
+                         "commit":  "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+                         "database":  "connected",
+                         "learningCatalog":  "published"
+                     },
+    "healthAfter":  {
+                        "at":  "2026-12-03T17:18:19.904Z",
+                        "status":  "healthy",
+                        "server":  "running",
+                        "commit":  "41cb698ebe4c6022fd93ca225406dae753dc7ffa",
+                        "database":  "connected",
+                        "learningCatalog":  "published"
+                    },
+    "messages":  [
+                     {
+                         "method":  "GET",
+                         "path":  "/health",
+                         "status":  200
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/",
+                         "status":  200
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/assets/index-B8xFR3aG.js",
+                         "status":  200
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/assets/index-BvmsZf49.css",
+                         "status":  200
+                     },
+                     {
+                         "method":  "POST",
+                         "path":  "/api/auth/register",
+                         "status":  201
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/api/guardian/family",
+                         "status":  200
+                     },
+                     {
+                         "method":  "POST",
+                         "path":  "/api/guardian/profiles",
+                         "status":  201
+                     },
+                     {
+                         "method":  "POST",
+                         "path":  "/api/child/family/select",
+                         "status":  200
+                     },
+                     {
+                         "method":  "POST",
+                         "path":  "/api/child/login",
+                         "status":  200
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/api/child/session",
+                         "status":  200
+                     },
+                     {
+                         "method":  "POST",
+                         "path":  "/api/child/pin/change",
+                         "status":  200
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/api/child/learning/modules",
+                         "status":  200
+                     },
+                     {
+                         "method":  "POST",
+                         "path":  "/api/child/logout",
+                         "status":  200
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/api/child/session",
+                         "status":  401
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/api/guardian/profiles",
+                         "status":  200
+                     },
+                     {
+                         "method":  "POST",
+                         "path":  "/api/auth/logout",
+                         "status":  200
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/api/guardian/family",
+                         "status":  401
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/api/child/session",
+                         "status":  401
+                     },
+                     {
+                         "method":  "POST",
+                         "path":  "/api/child/family/select",
+                         "status":  400
+                     },
+                     {
+                         "method":  "GET",
+                         "path":  "/health",
+                         "status":  200
+                     }
+                 ],
+    "alerts":  [
+                   {
+                       "id":  "10015",
+                       "name":  "Re-examine Cache-control Directives",
+                       "risk":  "Informational",
+                       "confidence":  "Low",
+                       "count":  6,
+                       "routes":  [
+                                      "/",
+                                      "/api/child/learning/modules",
+                                      "/api/child/session",
+                                      "/api/guardian/family",
+                                      "/api/guardian/profiles",
+                                      "/health"
+                                  ],
+                       "treatment":  "Comprobar Cache-Control por tipo de respuesta, especialmente las autenticadas y las que corresponden a 401. Mantener no-store donde haya información de sesión."
+                   },
+                   {
+                       "id":  "10035",
+                       "name":  "Strict-Transport-Security Header Not Set",
+                       "risk":  "Low",
+                       "confidence":  "High",
+                       "count":  15,
+                       "routes":  [
+                                      "/",
+                                      "/api/auth/logout",
+                                      "/api/auth/register",
+                                      "/api/child/family/select",
+                                      "/api/child/learning/modules",
+                                      "/api/child/login",
+                                      "/api/child/logout",
+                                      "/api/child/pin/change",
+                                      "/api/child/session",
+                                      "/api/guardian/family",
+                                      "/api/guardian/profiles",
+                                      "/assets/index-B8xFR3aG.js",
+                                      "/assets/index-BvmsZf49.css",
+                                      "/health"
+                                  ],
+                       "treatment":  "Verificar en el borde de Render la política HSTS y acordar su aplicación antes de producción."
+                   },
+                   {
+                       "id":  "10109",
+                       "name":  "Modern Web Application",
+                       "risk":  "Informational",
+                       "confidence":  "Medium",
+                       "count":  1,
+                       "routes":  [
+                                      "/"
+                                  ],
+                       "treatment":  "Observación informativa del uso de JavaScript. Sin cambio de aplicación derivado de este hallazgo."
+                   }
+               ],
+    "limits":  "Muestra de tráfico normal de portada, recursos, estado de Dev y recorrido API con una familia ficticia, de alta de Guardián y perfil al cambio de PIN y ambos cierres de sesión. El informe se limita a observación pasiva.",
+    "mockupFamilyCode":  {
+                             "source":  "CIB-19, video CiberHeroes-v9-guardian.mp4",
+                             "http":  400,
+                             "code":  "INVALID_INPUT"
+                         }
+}

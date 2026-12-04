@@ -16,7 +16,7 @@ export async function getHealth() {
   return health;
 }
 
-async function apiRequest(path, options = {}) {
+async function apiRequest(path, { includeProgressRevision = false, ...options } = {}) {
   const headers = {
     ...(options.body ? { 'Content-Type': 'application/json' } : {}),
     ...options.headers
@@ -37,9 +37,13 @@ async function apiRequest(path, options = {}) {
     error.retryAfter = data.retryAfter || Number(response.headers.get('Retry-After')) || undefined;
     error.challenge = data.challenge;
     error.resetSelection = data.resetSelection === true;
+    if (data.error === 'QUESTION_NOT_CURRENT') error.attempt = data.attempt;
     throw error;
   }
 
+  if (includeProgressRevision) {
+    return { ...data, revision: response.headers.get('X-Child-Progress-Revision') };
+  }
   return data;
 }
 
@@ -128,6 +132,10 @@ export function getChildProfiles() {
   return apiRequest('/api/guardian/profiles');
 }
 
+export function getGuardianProfileProgress(profileId, { signal } = {}) {
+  return apiRequest(`/api/guardian/profiles/${encodeURIComponent(profileId)}/progress`, { signal });
+}
+
 export function createChildProfile({
   nickname,
   avatarId,
@@ -194,5 +202,36 @@ export function changeChildPin({ newPin, confirmationPin }) {
   return apiRequest('/api/child/pin/change', {
     method: 'POST',
     body: JSON.stringify({ newPin, confirmationPin })
+  });
+}
+
+
+export function getChildLearningMap() {
+  return apiRequest('/api/child/learning/modules');
+}
+
+export function getChildProgress({ signal } = {}) {
+  return apiRequest('/api/child/me/progress', { signal, includeProgressRevision: true });
+}
+
+export function getChildAchievements({ signal } = {}) {
+  return apiRequest('/api/child/me/achievements', { signal, includeProgressRevision: true });
+}
+
+export function getLatestChildMissionAttempt(levelId) {
+  return apiRequest(`/api/child/learning/levels/${encodeURIComponent(levelId)}/attempt`);
+}
+
+export function startChildMission(levelId) {
+  return apiRequest('/api/child/learning/attempts', {
+    method: 'POST',
+    body: JSON.stringify({ levelId })
+  });
+}
+
+export function submitChildMissionAnswer(attemptId, { questionId, optionId, requestId, expectedRevision }) {
+  return apiRequest(`/api/child/learning/attempts/${encodeURIComponent(attemptId)}/answers`, {
+    method: 'POST',
+    body: JSON.stringify({ questionId, optionId, requestId, expectedRevision })
   });
 }

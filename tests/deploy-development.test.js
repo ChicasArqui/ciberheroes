@@ -17,7 +17,7 @@ function application(commits, lessonsStatus = 401) {
     switch (url.pathname) {
       case '/health':
         return Response.json({
-          status: 'healthy', server: 'running', database: 'connected',
+          status: 'healthy', server: 'running', database: 'connected', learningCatalog: 'published',
           commit: commits[Math.min(healthRequests++, commits.length - 1)]
         });
       case '/':
@@ -35,6 +35,7 @@ function application(commits, lessonsStatus = 401) {
           { status: 401 }
         );
       case '/api/child/session':
+      case '/api/child/learning/modules':
       case '/api/lecciones/1':
         return Response.json(
           { error: 'CHILD_AUTHENTICATION_REQUIRED' },

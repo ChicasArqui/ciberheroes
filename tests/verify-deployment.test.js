@@ -7,6 +7,7 @@ const protectedRoutes = new Map(Object.entries({
   '/api/guardian/profiles': 'AUTHENTICATION_REQUIRED',
   '/api/child/session': 'CHILD_AUTHENTICATION_REQUIRED',
   '/api/lecciones/1': 'CHILD_AUTHENTICATION_REQUIRED',
+  '/api/child/learning/modules': 'CHILD_AUTHENTICATION_REQUIRED',
   '/api/lecciones': 'CHILD_AUTHENTICATION_REQUIRED'
 }));
 
@@ -67,12 +68,12 @@ function run(request) {
   });
 }
 
-test('accepts a healthy application with five protected routes', async () => {
+test('accepts a healthy application with six protected routes', async () => {
   const request = createRequest();
 
   await expect(run(request)).resolves.toBeUndefined();
 
-  expect(request).toHaveBeenCalledTimes(9);
+  expect(request).toHaveBeenCalledTimes(10);
 });
 
 test.each(Array.from(protectedRoutes.keys()))(
@@ -141,4 +142,22 @@ test('rejects a disconnected database', async () => {
   await expect(run(request)).rejects.toThrow(
     'MongoDB must be connected'
   );
+});
+
+test('production smoke rejects HTTP', async () => {
+  await expect(verify('http://prod.example', { requireHttps: true, request: createRequest() }))
+    .rejects.toThrow('Deployment URL must use HTTPS');
+});
+
+test('Dev smoke requires a published catalog', async () => {
+  const options = { requireLearningCatalog: true, expectedCommit: sha };
+  await expect(verify('https://dev.example', { ...options, request: createRequest() }))
+    .rejects.toThrow('learning catalog must be published');
+  const request = createRequest({
+    '/health': () => Response.json({
+      status: 'healthy', server: 'running', database: 'connected',
+      commit: sha, learningCatalog: 'published'
+    })
+  });
+  await expect(verify('https://dev.example', { ...options, request })).resolves.toBeUndefined();
 });

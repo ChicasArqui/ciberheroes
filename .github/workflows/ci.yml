@@ -8,6 +8,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: "Full commit SHA accepted and verified in Dev"
+        required: true
+        type: string
 
 concurrency:
   group: ciberheroes-ci-${{ github.ref }}
@@ -38,6 +43,17 @@ jobs:
     timeout-minutes: 15
 
     steps:
+      - name: Confirm production candidate matches this run
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main || "$CANDIDATE_SHA" != "$WORKFLOW_SHA" ]]; then
+            echo "::error::Run this workflow from main with the full SHA accepted in Dev. The SHA must match the commit checked out by this run."
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v6
 
@@ -136,7 +152,11 @@ jobs:
           container=$(docker run --detach \
             --network host \
             --env PORT=8080 \
-            --env APP_ORIGIN=http://127.0.0.1:8080 \
+            --env APP_ORIGIN=https://miapp-dev-0pav.onrender.com \
+            --env RENDER=true \
+            --env RENDER_EXTERNAL_URL=https://miapp-dev-0pav.onrender.com \
+            --env RENDER_GIT_BRANCH=main \
+            --env LEARNING_DEV_DATABASE=ciberheroes_docker_ci \
             --env MONGODB_URI='mongodb://127.0.0.1:27017/ciberheroes_docker_ci?replicaSet=rs0&directConnection=true' \
             --env SESSION_SECRET \
             --env "RENDER_GIT_COMMIT=$GITHUB_SHA" \
@@ -146,7 +166,7 @@ jobs:
 
           ready=false
           for i in $(seq 1 10); do
-            if EXPECTED_COMMIT="$GITHUB_SHA" node scripts/verify-deployment.cjs http://127.0.0.1:8080 --require-database; then
+            if EXPECTED_COMMIT="$GITHUB_SHA" node scripts/verify-deployment.cjs http://127.0.0.1:8080 --require-database --require-learning-catalog; then
               ready=true
               break
             fi
@@ -312,10 +332,22 @@ jobs:
   deploy-prod:
     name: Deploy to production
     needs: [test-build, sast, dast-isolated, smoke-test, evidence-manifest]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.candidate_sha == github.sha &&
+      needs.test-build.result == 'success' &&
+      needs.sast.result == 'success' &&
+      needs.dast-isolated.result == 'success' &&
+      needs.smoke-test.result == 'success' &&
+      needs.evidence-manifest.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
+    concurrency:
+      group: production-deployment
+      cancel-in-progress: false
     permissions:
       contents: read
       actions: read
@@ -336,5 +368,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RENDER_PROD_HOOK: ${{ secrets.RENDER_PROD_HOOK }}
-          RENDER_PROD_URL: ${{ vars.RENDER_PROD_URL }}
+          RENDER_PROD_URL: https://miapp-ou90.onrender.com
         run: node scripts/deploy-production.cjs

@@ -8,6 +8,7 @@ const {
 const {
   getGuardianFamilyController
 } = require('./family.controller');
+const getGuardianProfileProgress = require('./guardian-progress.controller');
 
 const {
   listChildProfilesController,
@@ -30,6 +31,7 @@ function createGuardianRoutes(guardianProfileRateLimiters, routeLimits = createR
 
   router.get('/family', routeLimits.guardianRead, requireGuardianSession, getGuardianFamilyController);
   router.get('/profiles', routeLimits.guardianRead, requireGuardianSession, listChildProfilesController);
+  router.get('/profiles/:profileId/progress', routeLimits.guardianRead, requireGuardianSession, getGuardianProfileProgress);
 
   router.post(
     '/profiles',
