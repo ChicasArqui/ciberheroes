@@ -17,10 +17,28 @@ describe('ChildProfile model - avatar validation', () => {
     const profile = createProfile('zorro');
 
     expect(profile.temporaryPinExpiresAt).toBeNull();
+    expect(profile.scale).toBe(1);
+    expect(profile.equippedAccessoryId).toBeNull();
     expect(profile.active).toBe(true);
     expect(profile.pinVersion).toBe(1);
     expect(profile.authVersion).toBe(0);
     expect(profile.profileVersion).toBe(0);
+  });
+
+  test('valida exclusivamente las escalas admitidas para el héroe', async () => {
+    for (const scale of [0.8, 1, 1.2]) {
+      const profile = createProfile('zorro');
+      profile.scale = scale;
+      await expect(profile.validate()).resolves.toBeUndefined();
+    }
+
+    const invalidProfile = createProfile('zorro');
+    invalidProfile.scale = 1.1;
+    await expect(invalidProfile.validate()).rejects.toMatchObject({
+      errors: {
+        scale: expect.objectContaining({ kind: 'enum' })
+      }
+    });
   });
 
   test('define índice único parcial para apodos normalizados de perfiles activos', () => {

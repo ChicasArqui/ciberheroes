@@ -1,5 +1,5 @@
 import './ChildLearningHomeFinal.css';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import LearningStats from '../components/learning/LearningStats.jsx';
 import {
   getApiErrorMessage,
@@ -30,13 +30,17 @@ export default function ChildLearningSpace({
   message,
   onRetry,
   onRefresh,
+  initialView = 'home',
+  onViewChange,
   onAccessError,
   onChangeProfile,
+  onOpenHero,
+  onOpenShop,
   onExit
 }) {
   // Navegación
 
-  const [currentView, setCurrentView] = useState('home');
+  const [currentView, setCurrentView] = useState(initialView);
   const [selectedModuleId, setSelectedModuleId] = useState(null);
 
   // Motor de misiones
@@ -135,6 +139,10 @@ export default function ChildLearningSpace({
     setError('');
     setCurrentView(view);
   }
+
+  useEffect(() => {
+    onViewChange?.(currentView);
+  }, [currentView, onViewChange]);
 
   function openModule(moduleId) {
     if (inFlight.current) return;
@@ -379,6 +387,8 @@ export default function ChildLearningSpace({
         busy={navigationBusy}
         isRetrying={isRetrying}
         onNavigate={navigate}
+        onOpenHero={onOpenHero}
+        onOpenShop={onOpenShop}
         onChangeProfile={onChangeProfile}
         onExit={onExit}
       />
@@ -396,6 +406,8 @@ export default function ChildLearningSpace({
           navigationBusy={navigationBusy}
           accountBusy={accountBusy}
           onNavigate={navigate}
+          onOpenHero={onOpenHero}
+          onOpenShop={onOpenShop}
           onChangeProfile={onChangeProfile}
           onExit={onExit}
         />

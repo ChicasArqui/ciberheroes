@@ -128,7 +128,7 @@ async function validateChildSession(req, res, next) {
 
   try {
     const profile = await ChildProfile.findById(req.session.childProfileId)
-      .select('_id active pinVersion authVersion nickname avatarId mustChangePin')
+      .select('_id active pinVersion authVersion nickname avatarId mustChangePin scale equippedAccessoryId equippedAccessoryPosition')
       .lean();
 
     const sessionVersion = Number(

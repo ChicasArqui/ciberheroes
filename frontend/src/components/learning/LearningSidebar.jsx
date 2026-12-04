@@ -7,14 +7,15 @@ import {
   Users,
   LogOut,
   Shield,
+  ShieldCheck,
   Sparkles
 } from 'lucide-react';
 
 const navigation = [
   { id: 'home', label: 'Inicio', Icon: House },
   { id: 'map', label: 'Mapa', Icon: Compass },
-  { id: 'hero', label: 'Mi Héroe', Icon: Shirt, reserved: true },
-  { id: 'shop', label: 'Tienda Mágica', Icon: Store, reserved: true },
+  { id: 'hero', label: 'Mi Héroe', Icon: Shirt },
+  { id: 'shop', label: 'Tienda Mágica', Icon: Store },
   {
     id: 'trophies',
     label: 'Sala de Trofeos',
@@ -23,15 +24,20 @@ const navigation = [
 ];
 
 export default function LearningSidebar({
+  className = '',
   profile,
   avatar,
   modules = [],
   currentView,
   busy,
   isRetrying,
+  shopAvailable = true,
   onNavigate,
+  onOpenHero,
+  onOpenShop,
   onChangeProfile,
-  onExit
+  onExit,
+  onLogoHome
 }) {
   const levels = modules.flatMap(module => module.levels ?? []);
 
@@ -42,20 +48,37 @@ export default function LearningSidebar({
   const percentage = levels.length
     ? Math.round((completed / levels.length) * 100)
     : 0;
+  const BrandWrapper = onLogoHome ? 'a' : 'div';
+  const brandProps = onLogoHome
+    ? {
+      href: '#inicio',
+      'aria-label': 'CiberHéroes, inicio',
+      onClick: (event) => {
+        event.preventDefault();
+        onLogoHome();
+      }
+    }
+    : {};
 
   return (
-    <aside className="child-learning-sidebar">
-
-      <div className="learning-brand">
+    <aside className={`child-learning-sidebar ${className}`.trim()}>
+      <BrandWrapper
+        className={`learning-brand${onLogoHome ? ' learning-brand-link' : ''}`}
+        {...brandProps}
+      >
         <div className="learning-brand-shield">
-          <Shield aria-hidden="true" />
+          <ShieldCheck aria-hidden="true" />
         </div>
 
-        <div>
-          <strong>CiberHéroes</strong>
-          <span>⭐ Espacio del Héroe</span>
+        <div className="learning-brand-copy">
+          <strong>
+            <span>Ciber</span>
+            <span>Héroes</span>
+            <i>.</i>
+          </strong>
+          <span className="learning-brand-tagline">⭐ Espacio del Héroe ⭐</span>
         </div>
-      </div>
+      </BrandWrapper>
 
       <div className="child-learning-profile">
         <div className="child-profile-avatar">
@@ -87,8 +110,17 @@ export default function LearningSidebar({
                   ? 'page'
                   : undefined
               }
-              disabled={busy || reserved}
-              onClick={() => onNavigate(id)}
+              disabled={busy || reserved || (id === 'shop' && !shopAvailable)}
+              title={
+                id === 'shop' && !shopAvailable
+                  ? 'La tienda requiere una sesión infantil activa.'
+                  : undefined
+              }
+              onClick={() => {
+                if (id === 'hero') onOpenHero();
+                else if (id === 'shop') onOpenShop();
+                else onNavigate(id);
+              }}
             >
               <span className={`sidebar-icon sidebar-icon-${index + 1}`}>
                 <Icon aria-hidden="true" />
@@ -111,6 +143,7 @@ export default function LearningSidebar({
           <div
             className="learning-security-track"
             role="progressbar"
+            aria-label="Escudo CiberSeguro"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percentage}

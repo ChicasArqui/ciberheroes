@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChildLearningSpace from './ChildLearningSpace.jsx';
-import { getLatestChildMissionAttempt, startChildMission, submitChildMissionAnswer } from '../services/api.js';
+import { getChildAchievements, getChildProgress, getLatestChildMissionAttempt, startChildMission, submitChildMissionAnswer } from '../services/api.js';
 
 vi.mock('../services/api.js', async (importOriginal) => ({
   ...await importOriginal(),
+  getChildAchievements: vi.fn(),
+  getChildProgress: vi.fn(),
   getLatestChildMissionAttempt: vi.fn(),
   startChildMission: vi.fn(),
   submitChildMissionAnswer: vi.fn()
@@ -31,6 +33,8 @@ const attempt = {
 
 function showSpace({
   onChangeProfile = vi.fn(),
+  onOpenHero = vi.fn(),
+  onOpenShop = vi.fn(),
   onExit = vi.fn(),
   catalog = modules,
   loadStatus = 'success',
@@ -40,7 +44,8 @@ function showSpace({
   render(
     <ChildLearningSpace
       profile={{ nickname: 'Pipo', avatarId: 'zorro' }} modules={catalog} loadStatus={loadStatus}
-      onRefresh={onRefresh} onChangeProfile={onChangeProfile} onExit={onExit} onRetry={onRetry}
+      onRefresh={onRefresh} onChangeProfile={onChangeProfile} onOpenHero={onOpenHero}
+      onOpenShop={onOpenShop} onExit={onExit} onRetry={onRetry}
     />
   );
   return onRefresh;
@@ -64,6 +69,22 @@ async function openContactModule(user) {
 
 describe('mapa y misión infantil', () => {
   const homeMapButtons = ['Explorar Mapa', 'Ver mapa completo'];
+
+  it('mantiene el logo de CiberHéroes en Inicio y Mapa', async () => {
+    const user = userEvent.setup();
+    showSpace();
+
+    const expectBrand = () => {
+      const brand = screen.getByRole('complementary').querySelector('.learning-brand');
+      expect(brand.textContent).toContain('CiberHéroes.');
+      expect(brand.textContent).toContain('⭐ Espacio del Héroe ⭐');
+      expect(brand.querySelector('.learning-brand-shield svg').getAttribute('aria-hidden')).toBe('true');
+    };
+
+    expectBrand();
+    await user.click(screen.getByRole('button', { name: '2. Mapa' }));
+    expectBrand();
+  });
 
   it.each([...homeMapButtons, '2. Mapa'])('muestra las cuatro islas y sus estados al pulsar %s', async (entry) => {
     const user = userEvent.setup();
@@ -167,8 +188,10 @@ describe('mapa y misión infantil', () => {
   it('ofrece navegación, cambio de perfil y cierre de sesión desde el menú móvil', async () => {
     const user = userEvent.setup();
     const onChangeProfile = vi.fn();
+    const onOpenHero = vi.fn();
+    const onOpenShop = vi.fn();
     const onExit = vi.fn();
-    showSpace({ onChangeProfile, onExit });
+    showSpace({ onChangeProfile, onOpenHero, onOpenShop, onExit });
     await openContactModule(user);
 
     const toggle = screen.getByRole('button', { name: 'Menú de aventuras' });
@@ -185,6 +208,16 @@ describe('mapa y misión infantil', () => {
 
     await user.click(toggle);
     await user.click(within(screen.getByRole('navigation', { name: 'Navegación móvil' }))
+      .getByRole('button', { name: 'Mi héroe' }));
+    expect(onOpenHero).toHaveBeenCalledOnce();
+
+    await user.click(toggle);
+    await user.click(within(screen.getByRole('navigation', { name: 'Navegación móvil' }))
+      .getByRole('button', { name: 'Tienda Mágica' }));
+    expect(onOpenShop).toHaveBeenCalledOnce();
+
+    await user.click(toggle);
+    await user.click(within(screen.getByRole('navigation', { name: 'Navegación móvil' }))
       .getByRole('button', { name: 'Cambiar Perfil' }));
     expect(onChangeProfile).toHaveBeenCalledOnce();
 
@@ -194,14 +227,30 @@ describe('mapa y misión infantil', () => {
     expect(onExit).toHaveBeenCalledOnce();
   });
 
-  it('respeta el bloqueo y mantiene visibles las secciones reservadas', async () => {
+  it('habilita Mi Héroe, Tienda y Trofeos y mantiene bloqueados los niveles pendientes', async () => {
     const user = userEvent.setup();
-    showSpace();
+    const onOpenHero = vi.fn();
+    const onOpenShop = vi.fn();
+    showSpace({ onOpenHero, onOpenShop });
     expect(screen.getByRole('region', { name: 'Progreso del CiberHéroe' })).toBeTruthy();
-    for (const name of [/Mi Héroe/, /Tienda Mágica/]) {
-      expect(screen.getByRole('button', { name }).disabled).toBe(true);
-    }
-    expect(screen.getByRole('button', { name: /Sala de Trofeos/ }).disabled).toBe(false);
+    const hero = screen.getByRole('button', { name: /Mi Héroe/i });
+    expect(hero.disabled).toBe(false);
+    await user.click(hero);
+    expect(onOpenHero).toHaveBeenCalledOnce();
+    const shop = screen.getByRole('button', { name: /Tienda Mágica/ });
+    expect(shop.disabled).toBe(false);
+    await user.click(shop);
+    expect(onOpenShop).toHaveBeenCalledOnce();
+    getChildAchievements.mockResolvedValue({ achievements: [], revision: 'revision-1' });
+    getChildProgress.mockResolvedValue({
+      progress: { xp: 0, gems: 0, completedLevelIds: [] },
+      revision: 'revision-1'
+    });
+    const trophies = screen.getByRole('button', { name: /Sala de Trofeos/ });
+    expect(trophies.disabled).toBe(false);
+    await user.click(trophies);
+    expect(await screen.findByText('Todavía no hay trofeos disponibles.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '1. Inicio' }));
     await openContactModule(user);
     const locked = screen.getByRole('button', { name: /Regalos falsos.*Bloqueado/ });
     expect(locked.disabled).toBe(true);

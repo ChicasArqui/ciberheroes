@@ -66,12 +66,25 @@ function regenerateChildSession(req, profile) {
 }
 
 function toChildProfileDto(profile) {
-  return {
+  const dto = {
     id: String(profile.profileId ?? profile._id ?? profile.id),
     nickname: profile.nickname,
     avatarId: profile.avatarId,
     mustChangePin: profile.mustChangePin
   };
+  if (
+    profile.scale !== undefined ||
+    profile.equippedAccessoryId !== undefined ||
+    profile.equippedAccessoryPosition !== undefined
+  ) {
+    dto.scale = profile.scale ?? 1;
+    dto.equippedAccessoryId = profile.equippedAccessoryId ?? null;
+    dto.equippedAccessoryPosition = profile.equippedAccessoryPosition ?? {
+      x: 50,
+      y: 25
+    };
+  }
+  return dto;
 }
 
 async function selectChildFamilyController(req, res) {
@@ -255,7 +268,10 @@ function getChildSessionController(req, res) {
       _id: req.childProfile._id,
       nickname: req.childProfile.nickname,
       avatarId: req.childProfile.avatarId,
-      mustChangePin: req.childProfile.mustChangePin
+      mustChangePin: req.childProfile.mustChangePin,
+      scale: req.childProfile.scale,
+      equippedAccessoryId: req.childProfile.equippedAccessoryId,
+      equippedAccessoryPosition: req.childProfile.equippedAccessoryPosition
     })
   });
 }

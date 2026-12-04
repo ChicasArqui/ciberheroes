@@ -137,7 +137,7 @@ describe('Child authentication middleware', () => {
       expect(res.statusCode).toBeNull();
       expect(ChildProfile.findById).toHaveBeenCalledWith('child-123');
       expect(query.select).toHaveBeenCalledWith(
-        '_id active pinVersion authVersion nickname avatarId mustChangePin'
+        '_id active pinVersion authVersion nickname avatarId mustChangePin scale equippedAccessoryId equippedAccessoryPosition'
       );
     });
 
